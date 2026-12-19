@@ -63,7 +63,11 @@ A group lists displays by id, region, depth and recipe. Names are withheld. Targ
 operations at selected_node unless the player clearly means another display, such as
 "the second icon" or "the whole group"; if several displays fit, Ask which one. Edit one
 display per proposal. Displays without a recipe allow only resize and set_screen_offset.
-Moving node_1 moves the whole group."""
+Moving node_1 moves the whole group. node_1 offsets are from screen centre; a group
+member's offsets are relative to its group, so 0,0 is the group's position.
+make_copy (target root) gives every display a fresh name and UID so the import sits
+beside the original instead of updating it. Use it only when the player asks for a
+copy or duplicate; it combines with other edits in one proposal."""
 
 
 class Ask(Input):

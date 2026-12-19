@@ -210,7 +210,7 @@ spells, in-combat load and flash when missing remain candidates only.
   Browser check on 2026-12-19: selected the Judgement row of the seal tracker,
   resized it to 52 × 40, applied it and saw the Seal row keep its recipe summary.
   The model prompt and tool schema gained group targets, so the A01–A03
-  qualification must run again before M2 closes.
+  qualification ran again (see below).
 - [x] **A05 safe copies.** A [separate copy](README.md#make-a-separate-copy) is
   an undoable revision with fresh UIDs and names. It rewrites `parent`,
   `controlledChildren`, `sortHybridTable` keys and every in-export frame target
@@ -281,6 +281,16 @@ spells, in-combat load and flash when missing remain candidates only.
   imported that converted copy beside the original; the kept icon and the
   rebuilt Modern icon worked and the text was gone. Rebuilt members still edit
   as size and position only.
+
+- [x] **Model qualification for M2.** The prompt now says that group member
+  offsets are relative to their group and when to use `make_copy`. The budgeted
+  run (`uv run pytest tests/test_qualification.py --m1-live -s`) adds A04.1
+  (resize only the selected Judgement row of the seal tracker) and A05.1 (copy
+  the whole group). On 2026-12-19 all 11 turns passed first time with
+  DeepSeek V4.1 Flash, prompt 2f231448493d, 29,474 tokens and USD 0.00058.
+
+M2 complete on 2026-12-19. Upgrading Modern triggers in older ForeverAuras
+groups (Modernize steps 93 and 94) is left as a candidate.
 
 ## M3 • Public demo
 

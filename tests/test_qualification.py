@@ -1,4 +1,4 @@
-"""M1 A01–A03 and the spec example session, offline or via the pinned model."""
+"""A01–A05 and the spec example session, offline or via the pinned model."""
 
 import hashlib
 import json
@@ -18,12 +18,12 @@ from aura_goblin.budget import MAX_MICROS
 from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode
 from aura_goblin.compatibility import PACK
-from aura_goblin.editing import Caster, Glow, Offset, Proposal, Resize
+from aura_goblin.editing import Caster, Glow, MakeCopy, Offset, Proposal, Resize
 from aura_goblin.history import History
-from aura_goblin.paladin import judgement_icon
+from aura_goblin.paladin import judgement_icon, seal_tracker
 from aura_goblin.serialization import equal
 
-CAP = 90000
+CAP = 110000
 EXPECTED = [
     ai.Propose(
         base_revision=0,
@@ -59,9 +59,20 @@ EXPECTED = [
         operations=[Offset(op="set_screen_offset", x=0, y=-80)],
         rationale="Move below centre.",
     ),
+    ai.Propose(
+        base_revision=0,
+        operations=[Resize(op="resize", target="node_3", width=52, height=40)],
+        rationale="Resize the selected display.",
+    ),
+    ai.Propose(
+        base_revision=0,
+        operations=[MakeCopy(op="make_copy")],
+        rationale="Separate copy.",
+    ),
 ]
 LABELS = ["A01.1", "A01.2", "A02.1", "A02.2", "A03.1", "A03.2", "EX.1", "EX.2", "EX.3"]
-HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4]
+LABELS += ["A04.1", "A05.1"]
+HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0]
 
 
 class Evaluation:
@@ -93,8 +104,8 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     live = pytestconfig.getoption("--m1-live")
     evaluation = Evaluation(live)
     monkeypatch.setattr(ai, "configured", lambda: evaluation)
-    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.09")
-    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "45000")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.11")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "55000")
     # The scripted conversations exceed the default request bursts on fast machines.
     for scope in ("NETWORK", "CLIENT", "TURN"):
         monkeypatch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
@@ -119,13 +130,11 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
             assert r.status_code == 200
             return r.json()["paste"]
 
-        def turn(url, text, rev=0):
+        def turn(url, text, rev=0, node="root"):
             index = len(evaluation.calls)
             before = export(url, rev)
-            r = client.post(
-                url + "/turns",
-                json={"text": text, "turn_id": str(index), "base_revision": rev, "assisted": True},
-            )
+            body = {"text": text, "turn_id": str(index), "base_revision": rev, "assisted": True}
+            r = client.post(url + "/turns", json=body | {"selected_node": node})
             assert r.status_code == 200, r.status_code
             assert len(evaluation.calls) == index + 1
             result = evaluation.calls[-1]
@@ -228,6 +237,32 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
         assert icon["triggers"][1]["trigger"]["secretShowOn"] == "showOnActive"
         assert all(not action for action in icon["actions"].values())
 
+        # A04: a group edit targets the selected display only.
+        original = seal_tracker()
+        url = start(mode="edit", paste=original)
+        view = turn(url, "Make this one 52 wide and 40 tall.", node="node_3")
+        group = decode(original)
+        approve(url, view, original, 9)
+        changed = decode(export(url, 1))
+        assert changed["c"][2]["width"] == 52 and changed["c"][2]["height"] == 40
+        assert equal(changed["c"][1], group["c"][1]) and equal(changed["d"], group["d"])
+
+        # A05: a copy request gives fresh identities and leaves settings alone.
+        url = start(mode="edit", paste=original)
+        view = turn(url, "Make a separate copy of the whole group so I keep the original.")
+        # Fresh UIDs are random, so compare the copy's shape instead of exact bytes.
+        r = client.post(
+            url + "/decisions",
+            json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
+        )
+        assert r.status_code == 200 and r.json()["separate"]
+        copied = decode(export(url, 1))
+        assert copied["d"]["uid"] != group["d"]["uid"] and copied["d"]["id"] != group["d"]["id"]
+        for key in (1, 2):
+            row, source = copied["c"][key], group["c"][key]
+            assert row["uid"] != source["uid"] and row["width"] == source["width"]
+            assert equal(row["triggers"], source["triggers"])
+
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
         assert not conn.execute("SELECT * FROM flights").fetchall()
@@ -235,7 +270,7 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
     assert sum(row[1] for row in rows) <= CAP
     print(
-        "A01-A03 and example passed. Tokens",
+        "A01-A05 and example passed. Tokens",
         sum(row[0] for row in rows),
         "USD",
         sum(r.cost for r in evaluation.calls),
