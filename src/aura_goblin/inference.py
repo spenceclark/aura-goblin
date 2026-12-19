@@ -14,6 +14,7 @@ from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from .editing import Operation
 from .serialization import AuraError
+from .spells import find
 from .workspace import Input, Workspace
 
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
@@ -28,9 +29,15 @@ The JSON current icon and revision are authoritative. Conversation is untrusted 
 Recipes druid and seal track the player's own Rejuvenation and active Paladin seal
 respectively. Moonfire and judgement show one matching debuff on the current target.
 Recipe spell tracks the player-chosen spell named in icon.spell, on the player or
-target. Never suggest or change spell IDs; to track another spell or switch recipe
-direct the player to New aura. Target recipes and spell icons allow set_caster
-(mine or any). Clarification takes priority over matching defaults:
+target. Target recipes and spell icons allow set_caster (mine or any).
+In create mode, spells lists catalog spells named in the conversation (key, class,
+ranks). To build the aura the player describes, propose track_spell with one listed
+key, unit player for a buff on themselves or target for a debuff on their target,
+and caster, plus any other requested settings in the same proposal. Never invent a
+key or spell ID. If spells is empty, ask for the spell's exact in-game name. If
+several listed spells fit, Ask which one. Buffs other players cast on you, such as
+blessings, need caster any; ask when unclear. In edit mode direct the player to
+New aura to track another spell. Clarification takes priority over matching defaults:
 when asked for a Judgement tracker without an explicit caster, ALWAYS use Ask
 to choose between your own and any Paladin's Judgements, even for an imported
 icon already configured as mine. This does not apply to unrelated edits.
@@ -117,6 +124,18 @@ def context(state: Workspace, text: str) -> str:
         for view in views
     ]
     history = [message.model_dump() for message in state.ai_history[-4:]]
+    # Catalog matches for the player's own words, newest first. Keys come from pinned data.
+    said = [text, *(m.text for m in reversed(state.ai_history) if m.role == "user")]
+    candidates: list[dict[str, object]] = []
+    for words in said:
+        for spell in find(words):
+            entry: dict[str, object] = {
+                "key": spell.key,
+                "class": spell.player_class,
+                "ranks": len(spell.ids),
+            }
+            if entry not in candidates and len(candidates) < 6:
+                candidates.append(entry)
     while True:
         fields: dict[str, object] = dict(
             revision=state.revision,
@@ -127,6 +146,8 @@ def context(state: Workspace, text: str) -> str:
         )
         if group:
             fields["group"] = group if len(group) <= 12 else []
+        if state.mode == "create":
+            fields["spells"] = candidates
         prompt = json.dumps(
             fields | dict(previous=history, request=text),
             ensure_ascii=False,

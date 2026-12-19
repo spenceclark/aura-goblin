@@ -313,6 +313,14 @@ model never supplies spell IDs.
   on both units, before and after import. The prompt names spell icons and lets
   them set the caster on either unit, so the qualification must run again.
   Open: the in-game check.
+- [ ] **Describe a new aura in chat.** In a new draft the model sees catalog
+  spells whose names (or a distinctive word of them) appear in the player's
+  words, as key, class and rank count, and proposes `track_spell` with one of
+  those keys, the unit and the caster; the server builds the icon from the
+  pinned IDs and keeps the other settings. It asks when no spell or several
+  match. Edit mode refuses `track_spell`. Qualification adds C01.1 (Blessing of
+  Might from any Paladin, from a plain description). Open: the live run and an
+  in-game check.
 - [ ] **Cooldown icons** for your own spells.
 - [ ] **Bars and text.**
 

@@ -129,3 +129,45 @@ def test_spell_api_creates_an_icon(tmp_path):
         assert view.json()["summary"]["recipe"] == "spell"
         bad = client.post("/sessions", json={"mode": "create", "recipe": "druid", "spell_id": 774})
         assert bad.status_code in (400, 422)
+
+
+def test_chat_can_point_a_new_draft_at_a_catalog_spell():
+    import json
+
+    from aura_goblin import inference
+    from aura_goblin.editing import TrackSpell
+    from aura_goblin.workspace import Message
+
+    state = Workspace.start(Start(mode="create", recipe="druid"))
+    prompt = json.loads(inference.context(state, "Show Blessing of Might on me please"))
+    assert prompt["spells"] == [
+        {"key": "paladin/Blessing of Might", "class": "PALADIN", "ranks": 7}
+    ]
+    state.ai_history = [Message(role="user", text="track my renew")]
+    later = json.loads(inference.context(state, "yes, on my target"))
+    assert later["spells"][0]["key"] == "priest/Renew"
+    op = TrackSpell(
+        op="track_spell", spell="paladin/Blessing of Might", unit="player", caster="any"
+    )
+    state.propose(Proposal(base_revision=0, operations=(op,)))
+    assert state.pending and "Now tracks Blessing of Might on yourself." in state.pending.changes
+    icon = decode(state.apply(state.proposal))["d"]
+    assert (
+        icon["id"] == "Blessing of Might • AuraGoblin"
+        and icon["load"]["class"]["single"] == "PALADIN"
+    )
+    assert icon["width"] == 48 and icon["conditions"][1]["check"]["value"] == 5
+    assert summarize(icon, None).spell == "Blessing of Might"
+
+
+def test_track_spell_is_refused_outside_new_drafts():
+    from aura_goblin.editing import TrackSpell
+    from aura_goblin.recipes import RECIPES
+
+    op = TrackSpell(op="track_spell", spell="warlock/Corruption", unit="target", caster="mine")
+    state = Workspace.start(Start(mode="edit", paste=RECIPES["druid"]()))
+    with pytest.raises(AuraError, match="New aura|new aura"):
+        state.propose(Proposal(base_revision=0, operations=(op,)))
+    seal = Workspace.start(Start(mode="create", recipe="seal"))
+    with pytest.raises(AuraError, match="new aura"):
+        seal.propose(Proposal(base_revision=0, operations=(op,)))

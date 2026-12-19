@@ -21,6 +21,7 @@ from .editing import (
     Operation,
     Proposal,
     Resize,
+    TrackSpell,
     Visibility,
     WarningColor,
     as_table,
@@ -387,6 +388,8 @@ class Workspace(BaseModel):
         )
 
     def apply(self, proposal: Proposal) -> str:
+        if self.mode != "create" and any(isinstance(op, TrackSpell) for op in proposal.operations):
+            raise AuraError("Start a new aura to track another spell. Your import is unchanged.")
         current = History((self.current().current,), revision=self.revision)
         return current.apply(proposal).current.paste
 

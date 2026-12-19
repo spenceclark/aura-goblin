@@ -6,6 +6,7 @@ Spell IDs are chosen by the player from this list or typed exactly; never by the
 
 import hashlib
 import json
+import re
 from functools import cache
 from pathlib import Path
 from typing import Literal
@@ -114,3 +115,85 @@ def spell_icon(
     known = family(ids)
     name = known.label if known else f"Spell {spell_id}"
     return expiry_icon(name, None, ids, own_only=own_only, target=target)
+
+
+def _words(text: str) -> str:
+    return " " + " ".join(re.findall(r"[a-z0-9']+", text.lower().replace("’", "'"))) + " "
+
+
+@cache
+def _names() -> tuple[tuple[str, Spell], ...]:
+    return tuple(sorted(((_words(s.name), s) for s in catalog().spells), key=lambda x: -len(x[0])))
+
+
+def find(text: str, limit: int = 6) -> list[Spell]:
+    """Catalog spells whose whole name appears in the player's words, longest names first.
+
+    A name inside a longer matched name (Fortitude in Prayer of Fortitude) is dropped.
+    """
+    words = _words(text)
+    found: list[Spell] = []
+    taken: list[str] = []
+    for name, spell in _names():
+        if name in words and not any(name in longer for longer in taken if longer != name):
+            found.append(spell)
+            taken.append(name)
+    if found:
+        return found[:limit]
+    # No whole name: offer spells sharing a distinctive word, so the model can ask which.
+    for word in sorted(set(words.split()) - _COMMON, key=len, reverse=True):
+        if len(word) < 5:
+            continue
+        for name, spell in _names():
+            if f" {word} " in name and spell not in found:
+                found.append(spell)
+    return found[:limit]
+
+
+_COMMON = frozenset(
+    [
+        "aura",
+        "auras",
+        "blessing",
+        "greater",
+        "shield",
+        "track",
+        "tracker",
+        "show",
+        "icon",
+        "buff",
+        "debuff",
+        "target",
+        "glow",
+        "seconds",
+        "below",
+        "above",
+        "when",
+        "about",
+        "drops",
+        "spell",
+        "spells",
+        "their",
+        "there",
+        "where",
+        "which",
+        "would",
+        "could",
+        "should",
+        "please",
+        "player",
+        "paladin",
+        "druid",
+        "priest",
+        "mage",
+        "rogue",
+        "hunter",
+        "shaman",
+        "warlock",
+        "warrior",
+        "missing",
+        "active",
+        "timer",
+        "while",
+    ]
+)

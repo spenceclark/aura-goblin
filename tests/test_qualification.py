@@ -18,12 +18,12 @@ from aura_goblin.budget import MAX_MICROS
 from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode
 from aura_goblin.compatibility import PACK
-from aura_goblin.editing import Caster, Glow, MakeCopy, Offset, Proposal, Resize
+from aura_goblin.editing import Caster, Glow, MakeCopy, Offset, Proposal, Resize, TrackSpell
 from aura_goblin.history import History
 from aura_goblin.paladin import judgement_icon, seal_tracker
 from aura_goblin.serialization import equal
 
-CAP = 110000
+CAP = 120000
 EXPECTED = [
     ai.Propose(
         base_revision=0,
@@ -69,10 +69,19 @@ EXPECTED = [
         operations=[MakeCopy(op="make_copy")],
         rationale="Separate copy.",
     ),
+    ai.Propose(
+        base_revision=0,
+        operations=[
+            TrackSpell(
+                op="track_spell", spell="paladin/Blessing of Might", unit="player", caster="any"
+            )
+        ],
+        rationale="Track Blessing of Might.",
+    ),
 ]
 LABELS = ["A01.1", "A01.2", "A02.1", "A02.2", "A03.1", "A03.2", "EX.1", "EX.2", "EX.3"]
-LABELS += ["A04.1", "A05.1"]
-HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0]
+LABELS += ["A04.1", "A05.1", "C01.1"]
+HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0]
 
 
 class Evaluation:
@@ -104,8 +113,8 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     live = pytestconfig.getoption("--m1-live")
     evaluation = Evaluation(live)
     monkeypatch.setattr(ai, "configured", lambda: evaluation)
-    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.11")
-    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "55000")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.12")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "60000")
     # The scripted conversations exceed the default request bursts on fast machines.
     for scope in ("NETWORK", "CLIENT", "TURN"):
         monkeypatch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
@@ -263,6 +272,20 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
             assert row["uid"] != source["uid"] and row["width"] == source["width"]
             assert equal(row["triggers"], source["triggers"])
 
+        # C01: a described aura becomes a new icon for the named catalog spell.
+        url = start(mode="create", recipe="druid")
+        original = export(url, 0)
+        view = turn(
+            url,
+            "On my Paladin, show Blessing of Might on me, from any Paladin. Glow below five seconds and disappear when it ends.",
+        )
+        icon = approve(url, view, original, 11)
+        trigger = icon["triggers"][1]["trigger"]
+        assert icon["load"]["class"]["single"] == "PALADIN" and "nativeFilters" not in trigger
+        assert [int(v) for v in trigger["auraspellids"].values()][0] == 19740
+        assert trigger["secretShowOn"] == "showOnActive"
+        assert icon["conditions"][1]["check"]["value"] == 5
+
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
         assert not conn.execute("SELECT * FROM flights").fetchall()
@@ -270,7 +293,7 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
     assert sum(row[1] for row in rows) <= CAP
     print(
-        "A01-A05 and example passed. Tokens",
+        "A01-A05, C01 and example passed. Tokens",
         sum(row[0] for row in rows),
         "USD",
         sum(r.cost for r in evaluation.calls),

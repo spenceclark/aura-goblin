@@ -9,10 +9,10 @@ from pydantic import BaseModel, ConfigDict, Field
 from .candidate import expiry_icon, moonfire, rejuvenation
 from .codec import encode
 from .compatibility import PACK, Recipe
-from .document import Document, inspect
+from .document import Display, Document, inspect
 from .paladin import countdown_text, judgement_icon, seal_icon
 from .serialization import AuraError, MutableTable, Table, Value, equal
-from .spells import CLASSES, check_ids
+from .spells import CLASSES, by_key, check_ids, family
 
 
 class _Strict(BaseModel):
@@ -78,6 +78,15 @@ class WarningColor(_Operation):
     below_seconds: int = Field(ge=0, le=3600)
 
 
+class TrackSpell(_Operation):
+    """Point a new icon at a catalog spell. Only for drafts being created."""
+
+    op: Literal["track_spell"]
+    spell: str = Field(min_length=3, max_length=120, pattern=r"^[a-z]+/[^/]+(?:/[^/]+)?$")
+    unit: Literal["player", "target"]
+    caster: Literal["mine", "any"]
+
+
 class MakeCopy(_Operation):
     """Fresh names and UIDs for every display, so the import sits beside the original."""
 
@@ -85,7 +94,7 @@ class MakeCopy(_Operation):
 
 
 type Operation = Annotated[
-    Resize | Offset | Glow | Visibility | Caster | Countdown | WarningColor | MakeCopy,
+    Resize | Offset | Glow | Visibility | Caster | Countdown | WarningColor | TrackSpell | MakeCopy,
     Field(discriminator="op"),
 ]
 
@@ -434,13 +443,38 @@ def verify_reexport(before: Document, after: Document) -> None:
 def review(before: Document, after: Document) -> tuple[str, ...]:
     """Report only verified settings, without interpolating imported strings."""
     old, new = validate_icon(before), validate_icon(after)
-    if before.displays != after.displays:
+    if not same_displays(before, after):
         raise AuraError("Cannot compare different icons.")
     return compare_icons(old, new)
 
 
+def same_displays(before: Document, after: Document) -> bool:
+    """Same displays, allowing a generated name to follow the tracked spell."""
+    return [_generated(d) for d in before.displays] == [_generated(d) for d in after.displays]
+
+
+def _generated(display: Display) -> Display:
+    """Names this tool generates for new icons may change with the tracked spell."""
+    if display.name.endswith(" • AuraGoblin"):
+        return display.model_copy(update={"name": "• AuraGoblin"})
+    return display
+
+
+def _tracked(icon: Table) -> str:
+    trigger = trigger_of(icon)
+    stored = as_table(trigger.get("auraspellids"))
+    ids = tuple(int(str(v)) for v in stored.values())
+    known = family(ids)
+    label = known.label if known else "spell " + ", ".join(str(i) for i in ids[:3])
+    return label + (" on your target" if trigger.get("unit") == "target" else " on yourself")
+
+
 def compare_icons(old: Table, new: Table) -> tuple[str, ...]:
     changes: list[str] = []
+    if not equal(
+        trigger_of(old).get("auraspellids", {}), trigger_of(new).get("auraspellids", {})
+    ) or (trigger_of(old).get("unit") != trigger_of(new).get("unit")):
+        changes.append(f"Now tracks {_tracked(new)}.")
     for label, a, b in (("Size", "width", "height"), ("Screen offset", "xOffset", "yOffset")):
         if (old[a], old[b]) != (new[a], new[b]):
             changes.append(f"{label} changed from ({old[a]}, {old[b]}) to ({new[a]}, {new[b]}).")
@@ -490,6 +524,30 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
             icon["xOffset"], icon["yOffset"] = op.x, op.y
         elif isinstance(op, Visibility):
             trigger["secretShowOn"] = SHOW[op.mode]
+        elif isinstance(op, TrackSpell):
+            if recipe_of(source) not in ("druid", "moonfire", "spell"):
+                raise AuraError("Start a new aura to track another spell.")
+            chosen = by_key().get(op.spell)
+            if chosen is None:
+                raise AuraError("Unknown spell. Choose one from the list.")
+            made = as_table(
+                inspect(
+                    expiry_icon(
+                        chosen.label,
+                        chosen.player_class,
+                        chosen.ids,
+                        own_only=op.caster == "mine",
+                        target=op.unit == "target",
+                    )
+                ).original["d"]
+            )
+            fresh = dict(trigger_of(made))
+            fresh["secretShowOn"] = trigger["secretShowOn"]
+            trigger = fresh
+            icon["load"] = {**as_table(made["load"])}
+            if "use_never" in as_table(source.get("load")):
+                icon["load"] = {**as_table(icon["load"]), "use_never": never_load(source)}
+            icon["id"] = made["id"]
         elif isinstance(op, Caster):
             if trigger["unit"] != "target" and recipe_of(source) != "spell":
                 raise AuraError("Caster selection is only available on target debuffs.")
@@ -562,6 +620,7 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
                 "set_caster": ("triggers",),
                 "set_countdown": ("conditions", "subRegions", "cooldownTextDisabled"),
                 "set_red_countdown": ("conditions", "subRegions", "cooldownTextDisabled"),
+                "track_spell": ("triggers", "load", "id"),
             }[operation.op]
         )
     if not equal(

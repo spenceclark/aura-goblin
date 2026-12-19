@@ -5,7 +5,7 @@ from typing import Literal
 
 from .copies import external_anchors, is_copy, make_copy, restore
 from .document import Document, inspect
-from .editing import MakeCopy, Proposal, apply_icon, review, validate_icon
+from .editing import MakeCopy, Proposal, apply_icon, review, same_displays, validate_icon
 from .groups import apply_group, compare_nodes, is_group, validate_group
 from .serialization import AuraError
 
@@ -36,7 +36,7 @@ def compare(before: Document, after: Document, *, undo: bool = False) -> tuple[s
     With undo, `after` is the earlier revision, so a copy is being taken back.
     """
     prefix: tuple[str, ...] = ()
-    if before.displays != after.displays:
+    if not same_displays(before, after):
         restored = restore(before, after) if is_copy(before, after) else None
         if restored is None:
             raise AuraError("Cannot compare different auras.")
