@@ -281,14 +281,16 @@ end
 
 -- A converted group imports with its members inside it, and every rebuilt Modern icon passes
 -- the pinned display's own validation.
-local function check_conversion(paste, every)
+local function check_conversion(paste, only)
     db = {}
     local imported = prepare(paste)
     local rebuilt = 0
+    local listed = {}
+    if type(only) == "table" then for _, name in ipairs(only) do listed[name] = true end end
     for _, row in ipairs(imported.c or {}) do
         assert(row.parent ~= nil, "member outside the group")
         local trigger = row.triggers and row.triggers[1] and row.triggers[1].trigger
-        if trigger and trigger.type == "secretAura" and (every or row.id:find(" %(converted%)$")) then
+        if trigger and trigger.type == "secretAura" and (only == true or (only and listed[row.id]) or (not only and row.id:find(" %(converted%)$"))) then
             local display = private.BlizzardAuraDisplay
             local problem = display.Validate(row)
             assert(not problem, problem)

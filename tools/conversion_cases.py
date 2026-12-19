@@ -105,6 +105,7 @@ def mixed_foreverauras_group() -> str:
                     "auraspellids": {1: str(BUFF)},
                     "matchesShowOn": "showOnActive",
                     "ownOnly": True,
+                    "auraTracking": "readable",
                 },
                 "untrigger": {},
             },

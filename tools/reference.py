@@ -82,7 +82,7 @@ def _approve_all(document: Document) -> tuple[dict[str, Choice], str] | None:
     return choices, conversion.review_id
 
 
-def _verify_conversion(harness: Any, document: Document) -> str:
+def _verify_conversion(lua: Any, harness: Any, document: Document) -> str:
     approved = _approve_all(document)
     if approved is None or len(document.displays) < 2:
         return "conversion not offered."
@@ -90,7 +90,12 @@ def _verify_conversion(harness: Any, document: Document) -> str:
         result = convert(document, *approved)
     except AuraError as exc:
         return f"conversion refused ({exc})"
-    rebuilt = harness.check_conversion(harness.check_import(result.paste))
+    # Output rows keep source order minus omissions; validate the rebuilt ones by name.
+    choices = approved[0]
+    survivors = [n for n in nodes(document) if choices.get(n.id) != "omit"]
+    out = inspect(result.paste).displays
+    names = [d.name for n, d in zip(survivors, out, strict=True) if choices.get(n.id) == "rebuild"]
+    rebuilt = harness.check_conversion(harness.check_import(result.paste), lua.table_from(names))
     return (
         f"converted with {len(result.omitted)} omitted and {rebuilt} rebuilt icon(s) "
         "passing the pinned validation."
@@ -178,7 +183,7 @@ def main() -> None:
             harness.compare(document.paste.strip(), generated)
             print(f"Export {index} passed Python and Lua round trips ({summary(document)}).")
             print(f"Export {index}: {_verify_edits(harness, document)}")
-            print(f"Export {index}: {_verify_conversion(harness, document)}")
+            print(f"Export {index}: {_verify_conversion(lua, harness, document)}")
         return
     for shape in ("icon", "flat", "nested"):
         path = FIXTURES / f"{shape}.txt"

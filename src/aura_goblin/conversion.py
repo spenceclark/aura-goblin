@@ -279,7 +279,11 @@ def _buff_rebuild(row: Table, stored_code: bool) -> tuple[_Rebuild | None, list[
     unknown = sorted(
         str(k)
         for k, v in aura.items()
-        if k not in _AURA_FIELDS and v not in (None, False, "", 0) and v != {}
+        if k not in _AURA_FIELDS
+        and v not in (None, False, "", 0)
+        and v != {}
+        # ForeverAuras' editor marks its older Aura trigger as readable tracking.
+        and (k, v) != ("auraTracking", "readable")
     )
     if unknown:
         return (
@@ -351,7 +355,8 @@ def _old_aura_rebuild(row: Table) -> tuple[_Rebuild | None, list[str], list[str]
     placement = set(position_losses(row))
     losses = [loss for loss in losses if loss not in placement]
     notes.insert(
-        1, "Its older Aura trigger cannot read auras in combat. Keep it to leave it as is."
+        1,
+        "It uses the older Aura trigger, which can miss auras the game hides in combat. Keep it to leave it as is.",
     )
     return rebuild, losses, notes
 

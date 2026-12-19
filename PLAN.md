@@ -274,9 +274,10 @@ spells, in-combat load and flash when missing remain candidates only.
   on 2026-12-19: Spencer converted the Classic Righteous Fury group, imported it
   beside the original and saw the active icon with its timer, the missing icon
   shown plainly (its colour and sound conditions are reported as dropped) and the
-  same position. Open: a real ForeverAuras group with a kept Modern icon, an
-  older Aura trigger icon and a custom-code display, converted and checked in
-  game; and
+  same position. Private check on 2026-12-19: Spencer's ForeverAuras 1.4.74
+  group (a spell cooldown icon, an older Aura trigger icon and a custom text)
+  converted with the cooldown icon kept, the Aura icon rebuilt and passing the
+  pinned validation, and the text omitted. Open: that converted group in game; and
   rebuilt members still edit as size and position only.
 
 ## M3 • Public demo
