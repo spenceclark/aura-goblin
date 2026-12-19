@@ -1,0 +1,220 @@
+-- Offline stubs for the printable v2 route only. No events or timers run.
+local libraries = ...
+local function noop() end
+libraries["AceComm-3.0"] = { RegisterComm = noop }
+libraries.Chomp = { RegisterAddonPrefix = noop }
+libraries["LibSharedMedia-3.0"] = {}
+LibStub = setmetatable({ GetLibrary = function(_, key) return libraries[key] end },
+    { __call = function(_, key) return libraries[key] end })
+ChatFrame_AddMessageEventFilter = noop
+StaticPopupDialogs = {}
+EventRegistry = { RegisterCallback = noop }
+bit = {}
+time = os.time
+max = math.max
+function InCombatLockdown() return false end
+function CopyTable(value)
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for k, v in pairs(value) do copy[k] = CopyTable(v) end
+    return copy
+end
+
+local db = {}
+WeakAuras = {
+    IsLibsOK = function() return true end,
+    GetData = function(name) return db[name] end,
+    InternalVersion = function() return 94 end,
+    IsOptionsOpen = function() return true end,
+    versionString = "1.4.73", BuildInfo = 16001,
+    L = setmetatable({}, { __index = function(_, key) return key end }),
+}
+ForeverAuras = WeakAuras
+
+local function frame()
+    return { RegisterEvent = noop, SetScript = noop, GetScript = noop, Hide = noop }
+end
+local function descendants(root, groupsOnly)
+    local function walk(node)
+        for _, name in ipairs(node.controlledChildren or {}) do
+            local child = db[name]
+            if not groupsOnly or child.controlledChildren then coroutine.yield(child) end
+            walk(child)
+        end
+    end
+    return coroutine.wrap(function() walk(root) end)
+end
+CreateFrame = frame
+local private = {
+    subRegionTypes = { subtext = { default = {} } },
+    callbacks = EventRegistry,
+    frames = {},
+    TimedAPI = function() return frame, noop, noop, {} end,
+    ProfiledEvent = noop,
+    LoadOptions = function() return true end,
+    GetDataByUID = function(uid)
+        for _, row in pairs(db) do
+            if row.uid == uid then return row end
+        end
+    end,
+    TraverseAllChildren = function(root) return descendants(root, false) end,
+    TraverseSubGroups = function(root) return descendants(root, true) end,
+    non_transmissable_fields = { parent = true, controlledChildren = true },
+    non_transmissable_fields_v2000 = {},
+}
+
+local function export(shape)
+    local function add(name, parent, children)
+        db[name] = {
+            id = name, uid = "testUID000" .. name, internalVersion = 94,
+            parent = parent, controlledChildren = children,
+            regionType = children and "group" or "icon",
+            width = 48, height = 48,
+            triggers = { { trigger = {type = "secretAura", unit = "player",
+                debuffType = "HELPFUL", auraspellids = {"774"} }, untrigger = {} } },
+            payload = { true, false, [7] = "Flamme 火", ["7"] = -12.5, x = 2^40,
+                y = 1e-7, z = -9000, binaryFloat = math.pi },
+        }
+    end
+    if shape == "icon" then
+        add("A")
+    else
+        local nested = shape == "nested"
+        add("A", nil, {"B", "C"})
+        add("B", "A", nested and {"D"} or nil)
+        if nested then add("D", "B") end
+        add("C", "A")
+    end
+    return private.DisplayToString("A", true)
+end
+
+local function compareValues(a, b)
+    assert(type(a) == type(b), "type mismatch")
+    if type(a) ~= "table" then
+        assert(a == b, "value mismatch")
+        return
+    end
+    for k, v in pairs(a) do compareValues(v, b[k]) end
+    for k in pairs(b) do assert(a[k] ~= nil, "unexpected key") end
+end
+local function compare(before, after)
+    local original = private.StringToTable(before, true)
+    assert(type(original) == "table")
+    compareValues(original, private.StringToTable(after, true))
+end
+-- Exercise the pinned Import path up to the UI boundary on our own fixtures.
+-- Only the Modern display migration portion of PreAdd is represented here.
+local function prepare(paste, target)
+    local captured
+    local display = private.BlizzardAuraDisplay
+    display.FlowLimit, display.FlowGrowth, display.FlowProblem = noop, noop, noop
+    display.PrepareGroupImport = function(row, parent)
+        assert(row.parent == (parent and parent.id))
+    end
+    WeakAuras.PreAdd = function(row) display.Migrate(row) end
+    private.OpenUpdate = function(root, children, existing)
+        assert(existing == target)
+        captured = {d = root, c = children}
+    end
+    local _, problem = WeakAuras.Import(paste, target)
+    assert(captured, problem or "import did not reach the review dialog")
+    return captured
+end
+
+local function check_import(paste)
+    db = {}
+    local imported = prepare(paste)
+    local root = imported.d
+    db[root.id] = root
+    for _, child in ipairs(imported.c or {}) do db[child.id] = child end
+    -- Check the UID update path and reject an unrelated target.
+    local updated = prepare(paste, root)
+    compareValues(imported, updated)
+    db.unrelated = { uid = "unrelated" }
+    assert(WeakAuras.Import(paste, "unrelated") == false)
+    db.unrelated = nil
+    -- Re-export from the prepared database. A second pass must be stable.
+    local saved = private.DisplayToString(root.id, true)
+    compareValues(imported, prepare(saved))
+    local again = private.StringToTable(saved, true)
+    local before = private.StringToTable(paste, true)
+    assert(again.v == before.v and again.d.uid == before.d.uid)
+    assert(#(again.c or {}) == #(before.c or {}))
+    for index, row in ipairs(again.c or {}) do
+        assert(row.uid == before.c[index].uid and row.id == before.c[index].id)
+    end
+    return saved
+end
+
+local function check_candidate(paste)
+    local data = prepare(paste).d
+    local display = private.BlizzardAuraDisplay
+    assert(data.subRegions[2].type == "subglow", "migration replaced the glow")
+    local problem = display.Validate(data)
+    assert(not problem, problem)
+    assert(display.Eligible(data))
+    local trigger = display.GetTrigger(data)
+    assert(display.ShowOn(trigger) == "showOnActive")
+    assert(not display.RemainingWindow(trigger))
+    assert(data.load.use_class and data.load.class.single == "DRUID")
+    assert(trigger.unit == "player" and trigger.debuffType == "HELPFUL")
+    assert(trigger.nativeFilters.PLAYER == true)
+    assert(display.FilterString(trigger) == "HELPFUL|PLAYER")
+    compareValues(private.GetAuraSpellRanks(774), display.GetSpellIDs(trigger, true))
+    local seconds, element, index, above = display.LateGlowSpec(data, trigger)
+    assert(seconds == 5 and not above and element.glow == false)
+    assert(data.subRegions[index].type == "subglow")
+end
+
+-- A separate test import lets a Paladin export both a leaf and a nested tree.
+-- Start with a freshly generated tracker so it shares no UIDs with the example.
+local function nested_example(paste, subgroupUID)
+    local group = private.StringToTable(paste, true)
+    local root, seal, target = group.d, group.c[1], group.c[2]
+    local branch = CopyTable(root)
+    root.id, branch.id = "AuraGoblin M0 - Nested", "AuraGoblin M0 - Debuffs"
+    seal.id, target.id = "AuraGoblin M0 - Seal", "AuraGoblin M0 - Judgements"
+    branch.uid, branch.xOffset, branch.yOffset = subgroupUID, 0, 0
+    root.controlledChildren = {seal.id, branch.id}
+    branch.controlledChildren = {target.id}
+    seal.parent, branch.parent, target.parent = root.id, root.id, branch.id
+    db = { [root.id] = root, [seal.id] = seal, [branch.id] = branch, [target.id] = target }
+    return private.DisplayToString(root.id, true)
+end
+
+local function check_paladin(paste)
+    local group = prepare(paste)
+    assert(group.d.regionType == "group")
+    local rows = group.c
+    if #rows == 3 then
+        assert(rows[2].regionType == "group" and rows[3].parent == rows[2].id)
+        rows = {rows[1], rows[3]}
+    end
+    assert(#rows == 2)
+    local display = private.BlizzardAuraDisplay
+    -- Use build 70374's bundled names in place of the live spell API.
+    local names = { [20164] = "Seal of Justice" }
+    for name, ids in pairs(private.spellNameData) do
+        for _, id in ipairs(ids) do names[id] = name end
+    end
+    C_Spell = { GetSpellName = function(id) return names[id] end }
+    GetBuildInfo = function() return "Forever", private.spellNameDataBuild end
+    for i, row in ipairs(rows) do
+        assert(display.Eligible(row))
+        local problem = display.Validate(row)
+        assert(not problem, problem)
+        local trigger = display.GetTrigger(row)
+        assert(display.ShowOn(trigger) == "showOnActive")
+        assert(display.TextKind(row.subRegions[2].text_text, row) == "duration")
+        assert(display.TextKind(row.subRegions[4].text_text, row) == "name")
+        assert(display.MaxAuras(row) == (i == 1 and 1 or 7))
+        assert(display.Growth(row) == "DOWN")
+        local ids = display.RawCandidateFilters(row).includeSpellIDs
+        local expected = i == 1 and {20920, 1311656, 20164, 20349, 20293, 20357, 20308}
+            or {20467, 1311650, 20184, 20346, 20187, 20355, 21183}
+        for _, id in ipairs(expected) do assert(ids[id], "missing ID " .. id) end
+        assert(not ids[20271] and not ids[i == 1 and 20185 or 20165])
+    end
+end
+return { private = private, export = export, compare = compare, check_import = check_import,
+    check_candidate = check_candidate, check_paladin = check_paladin, nested_example = nested_example }

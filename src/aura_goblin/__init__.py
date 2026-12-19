@@ -1,0 +1,1 @@
+"""Offline ForeverAuras compatibility engine."""
