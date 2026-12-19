@@ -124,8 +124,9 @@ any-caster Judgement timer and missing-only Moonfire. Together they used
   added only recognized addon defaults and moved every icon on screen.
   Rejuvenation and Moonfire matched apart from the moved X/Y offsets.
   The Judgement export also had **Never load** (`load.use_never`) switched on,
-  so the editor rejected it as an unknown setting.
-- [ ] Record the client build for the M1 re-exports.
+  so the editor rejected it as an unknown setting. The player switched it on
+  after testing to disable the icon.
+- [x] Record the client build for the M1 re-exports: **1.60.1.71542**.
 - [ ] Decide how to handle `load.use_never` (Never load). It is a common
   in-game toggle that currently blocks editing.
 - [x] Run the budgeted DeepSeek qualification for A01–A03
