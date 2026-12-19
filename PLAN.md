@@ -116,8 +116,18 @@ any-caster Judgement timer and missing-only Moonfire. Together they used
   before body parsing and AI billing. Windows and Linux tests cover native
   limits, timeout recovery, saturated workers, malformed imports, oversized
   streams, IPv4 and IPv6 grouping, refill and zero spend on throttled turns.
-- [ ] Compare fresh in-game re-exports of the three M1 icons with the
-  examples and record the client build and addon version.
+- [x] Compare fresh in-game re-exports of the three M1 icons with the
+  examples. On 2026-12-19 all three exports reported addon **1.4.74**,
+  interface 16001, schema 94 and transmission 1421, and passed the Python and
+  pinned Lua round trips. Each kept its name, UID, class load, trigger, rank or
+  spell IDs, caster filter, visibility, conditions and text settings. The game
+  added only recognized addon defaults and moved every icon on screen.
+  Rejuvenation and Moonfire matched apart from the moved X/Y offsets.
+  The Judgement export also had **Never load** (`load.use_never`) switched on,
+  so the editor rejected it as an unknown setting.
+- [ ] Record the client build for the M1 re-exports.
+- [ ] Decide how to handle `load.use_never` (Never load). It is a common
+  in-game toggle that currently blocks editing.
 - [x] Run the budgeted DeepSeek qualification for A01–A03
   (`uv run pytest tests/test_qualification.py --m1-live -s`). On 2026-12-19 the
   pinned `deepseek/deepseek-v4.1-flash-1214` model, pack `fa-1.4.73-m1-cae22b143b80`
@@ -143,6 +153,14 @@ any-caster Judgement timer and missing-only Moonfire. Together they used
   | A10 | `test_inference.py::test_a10_import_instructions_and_session_isolation`, `test_api.py::test_ownership_delete_and_expiry` |
 
 - [ ] Verify browser creation and editing with in-game re-exports.
+
+### Reference pins
+
+The harness and pack remain pinned to ForeverAuras **1.4.73**
+(`226154c38d9f`), the newest upstream tag and `main` on 2026-12-19. Game exports
+report 1.4.74, but 1.4.74 is not yet published upstream. Move the pins when its
+source appears. Then rebuild the pack, review the Lua diff and repeat the
+affected game checks.
 
 ## M2 • Groups and conversion
 

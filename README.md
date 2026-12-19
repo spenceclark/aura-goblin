@@ -205,8 +205,8 @@ Use the Paladin group to show multiple Judgements at once.
 
 ## M1 game checks
 
-The player confirmed all three icons work in game. Comparing fresh in-game
-re-exports with the examples is still pending.
+The player confirmed all three icons work in game. Fresh 1.4.74 re-exports
+passed the Python and Lua round trips. See the [M1 record](PLAN.md#m1--one-playable-icon).
 
 To repeat the checks, import each example with
 `/fa` out of combat. Check the class restriction on your other character.
