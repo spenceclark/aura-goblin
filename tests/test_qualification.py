@@ -94,6 +94,9 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     monkeypatch.setattr(ai, "configured", lambda: evaluation)
     monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.09")
     monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "45000")
+    # The scripted conversations exceed the default request bursts on fast machines.
+    for scope in ("NETWORK", "CLIENT", "TURN"):
+        monkeypatch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
     print(
         "model",
         ai.MODEL if live else "fake",
