@@ -183,11 +183,26 @@ def _identity(doc: Document) -> tuple[list[str], list[str]]:
     return [display.name for display in doc.displays], [uid for uid in uids if uid]
 
 
+def _mentioned(doc: Document) -> set[str]:
+    """Every name the export refers to, inside it or not. A fresh name must not capture one."""
+    mentioned: set[str] = set()
+    for row in records(doc.original):
+        frames = [row.get("anchorFrameFrame"), *(glow.get("glow_frame") for glow in _glows(row))]
+        mentioned.update(target for frame in frames if (target := _target(frame)) is not None)
+        if isinstance(parent := row.get("parent"), str):
+            mentioned.add(parent)
+        if isinstance(children := row.get("controlledChildren"), Mapping):
+            mentioned.update(name for name in children.values() if isinstance(name, str))
+        if isinstance(hybrid := row.get("sortHybridTable"), Mapping):
+            mentioned.update(name for name in hybrid if isinstance(name, str))
+    return mentioned
+
+
 def make_copy(doc: Document) -> Document:
     if next(findings(doc), None):
         raise AuraError("Custom code could refer to the original by name. Copying is blocked.")
     names, uids = _identity(doc)
-    taken = set(names)
+    taken = set(names) | _mentioned(doc)
     new_names = {name: _fresh_name(name, taken) for name in names}
     new_uids: dict[str, str] = {}
     for uid in uids:

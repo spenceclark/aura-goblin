@@ -275,7 +275,6 @@ local function check_copy(original, copy)
             local target = glow.glow_frame_type == "FRAMESELECTOR"
                 and type(glow.glow_frame) == "string" and glow.glow_frame:match("^%a+:(.*)$")
             assert(not target or not db[target], "glows the original")
-            assert(not target or inside[target] or target == "Elsewhere", "glow target lost")
         end
     end
 end

@@ -43,7 +43,7 @@ def compare(before: Document, after: Document, *, undo: bool = False) -> tuple[s
         count = len(after.displays)
         displays = "display." if count == 1 else "displays."
         if undo:
-            prefix = (f"Original names and UIDs back for {count} {displays}",)
+            prefix = (f"Previous names and UIDs back for {count} {displays}",)
         else:
             prefix = (
                 f"Separate copy: new names and UIDs for {count} {displays}"

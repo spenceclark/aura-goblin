@@ -154,7 +154,7 @@ def test_copy_rewrites_glow_targets_inside_the_export():
     )
 
 
-def test_undoing_a_copy_says_the_original_is_back(tmp_path):
+def test_undoing_a_copy_says_the_previous_names_are_back(tmp_path):
     with TestClient(create_app(tmp_path / "undo.db")) as client:
         view = client.post("/sessions", json={"mode": "edit", "paste": NESTED}).json()
         url = "/sessions/" + view["id"]
@@ -164,8 +164,25 @@ def test_undoing_a_copy_says_the_original_is_back(tmp_path):
         client.post(url + "/decisions", json=decision)
         undone = client.post(url + "/history", json={"base_revision": 1, "direction": "undo"})
         latest = undone.json()["latest"]
-        assert latest[0].startswith("Original names and UIDs back for 4")
+        assert latest[0].startswith("Previous names and UIDs back for 4")
         assert not any("Separate copy" in line for line in latest)
         assert not undone.json()["separate"]
         redone = client.post(url + "/history", json={"base_revision": 2, "direction": "redo"})
         assert redone.json()["latest"][0].startswith("Separate copy")
+
+
+def test_fresh_names_avoid_names_the_export_mentions():
+    data = decode(seal_tracker())
+    root = {**data["d"], "regionType": "dynamicgroup"}
+    seal, judgement = data["c"][1], data["c"][2]
+    root["sortHybridTable"] = {seal["id"] + " (copy)": True}
+    judgement = {
+        **judgement,
+        "anchorFrameType": "SELECTFRAME",
+        "anchorFrameFrame": "WeakAuras:" + judgement["id"] + " (copy)",
+    }
+    paste = encode({**data, "d": root, "c": {1: seal, 2: judgement}})
+    out = decode(make_copy(inspect(paste)).paste)
+    assert out["c"][1]["id"] == seal["id"] + " (copy 2)"
+    assert out["c"][2]["id"] == judgement["id"] + " (copy 2)"
+    assert out["c"][2]["anchorFrameFrame"] == "WeakAuras:" + judgement["id"] + " (copy)"
