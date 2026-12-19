@@ -14,7 +14,7 @@ from aura_goblin.paladin import seal_tracker
 from aura_goblin.serialization import AuraError
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
-from conversion_cases import BUFF, weakauras_group  # noqa: E402
+from conversion_cases import BUFF, mixed_foreverauras_group, weakauras_group  # noqa: E402
 
 
 def approve(conversion, **overrides):
@@ -175,3 +175,19 @@ def test_unmapped_options_are_reported_not_dropped(change, verdict, reason):
     finding = _variant(**change)
     assert finding.verdict == verdict
     assert any(reason in r for r in finding.reasons)
+
+
+def test_a06_one_group_keeps_rebuilds_and_omits():
+    doc = inspect(mixed_foreverauras_group())
+    conversion = assess(doc)
+    assert [f.verdict for f in conversion.findings] == ["keep", "keep", "unsupported", "rebuild"]
+    assert conversion.findings[3].options == ["rebuild", "keep", "omit"]
+    result = convert(doc, approve(conversion), conversion.review_id)
+    assert result.omitted == ["Display 3"] and result.rebuilt == ["Display 4"]
+    data = decode(result.paste)
+    rebuilt = data["c"][2]
+    assert rebuilt["triggers"][1]["trigger"]["type"] == "secretAura"
+    assert rebuilt["xOffset"] == 60 and rebuilt["id"].endswith(" (copy)")
+    assert data["c"][1]["triggers"] == decode(seal_tracker())["c"][1]["triggers"]
+    kept_as_is = convert(doc, approve(conversion, node_4="keep"), conversion.review_id)
+    assert decode(kept_as_is.paste)["c"][2]["triggers"][1]["trigger"]["type"] == "aura2"

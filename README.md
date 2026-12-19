@@ -256,7 +256,9 @@ WeakAuras displays are never imported directly. Player buff and target debuff
 icons that use exact spell IDs are rebuilt as Modern aura icons, which add a
 glow below 5 seconds. Displays with custom Lua must be omitted; the code is not
 run, converted or sent to a model. Dynamic groups and other display types are
-not converted yet.
+not converted yet. In a ForeverAuras group, an icon on the older Aura trigger, which
+cannot read auras in combat, can be rebuilt as a Modern icon in place or kept
+as is.
 
 ## M1 game checks
 

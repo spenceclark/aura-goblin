@@ -6,7 +6,7 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from conversion_cases import weakauras_group
+from conversion_cases import mixed_foreverauras_group, weakauras_group
 from lupa.lua51 import LuaRuntime
 from migration_cases import cases
 from pins import EXAMPLES, FIXTURES, HARNESS, MIGRATION, source
@@ -278,7 +278,16 @@ def main() -> None:
     choices.update(dict.fromkeys([sub.node, *sub.forces], "omit"))
     flat = convert(nested, choices, review.review_id)
     harness.check_conversion(harness.check_import(flat.paste))
+    mixed = inspect(mixed_foreverauras_group())
+    review = assess(mixed)
+    picks: dict[str, Choice] = {f.node: f.options[0] for f in review.findings[1:]}
+    if [f.verdict for f in review.findings] != ["keep", "keep", "unsupported", "rebuild"]:
+        raise RuntimeError("Mixed group verdicts changed")
+    converted = convert(mixed, picks, review.review_id)
+    if harness.check_conversion(harness.check_import(converted.paste), True) != 2:
+        raise RuntimeError("Expected a kept and a rebuilt Modern icon")
     print("Verified a WeakAuras group converts with approved omissions and valid Modern icons")
+    print("Verified a ForeverAuras group keeps, rebuilds and omits displays in one copy")
     for row in cases():
         envelope = {"m": "d", "v": 1421, "s": "5.19.0", "d": row}
         expected = {**envelope, "d": migrate(row)}

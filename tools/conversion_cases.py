@@ -5,7 +5,10 @@ player buff icon shown while active, the same buff shown while missing and an ic
 to the custom text. Names and code are invented.
 """
 
-from aura_goblin.codec import encode
+from collections.abc import Mapping
+
+from aura_goblin.codec import decode, encode
+from aura_goblin.paladin import seal_tracker
 
 BUFF = 25780
 
@@ -75,3 +78,40 @@ def weakauras_group() -> str:
     )
     children = {1: text, 2: active, 3: missing, 4: anchored}
     return encode({"m": "d", "v": 1421, "s": "5.22.1", "d": group, "c": children})
+
+
+def _thaw(value):
+    if isinstance(value, Mapping):
+        return {k: _thaw(v) for k, v in value.items()}
+    return value
+
+
+def mixed_foreverauras_group() -> str:
+    """A 1.4.73 seal tracker plus a custom-text row and an icon on the older Aura trigger."""
+    data = _thaw(decode(seal_tracker()))
+    seal = data["c"][1]
+    old = {
+        **_thaw(decode(seal_tracker()))["c"][1],
+        "id": seal["id"] + " old",
+        "uid": "oldAuraIcn1",
+        "xOffset": 60,
+        "triggers": {
+            1: {
+                "trigger": {
+                    "type": "aura2",
+                    "unit": "player",
+                    "debuffType": "HELPFUL",
+                    "useExactSpellId": True,
+                    "auraspellids": {1: str(BUFF)},
+                    "matchesShowOn": "showOnActive",
+                    "ownOnly": True,
+                },
+                "untrigger": {},
+            },
+            "activeTriggerMode": -10,
+        },
+        "conditions": {},
+    }
+    old.pop("blizzardAuraDisplay", None)
+    coded = {**_thaw(decode(seal_tracker()))["c"][2], "customText": "function() return '' end"}
+    return encode({**data, "c": {1: seal, 2: coded, 3: old}})

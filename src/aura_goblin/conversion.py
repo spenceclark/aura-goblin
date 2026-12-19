@@ -333,6 +333,29 @@ def _buff_rebuild(row: Table, stored_code: bool) -> tuple[_Rebuild | None, list[
     return rebuild, losses, notes
 
 
+def _old_aura_rebuild(row: Table) -> tuple[_Rebuild | None, list[str], list[str]]:
+    """A ForeverAuras icon on the older Aura trigger, which cannot read auras in combat."""
+    triggers = as_table(row.get("triggers"))
+    if not any(
+        as_table(as_table(t).get("trigger")).get("type") == "aura2"
+        for k, t in triggers.items()
+        if isinstance(k, int)
+    ):
+        return None, [], []
+    if next(frame_targets(row), None) is not None:
+        return None, [], []
+    rebuild, losses, notes = _buff_rebuild(row, False)
+    if rebuild is None:
+        return None, [], []
+    # The rebuilt row keeps the original placement.
+    placement = set(position_losses(row))
+    losses = [loss for loss in losses if loss not in placement]
+    notes.insert(
+        1, "Its older Aura trigger cannot read auras in combat. Keep it to leave it as is."
+    )
+    return rebuild, losses, notes
+
+
 def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
     source = provenance(doc)
     tree = nodes(doc)
@@ -367,8 +390,15 @@ def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
                 doc.addon_version in PACK.accepted
                 and node.display.internal_version == PACK.schema_version
             ):
-                verdict = "keep"
-                reasons.append("No custom code. Carried over unchanged.")
+                rebuild, losses, notes = _old_aura_rebuild(row)
+                if rebuild is None:
+                    verdict = "keep"
+                    reasons.append("No custom code. Carried over unchanged.")
+                else:
+                    rebuilds[node.id] = rebuild
+                    verdict = "choose" if losses else "rebuild"
+                    reasons[:0] = losses
+                    reasons.extend(notes)
             else:
                 verdict = "unknown"
                 reasons.append(
@@ -402,7 +432,10 @@ def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
             else:
                 rebuilds[node.id] = rebuild
                 verdict = "choose" if losses else "rebuild"
-        options: list[Choice] = [o for o in OPTIONS[verdict] if node.position or o != "omit"]
+        allowed = OPTIONS[verdict]
+        if source == "foreverauras" and node.id in rebuilds:
+            allowed = ("rebuild", "keep", "omit")
+        options: list[Choice] = [o for o in allowed if node.position or o != "omit"]
         result.append(
             ChildFinding(
                 node=node.id,
@@ -528,6 +561,28 @@ def _number(value: float) -> int | float:
     return int(value) if value == int(value) else value
 
 
+def _build_icon(node: Node, plan: _Rebuild) -> MutableTable:
+    """A tested Modern icon at the source display's size."""
+    made = as_table(
+        inspect(
+            expiry_icon(
+                node.display.name,
+                plan.player_class,
+                plan.spell_ids,
+                own_only=plan.own_only,
+                target=plan.target,
+            )
+        ).original["d"]
+    )
+    if plan.show != "active":
+        made = edit_icon(made, (Visibility(op="set_visibility", mode=plan.show),))
+    icon: MutableTable = dict(made)
+    width, height = node.data.get("width"), node.data.get("height")
+    if isinstance(width, int | float) and isinstance(height, int | float) and width > 0 < height:
+        icon["width"], icon["height"] = width, height
+    return icon
+
+
 def _rebuild_weakauras(
     doc: Document,
     tree: tuple[Node, ...],
@@ -569,27 +624,7 @@ def _rebuild_weakauras(
             x += _offset(by_id[parent].data, "xOffset")
             y += _offset(by_id[parent].data, "yOffset")
             parent = parents[parent]
-        made = as_table(
-            inspect(
-                expiry_icon(
-                    node.display.name,
-                    plan.player_class,
-                    plan.spell_ids,
-                    own_only=plan.own_only,
-                    target=plan.target,
-                )
-            ).original["d"]
-        )
-        if plan.show != "active":
-            made = edit_icon(made, (Visibility(op="set_visibility", mode=plan.show),))
-        icon: MutableTable = dict(made)
-        width, height = node.data.get("width"), node.data.get("height")
-        if (
-            isinstance(width, int | float)
-            and isinstance(height, int | float)
-            and width > 0 < height
-        ):
-            icon["width"], icon["height"] = width, height
+        icon = _build_icon(node, plan)
         icon.update(
             {
                 "id": _converted_name(node.display.name, taken),
@@ -604,13 +639,21 @@ def _rebuild_weakauras(
     return encode({"m": "d", "v": 1421, "s": PACK.addon, "d": group, "c": children})
 
 
-def _strip_foreverauras(doc: Document, tree: tuple[Node, ...], omitted: set[str]) -> str:
+def _strip_foreverauras(
+    doc: Document, tree: tuple[Node, ...], omitted: set[str], rebuilt: Mapping[str, _Rebuild]
+) -> str:
     gone = {node.display.name for node in tree if node.id in omitted}
     kept: list[MutableTable] = []
     for node, row in zip(tree, records(doc.original), strict=True):
         if node.id in omitted:
             continue
         updated: MutableTable = dict(row)
+        if node.id in rebuilt:
+            # Keep identity and placement; make_copy gives the copy fresh ones.
+            updated = _build_icon(node, rebuilt[node.id])
+            for key in ("id", "uid", "parent", "xOffset", "yOffset", *_POSITION):
+                if key in row:
+                    updated[key] = row[key]
         children = row.get("controlledChildren")
         if isinstance(children, Mapping):
             survivors = [name for name in children.values() if name not in gone]
@@ -649,7 +692,8 @@ def convert(doc: Document, choices: Mapping[str, Choice], review_id: str) -> Res
         paste = _rebuild_weakauras(doc, tree, parents, omitted, rebuilds)
         result = inspect(paste)
     else:
-        result = make_copy(inspect(_strip_foreverauras(doc, tree, omitted)))
+        chosen = {n: plan for n, plan in rebuilds.items() if choices.get(n) == "rebuild"}
+        result = make_copy(inspect(_strip_foreverauras(doc, tree, omitted, chosen)))
     validate_group(result)
     # Recheck references after omissions: nothing may point at an omitted display.
     names = {d.name for d in result.displays}
@@ -657,7 +701,7 @@ def convert(doc: Document, choices: Mapping[str, Choice], review_id: str) -> Res
         parent = row.get("parent")
         if isinstance(parent, str) and parent not in names:
             raise AuraError("A kept display lost its group.")
-    rebuilt = [labels[n] for n in rebuilds if n not in omitted]
+    rebuilt = [labels[n] for n in rebuilds if choices.get(n) == "rebuild"]
     return Result(
         paste=result.paste,
         omitted=[labels[n] for n in sorted(omitted, key=lambda n: int(n.split("_")[1]))],

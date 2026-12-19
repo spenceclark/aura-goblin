@@ -253,7 +253,10 @@ spells, in-combat load and flash when missing remain candidates only.
   or an others-only caster filter makes it unknown. A plain WeakAuras group becomes a plain group. Dynamic
   groups, other displays and older ForeverAuras exports are unknown; displays
   with custom Lua are unsupported. ForeverAuras 1.4.73 displays without code
-  are kept and the survivors copied with fresh identities. Conversion runs in
+  are kept and the survivors copied with fresh identities; an icon there on the
+  older Aura trigger, which cannot read auras in combat, is offered as a rebuild
+  (or keep) by the same rules, keeping its placement. The Lua harness converts a
+  synthetic 1.4.73 group that keeps, rebuilds and omits a display in one copy. Conversion runs in
   the isolated import worker, needs the review id of the exact paste and a choice
   for every display, refuses survivors that depend on an omitted display or sit
   in an omitted group, and opens a **Converted copy** session that lists what was
@@ -271,9 +274,9 @@ spells, in-combat load and flash when missing remain candidates only.
   on 2026-12-19: Spencer converted the Classic Righteous Fury group, imported it
   beside the original and saw the active icon with its timer, the missing icon
   shown plainly (its colour and sound conditions are reported as dropped) and the
-  same position. Open: one real group that shows a kept, a rebuilt
-  and an omitted display together (WeakAuras groups never keep a display and
-  ForeverAuras groups never rebuild one, so no sample shows all three yet); and
+  same position. Open: a real ForeverAuras group with a kept Modern icon, an
+  older Aura trigger icon and a custom-code display, converted and checked in
+  game; and
   rebuilt members still edit as size and position only.
 
 ## M3 • Public demo
