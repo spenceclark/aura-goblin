@@ -4,7 +4,7 @@ The [product spec](auragoblin-spec.md) defines acceptance. Keep the engine usabl
 a web server, a model account or a game installation.
 
 **In-game testing uses Paladin and Druid only.** Use Paladin for seals, target
-Judgements and groups. Use Druid for the self-cast Rejuvenation timer and glow.
+Judgements and groups. Use Druid for self-cast Rejuvenation and target Moonfire.
 Use each class to check that the other class's auras stay unloaded.
 
 ## M0 • Prove compatibility first
@@ -58,15 +58,67 @@ to capture these details during release testing.
 
 ## M1 • One playable icon
 
-- Use Druid Rejuvenation for the creation conversation and a Paladin Seal icon
-  for the single-icon edit. Add verified recipes to a versioned compatibility pack.
-  Add typed operations,
-  idempotent glow selection, code detection, scoped diffs and export checks.
-- Add isolated import workers and owned SQLite sessions with atomic revision checks,
-  undo/redo, pending choices and retry deduplication.
-- Build the FastAPI and TypeScript workspace. Exercise the conversation with a fake
-  agent first. Reserve usage and spend before enabling any paid turns.
-- Qualify one explicit DeepSeek model through OpenRouter. Run A01–A03, A07–A10
+**In progress.** The [offline editor](README.md#edit-a-standalone-icon) supports
+Rejuvenation, Seal, Moonfire and Judgement. Changes to visibility, caster,
+countdown, size, position and glow share a revision and preserve the UID.
+The pinned Lua harness checks both edited recipes after migration and re-export.
+
+The [local workspace](README.md#run-the-local-workspace) uses FastAPI, SQLite
+and TypeScript. Offline commands propose edits for approval. API tests cover
+both classes, session ownership, expiry, deletion, restart recovery, concurrent
+approval, stale revisions, retry deduplication and undo/redo across edits.
+Browser checks verified a Druid resize, pending review across reload, approval,
+undo, redo and re-import of the displayed export.
+
+**DeepSeek integration verified locally.** The [OpenRouter configuration](README.md#deepseek-through-openrouter)
+pins `deepseek/deepseek-v4.1-flash-1214`. A single Pydantic AI tool result
+asks, explains or proposes a validated edit. SQLite reserves visitor tokens
+and shared spend before each call. Fake-agent tests cover competing turns,
+unknown charges, retries, stale proposals and projection of allowed fields.
+
+Live synthetic checks on 2026-12-19 used the following four successful turns.
+The Druid run followed a fix to serializing prior messages. An earlier resize
+also cost $0.00004038. No private game exports were sent.
+
+| Check | Outcome | Tokens | USD | Seconds |
+| --- | --- | ---: | ---: | ---: |
+| Druid combined edit | Proposed 62 × 62 at (0, -95), approved | 1,399 | 0.000040380 | 1.48 |
+| Druid explanation | Correct active state, mentioned the unrelated seal | 1,420 | 0.000032432 | 1.00 |
+| Druid glow and sound | Asked before omitting unsupported sound | 1,473 | 0.000035060 | 0.91 |
+| Paladin browser edit | Applied 58 × 58 and glow below 6 seconds in revision 1 | 1,386 | 0.000034552 | 1.16 |
+
+**Target debuffs, reminders and countdowns verified offline.** The pinned Lua
+harness imports, migrates, re-exports and validates 18 combinations across
+four recipes, three visibility modes and both target caster filters. The
+browser applied any caster, grey when missing, 22 px text and a two-second
+red warning to a Judgement in one revision without spending tokens.
+Three live DeepSeek checks proposed the requested Rejuvenation reminder,
+any-caster Judgement timer and missing-only Moonfire. Together they used
+5,861 tokens and cost $0.00014338. Each took under 1.2 seconds.
+
+- [x] The player confirmed all [three M1 examples](README.md#m1-game-checks)
+  work in game. These cover Druid Rejuvenation, Druid Moonfire and Paladin
+  Judgement. Individual test steps were not reported separately.
+- [x] Generate and bundle [the first compatibility pack](src/aura_goblin/packs/fa-1.4.73-m1.json).
+  The runtime uses pinned ranks, seal families, icon defaults, schemas and
+  release metadata. The build checks source hashes and regenerated output.
+- [x] Add [local inspection and custom-code diagnostics](README.md#compatibility-and-import-checks).
+  The browser showed a disabled action at `d.actions.start.custom` without
+  changing the current revision or token balance. The prior Druid icon passed
+  editing checks and the flat and nested groups stayed inspection-only.
+  Separate copies require an exact factory match outside identity, custom text
+  and supported action fields, with explicit approval for each omission.
+- [x] Isolate web and CLI imports in single-use workers with CPU, memory,
+  elapsed time and concurrency bounds. Preserve the original input separately
+  from the validated working copy. Verified unchanged Judgement export and
+  unchanged allowance through the running API.
+- [x] Apply [request limits](README.md#import-isolation-and-request-limits)
+  before body parsing and AI billing. Windows and Linux tests cover native
+  limits, timeout recovery, saturated workers, malformed imports, oversized
+  streams, IPv4 and IPv6 grouping, refill and zero spend on throttled turns.
+- [ ] Compare fresh in-game re-exports of the three M1 icons with the
+  examples and record the client build and addon version.
+- [ ] Complete release qualification with A01–A03 and A07–A10
   and verify browser creation and editing with in-game re-exports.
 
 ## M2 • Groups and conversion
@@ -78,5 +130,7 @@ and verify the surviving children of a mixed group in game.
 ## M3 • Public demo
 
 Check expiry, deletion, privacy, throttling, spend limits and provider outages.
+Review worker filesystem and network permissions, proxy trust and limits
+across replicas before enabling public access.
 Publish the tested compatibility matrix, operator guide and container after
 the full acceptance suite, game checks, budgeted model evaluation and licence review.

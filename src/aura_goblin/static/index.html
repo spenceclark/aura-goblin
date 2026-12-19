@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AuraGoblin • Aura workshop</title>
+    <link rel="icon" href="/goblin.svg" />
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="13" height="13" rx="2" />
+        <path d="M16 5V3H3V16H5" />
+      </symbol>
+      <symbol id="plus" viewBox="0 0 24 24">
+        <path d="M12 4V20M4 12H20" />
+      </symbol>
+      <symbol id="load" viewBox="0 0 24 24">
+        <path d="M12 3V16M6 10L12 16L18 10M3 16V21H21V16" />
+      </symbol>
+      <symbol id="back" viewBox="0 0 24 24">
+        <path d="M3 10H14Q21 10 21 17V19M9 4L3 10L9 16" />
+      </symbol>
+      <symbol id="send" viewBox="0 0 24 24">
+        <path d="M12 21V4M5 11L12 4L19 11" />
+      </symbol>
+      <symbol id="star" viewBox="0 0 24 24">
+        <path
+          d="M10 3Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 3ZM19 2V8M16 5H22"
+        />
+      </symbol>
+    </svg>
+    <header>
+      <nav>
+        <div class="brand">
+          <img src="/goblin.svg" alt="" />Aura<span>Goblin</span>
+        </div>
+        <span class="status">Local session</span>
+        <button id="import">
+          <svg><use href="#load" /></svg>Import
+        </button>
+        <button id="new">
+          <svg><use href="#plus" /></svg>New aura
+        </button>
+      </nav>
+    </header>
+    <main>
+      <article>
+        <div class="scene">
+          <div>
+            <small>FOREVERAURAS</small>
+            <h1>Aura workshop</h1>
+            <p id="intro">Edit a single icon with local commands.</p>
+          </div>
+          <img src="/goblin.svg" alt="" />
+        </div>
+        <div id="chat" role="log" aria-label="Conversation"></div>
+        <section id="pending" hidden>
+          <strong>Apply this change?</strong>
+          <div>
+            <button id="decline">Discard</button
+            ><button class="primary" id="accept">Apply changes</button>
+          </div>
+        </section>
+        <form id="composer">
+          <div id="assistant" hidden>
+            <div>
+              <label
+                ><input type="checkbox" id="assisted" /> DeepSeek Flash</label
+              >
+              <span id="allowance"></span>
+            </div>
+            <p id="privacy" role="status"></p>
+          </div>
+          <div id="suggestions"></div>
+          <div class="input">
+            <textarea
+              id="prompt"
+              aria-label="Describe your edit"
+              maxlength="300"
+              rows="2"
+              placeholder="Try “size 64 and glow below 4 seconds”"
+            ></textarea
+            ><button class="primary" aria-label="Send" id="submit">
+              <svg><use href="#send" /></svg>
+            </button>
+          </div>
+          <div class="hint">
+            <button type="button" id="help">Command guide</button
+            ><span>Enter to send</span>
+          </div>
+        </form>
+      </article>
+      <aside>
+        <div class="heading">
+          <h2>Current aura</h2>
+          <span id="revision"></span>
+        </div>
+        <div class="identity">
+          <img id="icon" alt="" />
+          <div>
+            <h3 id="spell">Loading…</h3>
+            <p id="class"></p>
+          </div>
+          <button id="settings">Customize</button>
+        </div>
+        <dl id="summary"></dl>
+        <details id="review">
+          <summary>Review changes <span id="count"></span></summary>
+          <div id="changes"></div>
+        </details>
+        <div class="actions">
+          <div class="row">
+            <button id="undo">
+              <svg><use href="#back" /></svg>Undo</button
+            ><button id="redo">
+              <svg class="flip"><use href="#back" /></svg>Redo
+            </button>
+          </div>
+          <button id="export" class="primary">
+            <svg><use href="#copy" /></svg>Copy import string
+          </button>
+          <p id="version"></p>
+        </div>
+      </aside>
+    </main>
+    <footer>
+      <span>Stored locally for 24 hours after your last visit</span>
+      <button id="pack">Compatibility</button
+      ><button id="reset">Start over</button>
+    </footer>
+    <div role="status" id="alert" hidden></div>
+    <dialog id="modal" aria-labelledby="title">
+      <button class="close" aria-label="Close">×</button>
+      <h2 id="title"></h2>
+      <section id="picker">
+        <p>Player buffs</p>
+        <button data-recipe="druid">
+          <img src="/leaf.svg" alt="" />Druid · Rejuvenation
+        </button>
+        <button data-recipe="seal">
+          <img src="/seal.svg" alt="" />Paladin · Active seal
+        </button>
+        <p>Target debuffs · starts with your casts only</p>
+        <button data-recipe="moonfire">
+          <img src="/moon.svg" alt="" />Druid · Moonfire
+        </button>
+        <button data-recipe="judgement">
+          <img src="/judgement.svg" alt="" />Paladin · Judgement
+        </button>
+      </section>
+      <form id="options">
+        <label id="casterRow"
+          >Caster<select id="caster">
+            <option>Mine only</option>
+            <option>Any caster</option>
+          </select></label
+        >
+        <label
+          >Visibility<select id="visibility">
+            <option>While active</option>
+            <option>Only when missing</option>
+            <option>Grey when missing</option>
+          </select></label
+        >
+        <p id="inactive">
+          A missing aura has no time left. Your timer and glow settings are
+          saved for active mode.
+        </p>
+        <fieldset id="timing">
+          <label
+            >Countdown<select id="timer">
+              <option id="defaultTimer">Client default</option>
+              <option>Show</option>
+              <option>Off</option>
+            </select></label
+          >
+          <label
+            >Text size (px)<input
+              type="number"
+              id="fontSize"
+              min="6"
+              max="80"
+              required
+          /></label>
+          <label
+            >Red below (seconds)<input
+              type="number"
+              id="warning"
+              min="0"
+              max="3600"
+              required
+          /></label>
+          <p>Set the warning to 0 to keep the text white.</p>
+        </fieldset>
+        <button class="primary">Review changes</button>
+      </form>
+      <form id="paste">
+        <p>
+          Inspect an export locally or import a supported standalone icon.
+          Groups and custom logic stay in inspection only.
+        </p>
+        <textarea
+          aria-label="Import string"
+          id="source"
+          placeholder="!WA:2! or !FA:2!"
+          rows="5"
+          required
+          maxlength="262144"
+        ></textarea>
+        <button class="primary">Check and import</button>
+        <button type="button" id="inspect">Inspect only</button>
+        <p role="status" id="checking" hidden>Checking the export locally…</p>
+      </form>
+      <section id="compatibility">
+        <p id="packInfo"></p>
+        <div id="rules"></div>
+        <details>
+          <summary>Release details</summary>
+          <p id="provenance"></p>
+        </details>
+      </section>
+      <form id="report">
+        <p id="verdict"></p>
+        <div id="findings"></div>
+        <details>
+          <summary>Technical details</summary>
+          <p id="reportMeta"></p>
+        </details>
+        <p id="caution"></p>
+        <p id="copyNote"></p>
+        <button class="primary" id="proceed"></button>
+        <button type="button" id="back">Back to paste</button>
+      </form>
+      <section id="handoff">
+        <p id="instructions"></p>
+        <textarea
+          id="output"
+          aria-label="Export string"
+          readonly
+          rows="5"
+        ></textarea
+        ><button id="select">Select string</button>
+      </section>
+      <section id="guide">
+        <p>
+          Offline commands work with either individual icon. Combine edits with
+          “and”.
+        </p>
+        <ul>
+          <li>Size 64 or size 64x48</li>
+          <li>Move to 0 -90</li>
+          <li>Move 80 below centre</li>
+          <li>Glow below 4 seconds</li>
+          <li>Active only, missing only or grey when missing</li>
+          <li>Mine only or any caster (target debuffs)</li>
+          <li>Countdown 22, countdown off or countdown on</li>
+          <li>Red below 2 seconds or red off</li>
+          <li>What does it do?</li>
+        </ul>
+        <p>
+          Uncheck DeepSeek to keep commands local. All edits need your approval.
+        </p>
+      </section>
+      <section id="confirm">
+        <p>
+          Delete this session, including its original import and revision
+          history?
+        </p>
+        <button id="delete">Delete session</button>
+      </section>
+      <p id="error" role="alert"></p>
+    </dialog>
+  </body>
+</html>

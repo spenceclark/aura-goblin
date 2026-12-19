@@ -1,0 +1,502 @@
+"use strict";
+const el = (id) => document.getElementById(id);
+const box = (id) => el(id);
+const modal = el("modal");
+let state;
+let busy = false;
+let notice = 0;
+const key = "auragoblin.session";
+const assisted = el("assisted");
+function describeMode() {
+    el("intro").textContent = assisted.checked
+        ? "Describe what you want your icon to do."
+        : "Edit a single icon with local commands.";
+    el("privacy").textContent = assisted.checked
+        ? "OpenRouter sends your chat and icon settings to DeepSeek. Imports stay local."
+        : state.available
+            ? "Local commands only. Nothing is sent to DeepSeek."
+            : "Insufficient allowance for another request. Local commands still work.";
+    box("prompt").placeholder = assisted.checked
+        ? "Try “Make it a little bigger and move it 20 pixels lower”"
+        : "Try “size 64 and glow below 4 seconds”";
+}
+assisted.onchange = () => {
+    sessionStorage.setItem("auragoblin.ai", String(assisted.checked));
+    describeMode();
+};
+const node = (name, text) => {
+    const n = document.createElement(name);
+    n.textContent = text;
+    return n;
+};
+function dialog(id, title) {
+    el("title").textContent = title;
+    el("error").textContent = "";
+    modal
+        .querySelectorAll("section,form")
+        .forEach((n) => (n.hidden = n.id !== id));
+    if (!modal.open)
+        modal.showModal();
+}
+function showError(message) {
+    if (modal.open) {
+        el("error").textContent = message;
+        return;
+    }
+    el("alert").textContent = message;
+    el("alert").hidden = false;
+    clearTimeout(notice);
+    notice = window.setTimeout(() => (el("alert").hidden = true), 6500);
+}
+async function run(fn) {
+    if (busy)
+        return;
+    busy = true;
+    document.body.setAttribute("aria-busy", "true");
+    el("alert").hidden = true;
+    try {
+        await fn();
+    }
+    catch (e) {
+        showError(e instanceof Error ? e.message : "Please retry.");
+    }
+    finally {
+        busy = false;
+        document.body.removeAttribute("aria-busy");
+    }
+}
+class RequestError extends Error {
+    inspection;
+    retryAfter;
+    constructor(message, inspection, retryAfter) {
+        super(message);
+        this.inspection = inspection;
+        this.retryAfter = retryAfter;
+    }
+}
+async function api(path, body, method = body ? "POST" : "GET", root = "/sessions") {
+    const response = await fetch(root + path, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        cache: "no-store",
+    });
+    if (response.status === 204)
+        return undefined;
+    const data = await response.json();
+    if (!response.ok) {
+        if (response.status === 404) {
+            const id = path.split("/")[1];
+            if (localStorage.getItem(key) === id)
+                localStorage.removeItem(key);
+            if (sessionStorage.getItem(key) === id)
+                sessionStorage.removeItem(key);
+        }
+        throw new RequestError(data.detail || "Session unavailable. Please reload.", data.inspection, response.headers.get("Retry-After"));
+    }
+    return data;
+}
+function display(d) {
+    state = d;
+    el("assistant").hidden = !d.model;
+    assisted.disabled = !d.available;
+    assisted.checked =
+        d.available && sessionStorage.getItem("auragoblin.ai") !== "false";
+    el("allowance").textContent =
+        d.remaining.toLocaleString() + " tokens left · resets 00:00 UTC";
+    describeMode();
+    sessionStorage.setItem(key, d.id);
+    localStorage.setItem(key, d.id);
+    const a = d.summary, druid = a.recipe === "druid" || a.recipe === "moonfire";
+    const missing = a.visibility === "Only when missing";
+    el("settings").disabled = !!d.pending;
+    el("revision").textContent = "Revision " + d.revision;
+    el("spell").textContent = {
+        druid: "Rejuvenation",
+        seal: "Active seal",
+        moonfire: "Moonfire",
+        judgement: "Judgement",
+    }[a.recipe];
+    el("class").textContent =
+        (druid ? "Druid" : "Paladin") +
+            (a.unit === "Target" ? " · Debuff icon" : " · Buff icon");
+    el("icon").src = {
+        druid: "/leaf.svg",
+        seal: "/seal.svg",
+        moonfire: "/moon.svg",
+        judgement: "/judgement.svg",
+    }[a.recipe];
+    const rows = [
+        ["Unit", a.unit],
+        ["Caster", a.caster],
+        ["Visibility", a.visibility],
+        ["Countdown", missing ? "Inactive" : a.countdown],
+        [
+            "Red warning",
+            missing ? "Inactive" : a.red_below ? "Below " + a.red_below + "s" : "Off",
+        ],
+        ["Size", a.width + " × " + a.height],
+        ["Position", Math.round(a.x) + ", " + Math.round(a.y)],
+        ["Glow", missing ? "Inactive" : a.glow ? "Below " + a.glow + "s" : "Off"],
+        ["Sound", "Off"],
+    ];
+    el("summary").replaceChildren(...rows.map(([label, value]) => {
+        const n = document.createElement("div");
+        n.append(node("dt", label), node("dd", value));
+        return n;
+    }));
+    el("version").textContent =
+        "ForeverAuras " +
+            a.addon +
+            " · " +
+            (d.mode === "edit" ? "Update existing" : "New icon");
+    el("count").textContent = String(d.changes.length);
+    el("changes").replaceChildren(...[
+        ["Since start", d.changes],
+        ["Latest edit", d.latest],
+    ].flatMap(([label, values]) => [
+        node("b", String(label)),
+        ...(values.length ? values : ["No changes"]).map((t) => node("p", t)),
+    ]));
+    const chat = el("chat");
+    chat.replaceChildren(...d.messages.map((m) => {
+        const wrap = document.createElement("div");
+        wrap.className = "message " + m.role;
+        const text = document.createElement("div");
+        if (m.role === "assistant") {
+            const image = new Image();
+            image.src = "/goblin.svg";
+            image.alt = "";
+            wrap.append(image);
+            text.append(node("b", "AuraGoblin"));
+        }
+        text.append(node("p", m.text));
+        wrap.append(text);
+        return wrap;
+    }));
+    el("pending").hidden = !d.pending;
+    el("composer").hidden = !!d.pending;
+    chat.scrollTop = chat.scrollHeight;
+    for (const [id, can] of [
+        ["undo", d.can_undo],
+        ["redo", d.can_redo],
+    ]) {
+        el(id).disabled = !can || !!d.pending;
+    }
+    el("export").disabled = !!d.pending;
+    el("suggestions").replaceChildren(...[
+        a.width === 64 ? "Size 48" : "Size 64",
+        missing
+            ? "Active only"
+            : a.visibility === "While active"
+                ? "Grey when missing"
+                : "Missing only",
+        a.unit === "Target"
+            ? a.caster === "Mine only"
+                ? "Any caster"
+                : "Mine only"
+            : missing
+                ? "Grey when missing"
+                : "Red below 2s",
+    ].map((t) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = t;
+        button.onclick = () => send(t);
+        return button;
+    }));
+}
+async function start(body, root = "/sessions") {
+    display(await api("", body, "POST", root));
+    box("source").value = box("prompt").value = "";
+    modal.close();
+}
+const create = (recipe) => start({ mode: "create", recipe });
+async function change(route, body) {
+    display(await api("/" + state.id + "/" + route, {
+        base_revision: state.revision,
+        ...body,
+    }));
+}
+function send(text) {
+    if (!text.trim())
+        return;
+    run(async () => {
+        const ai = assisted.checked;
+        const prompt = box("prompt");
+        if (ai)
+            el("privacy").textContent = "DeepSeek is reviewing your icon…";
+        assisted.disabled = true;
+        prompt.readOnly = true;
+        try {
+            await change("turns", {
+                text: text.trim(),
+                turn_id: crypto.randomUUID(),
+                assisted: ai,
+            });
+            prompt.value = "";
+        }
+        catch (error) {
+            if (ai && !(error instanceof RequestError && error.retryAfter))
+                display(await api("/" + state.id));
+            throw error;
+        }
+        finally {
+            assisted.disabled = !state.available;
+            prompt.readOnly = false;
+            describeMode();
+        }
+    });
+}
+const field = (id) => el(id);
+function timingControls() {
+    const missing = field("visibility").value === "Only when missing";
+    el("inactive").hidden = !missing;
+    el("timing").hidden = missing;
+    el("timing").disabled = missing;
+    for (const id of ["fontSize", "warning"])
+        field(id).disabled = field("timer").value !== "Show";
+}
+el("visibility").onchange = el("timer").onchange = timingControls;
+el("settings").onclick = () => {
+    if (busy)
+        return;
+    const a = state.summary;
+    el("casterRow").hidden = a.unit !== "Target";
+    field("caster").value = a.caster;
+    field("visibility").value = a.visibility;
+    el("defaultTimer").hidden = a.countdown !== "Client default";
+    field("timer").value = a.countdown.endsWith("px") ? "Show" : a.countdown;
+    field("fontSize").value = String(parseInt(a.countdown) || 16);
+    field("warning").value = String(a.red_below || 0);
+    timingControls();
+    dialog("options", "Customize icon");
+};
+el("options").onsubmit = (e) => {
+    e.preventDefault();
+    const a = state.summary, edits = [];
+    const visibility = field("visibility").value;
+    if (visibility !== a.visibility)
+        edits.push(visibility);
+    if (a.unit === "Target" && field("caster").value !== a.caster)
+        edits.push(field("caster").value);
+    if (visibility !== "Only when missing") {
+        const timer = field("timer").value, size = Number(field("fontSize").value), red = Number(field("warning").value);
+        if (timer === "Off" && a.countdown !== "Off")
+            edits.push("Countdown off");
+        if (timer === "Show") {
+            if (a.countdown !== size + " px")
+                edits.push("Countdown " + size);
+            if (red !== (a.red_below || 0))
+                edits.push(red ? "Red below " + red + "s" : "Red off");
+        }
+    }
+    if (!edits.length) {
+        modal.close();
+        return;
+    }
+    run(async () => {
+        await change("turns", {
+            text: edits.join(" and "),
+            turn_id: crypto.randomUUID(),
+            assisted: false,
+        });
+        modal.close();
+        el("pending").scrollIntoView({ block: "nearest" });
+    });
+};
+el("composer").onsubmit = (e) => {
+    e.preventDefault();
+    send(box("prompt").value);
+};
+box("prompt").onkeydown = (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
+        e.preventDefault();
+        send(box("prompt").value);
+    }
+};
+for (const id of ["undo", "redo"])
+    el(id).onclick = () => run(() => change("history", { direction: id }));
+for (const id of ["accept", "decline"])
+    el(id).onclick = () => run(() => change("decisions", {
+        proposal_id: state.pending?.id,
+        accept: id === "accept",
+    }));
+el("new").onclick = () => dialog("picker", "New aura");
+el("import").onclick = () => dialog("paste", "Import ForeverAura");
+el("help").onclick = () => dialog("guide", "Command guide");
+el("reset").onclick = () => dialog("confirm", "Start over");
+el("delete").onclick = () => run(async () => {
+    await api("/" + state.id, undefined, "DELETE");
+    sessionStorage.removeItem(key);
+    if (localStorage.getItem(key) === state.id)
+        localStorage.removeItem(key);
+    location.reload();
+});
+modal.querySelector(".close").onclick = () => modal.close();
+modal
+    .querySelectorAll("[data-recipe]")
+    .forEach((b) => (b.onclick = () => run(() => create(b.dataset.recipe))));
+el("pack").onclick = () => run(async () => {
+    const pack = await api("", undefined, "GET", "/compatibility");
+    el("packInfo").textContent =
+        "ForeverAuras " +
+            pack.addon +
+            " · " +
+            Object.values(pack.templates)
+                .map((t) => t.name)
+                .join(", ");
+    const rules = el("rules");
+    rules.replaceChildren();
+    for (const [id, rule] of Object.entries(pack.rules))
+        if (id.startsWith("FA."))
+            rules.append(node("p", rule.guidance));
+    el("provenance").textContent =
+        pack.id +
+            " · Interface " +
+            pack.interface +
+            " · Schema " +
+            pack.schema +
+            " · Spell data build " +
+            pack.spell_build +
+            " · Commit " +
+            pack.commit;
+    dialog("compatibility", "Compatibility");
+});
+function inspectPaste(open) {
+    const source = box("source");
+    if (!source.reportValidity())
+        return;
+    const paste = source.value;
+    run(async () => {
+        let report;
+        source.readOnly = true;
+        el("error").textContent = "";
+        el("checking").hidden = false;
+        try {
+            if (open) {
+                const draft = await api("", { mode: "edit", paste });
+                if (modal.open && !el("paste").hidden) {
+                    display(draft);
+                    box("source").value = box("prompt").value = "";
+                    modal.close();
+                }
+                return;
+            }
+            report = await api("", { paste }, "POST", "/inspect");
+        }
+        catch (error) {
+            if (!(error instanceof RequestError && error.inspection))
+                throw error;
+            report = error.inspection;
+        }
+        finally {
+            source.readOnly = false;
+            el("checking").hidden = true;
+        }
+        if (!modal.open || source.value !== paste || el("paste").hidden)
+            return;
+        el("verdict").textContent = report.summary;
+        const list = el("findings");
+        list.replaceChildren();
+        for (const item of report.findings) {
+            const row = document.createElement("article");
+            const child = item.path.match(/^c\[(\d+)\]/);
+            const scope = child ? "Child " + child[1] : "Root";
+            const details = document.createElement("details");
+            details.append(node("summary", "Field and rule"), node("code", item.path + " · " + item.rule_id));
+            row.append(node("b", scope +
+                " · " +
+                item.rule_id.slice(4).toLowerCase() +
+                " · " +
+                item.status), node("p", item.message), details);
+            if (report.rebuild) {
+                const label = document.createElement("label"), check = document.createElement("input");
+                check.type = "checkbox";
+                check.required = true;
+                check.value = item.path;
+                label.append(check, "Omit this behaviour from the copy");
+                row.append(label);
+            }
+            list.append(row);
+        }
+        if (report.truncated)
+            list.append(node("p", "More fields were detected. Only the first 64 are shown."));
+        el("reportMeta").textContent =
+            report.pack_id +
+                " · " +
+                report.displays +
+                " display(s) · Schema " +
+                report.highest_schema +
+                " · Transmission " +
+                report.transmission;
+        el("caution").textContent = report.disclaimer;
+        el("copyNote").hidden = !report.rebuild;
+        if (report.rebuild)
+            el("copyNote").textContent =
+                "Start a separate " +
+                    {
+                        druid: "Rejuvenation",
+                        seal: "Seal",
+                        moonfire: "Moonfire",
+                        judgement: "Judgement",
+                    }[report.rebuild] +
+                    " icon with a new name and UID. Only factory settings are used. The original stays untouched.";
+        el("proceed").hidden = !(report.editable || report.rebuild);
+        el("proceed").textContent = report.editable
+            ? "Import icon"
+            : "Create separate copy";
+        el("report").onsubmit = (e) => {
+            e.preventDefault();
+            if (report.editable)
+                run(() => start({ mode: "edit", paste }));
+            else if (report.rebuild)
+                run(() => start({
+                    paste,
+                    review_id: report.review_id,
+                    approved_paths: Array.from(list.querySelectorAll("input:checked"), (n) => n.value),
+                }, "/rebuild"));
+        };
+        dialog("report", "Import checks");
+        modal.scrollTop = 0;
+    });
+}
+el("back").onclick = () => dialog("paste", "Import ForeverAura");
+el("inspect").onclick = () => inspectPaste(false);
+el("paste").onsubmit = (e) => {
+    e.preventDefault();
+    inspectPaste(true);
+};
+el("select").onclick = () => {
+    box("output").focus();
+    box("output").select();
+};
+el("export").onclick = () => run(async () => {
+    const data = await api("/" + state.id + "/export", { base_revision: state.revision });
+    let copied = false;
+    try {
+        await navigator.clipboard.writeText(data.paste);
+        copied = true;
+    }
+    catch { }
+    box("output").value = data.paste;
+    el("instructions").textContent = data.warning + " " + data.instructions;
+    dialog("handoff", copied ? "Import string copied" : "Copy your import string");
+    if (!copied)
+        el("select").click();
+});
+run(async () => {
+    const id = sessionStorage.getItem(key) ?? localStorage.getItem(key);
+    if (id) {
+        try {
+            display(await api("/" + id));
+            return;
+        }
+        catch (e) {
+            if (sessionStorage.getItem(key) === id ||
+                localStorage.getItem(key) === id)
+                throw e;
+        }
+    }
+    await create("druid");
+});

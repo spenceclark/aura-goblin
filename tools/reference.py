@@ -1,68 +1,30 @@
 """Run manually or in CI. Load only digest-checked upstream code and local test stubs."""
 
 import argparse
-import hashlib
 import re
 import secrets
-import urllib.request
 from pathlib import Path
 
 from lupa.lua51 import LuaRuntime
+from pins import EXAMPLES, FIXTURES, HARNESS, source
 
-from aura_goblin.candidate import rejuvenation
+from aura_goblin.candidate import moonfire, rejuvenation
 from aura_goblin.codec import ALPHABET, MAX_PASTE, encode
 from aura_goblin.document import GROUPS, Document, inspect
-from aura_goblin.paladin import seal_tracker
+from aura_goblin.editing import (
+    Caster,
+    Countdown,
+    Glow,
+    History,
+    Offset,
+    Proposal,
+    Resize,
+    Visibility,
+    WarningColor,
+    verify_reexport,
+)
+from aura_goblin.paladin import judgement_icon, seal_icon, seal_tracker
 from aura_goblin.serialization import AuraError, equal
-
-ROOT = Path(__file__).resolve().parents[1]
-CACHE = ROOT / ".reference"
-FIXTURES = ROOT / "tests" / "fixtures"
-EXAMPLES = ROOT / "examples"
-BASE = "https://raw.githubusercontent.com/"
-ADDON = "neroxrw/foreverauras/226154c38d9f4e5452b743520041548a2255e620/ForeverAuras"
-SOURCES = {
-    "LibSerialize": (
-        "rossnichols/LibSerialize/aa6e50dddad28f8dfa6c27c9b1e15ae40262b4a5",
-        "5aa318ac8f511094a0e0f6437941754528a109fe4c3c307433b7451b3ccf8b4a",
-    ),
-    "LibDeflate": (
-        "SafeteeWoW/LibDeflate/6831edcaa915154e7769d622e0de72ee5d25a882",
-        "76f2114e527c2be1ac5cf768a68084946a3e19f63592834640020b7c9b5a450f",
-    ),
-    "Transmission": (ADDON, "a0a8d4953d3633edca50df433c4780fe65b3403d17bfb60f428215bf1afb518b"),
-    "SecretAuraRanks": (ADDON, "60fa01d80668064fcb64784ef5e7d1e737bb2e938d187d1ae73e84db6f71cbec"),
-    "SpellNameData": (ADDON, "1b58f3c4dc7212f2196d2b9578b05dc5fbc5eb2ed5fa492862672155d68f6213"),
-    "BlizzardAuraDisplay": (
-        ADDON,
-        "9f1b217344999bd370a8fc3065c847a026163228d7c19d41cc9c3a8de8847df7",
-    ),
-    "SecretAuraAppearance": (
-        ADDON,
-        "76e2893f1ff857b483cd6f2d67f5efa1c8a42f64cdc4ede08bd1b9eeffdf598e",
-    ),
-    "SecretAuraSingle": (ADDON, "30549d78b3e3c17f24bc9d22e68922218dce35f781205b69b8ac032fb69576af"),
-    "SecretAuraConditions": (
-        ADDON,
-        "3a88d868bb22a866268b4118b5d5afdbf0211114efd44636cbd3fdd5a4135ad1",
-    ),
-}
-
-
-def source(name: str, fetch: bool) -> bytes:
-    repo, digest = SOURCES[name]
-    path = CACHE / f"{name}.lua"
-    if fetch:
-        with urllib.request.urlopen(f"{BASE}{repo}/{path.name}", timeout=30) as response:
-            data = response.read()
-    else:
-        data = path.read_bytes()
-    if hashlib.sha256(data).hexdigest() != digest:
-        raise RuntimeError(f"Unexpected digest for {path.name}")
-    if fetch:
-        CACHE.mkdir(exist_ok=True)
-        path.write_bytes(data)
-    return data
 
 
 def check_export(path: Path) -> tuple[Document, str]:
@@ -102,10 +64,15 @@ def main() -> None:
     parser.add_argument("--fetch", action="store_true", help="Download pinned Lua sources")
     parser.add_argument("--generate", action="store_true", help="Replace synthetic fixtures")
     parser.add_argument("--verify", type=Path, nargs="+", help="Check local game exports offline")
+    parser.add_argument(
+        "--against", type=Path, help="Compare one re-export to the original M1 icon"
+    )
     args = parser.parse_args()
+    if args.against and len(args.verify or []) != 1:
+        parser.error("--against requires one --verify file.")
     if args.verify and (args.fetch or args.generate):
         parser.error("Run --verify separately from downloading or generating fixtures.")
-    files = {name: source(name, args.fetch) for name in SOURCES}
+    files = {name: source(name, args.fetch) for name in HARNESS}
     lua = LuaRuntime(unpack_returned_tuples=True)
     libraries = lua.table()
     for name in ("LibSerialize", "LibDeflate"):
@@ -117,6 +84,10 @@ def main() -> None:
         for index, path in enumerate(args.verify, 1):
             try:
                 document, generated = check_export(path)
+                if args.against:
+                    original, _ = check_export(args.against)
+                    verify_reexport(original, document)
+                    print("M1 icon matches original including identity and settings.")
             except AuraError as exc:
                 parser.exit(1, f"Export {index} failed: {exc}\n")
             except OSError:
@@ -163,6 +134,46 @@ def main() -> None:
         harness.check_paladin(paste)
         harness.check_paladin(harness.check_import(paste))
     print("Verified Paladin tracker layout, text bindings and spell filters")
+    proposal = Proposal(
+        base_revision=0,
+        operations=(
+            Resize(op="resize", width=60, height=60),
+            Offset(op="set_screen_offset", x=0, y=-90),
+            Glow(op="set_expiry_glow", below_seconds=4),
+        ),
+    )
+    for paste, index in ((rejuvenation(), 2), (seal_icon(), 5)):
+        edited = History.start(paste).apply(proposal).current
+        saved = harness.check_import(edited.paste)
+        harness.check_edit(saved, index)
+        History.start(saved)
+    print("Verified standalone edits after import, migration and re-export")
+    for make in (rejuvenation, seal_icon, moonfire, judgement_icon):
+        target = make in (moonfire, judgement_icon)
+        for mode, show in (
+            ("active", "showOnActive"),
+            ("missing", "showOnMissing"),
+            ("always", "showAlways"),
+        ):
+            for mine in (True, False) if target else (make == rejuvenation,):
+                operations = [Visibility(op="set_visibility", mode=mode)]
+                if target:
+                    operations.append(Caster(op="set_caster", caster="mine" if mine else "any"))
+                if mode != "missing":
+                    operations.extend(
+                        [
+                            Glow(op="set_expiry_glow", below_seconds=4),
+                            Countdown(op="set_countdown", size=22),
+                            WarningColor(op="set_red_countdown", below_seconds=2),
+                        ]
+                    )
+                draft = History.start(make()).apply(
+                    Proposal(base_revision=0, operations=tuple(operations))
+                )
+                saved = harness.check_import(draft.current.paste)
+                harness.check_modes(saved, show, "target" if target else "player", mine)
+                History.start(saved)
+    print("Verified visibility, caster filters and countdown conditions across four recipes")
 
 
 if __name__ == "__main__":

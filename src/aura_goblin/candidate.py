@@ -3,16 +3,28 @@
 import secrets
 
 from .codec import ALPHABET, encode
+from .compatibility import PACK
 from .document import inspect
 from .serialization import MutableTable, Table
 
 # SecretAuraRanks.lua, Druid / Rejuvenation. Same-name client matches include
 # extra spells outside the player rank family.
-_REJUVENATION_RANKS = (774, 1058, 1430, 2090, 2091, 3627, 8910, 9839, 9840, 9841, 25299)
+_REJUVENATION_RANKS = PACK.ranks["Rejuvenation"]
 
 
 def rejuvenation() -> str:
     return _expiry_icon("Rejuvenation", "DRUID", _REJUVENATION_RANKS, own_only=True)
+
+
+def moonfire() -> str:
+    # SecretAuraRanks.lua, Druid / Moonfire
+    return _expiry_icon(
+        "Moonfire",
+        "DRUID",
+        PACK.ranks["Moonfire"],
+        own_only=True,
+        target=True,
+    )
 
 
 def slice_and_dice() -> str:
@@ -20,13 +32,18 @@ def slice_and_dice() -> str:
 
 
 def _expiry_icon(
-    name: str, player_class: str, ranks: tuple[int, ...], *, own_only: bool = False
+    name: str,
+    player_class: str,
+    ranks: tuple[int, ...],
+    *,
+    own_only: bool = False,
+    target: bool = False,
 ) -> str:
     uid = "".join(secrets.choice(ALPHABET) for _ in range(11))
     trigger: MutableTable = {
         "type": "secretAura",
-        "unit": "player",
-        "debuffType": "HELPFUL",
+        "unit": "target" if target else "player",
+        "debuffType": "HARMFUL" if target else "HELPFUL",
         "secretShowOn": "showOnActive",
         "secretUseSpellIDs": True,
         "useExactSpellId": True,
@@ -42,8 +59,8 @@ def _expiry_icon(
     icon: Table = {
         "id": f"{name} • AuraGoblin",
         "uid": uid,
-        "internalVersion": 94,
-        "tocversion": 16001,
+        "internalVersion": PACK.schema_version,
+        "tocversion": PACK.interface,
         "regionType": "icon",
         "icon": True,
         "iconSource": -1,
@@ -74,6 +91,6 @@ def _expiry_icon(
         # Otherwise MigrateAppearance rebuilds legacy elements and drops the glow.
         "blizzardAuraDisplay": {"sharedDisplay": True, "maxIcons": 1},
     }
-    result = encode({"m": "d", "v": 1421, "s": "1.4.73", "d": icon})
+    result = encode({"m": "d", "v": 1421, "s": PACK.addon, "d": icon})
     inspect(result)
     return result

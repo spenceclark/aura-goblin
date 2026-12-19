@@ -1,0 +1,78 @@
+"""Pinned source files shared by the Lua harness and pack generator."""
+
+import hashlib
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CACHE = ROOT / ".reference"
+FIXTURES = ROOT / "tests" / "fixtures"
+EXAMPLES = ROOT / "examples"
+BASE = "https://raw.githubusercontent.com/"
+ADDON = "neroxrw/foreverauras/226154c38d9f4e5452b743520041548a2255e620/ForeverAuras"
+SOURCES = {
+    "LibSerialize": (
+        "rossnichols/LibSerialize/aa6e50dddad28f8dfa6c27c9b1e15ae40262b4a5",
+        "5aa318ac8f511094a0e0f6437941754528a109fe4c3c307433b7451b3ccf8b4a",
+    ),
+    "LibDeflate": (
+        "SafeteeWoW/LibDeflate/6831edcaa915154e7769d622e0de72ee5d25a882",
+        "76f2114e527c2be1ac5cf768a68084946a3e19f63592834640020b7c9b5a450f",
+    ),
+    "Transmission": (ADDON, "a0a8d4953d3633edca50df433c4780fe65b3403d17bfb60f428215bf1afb518b"),
+    "SecretAuraRanks": (ADDON, "60fa01d80668064fcb64784ef5e7d1e737bb2e938d187d1ae73e84db6f71cbec"),
+    "SpellNameData": (ADDON, "1b58f3c4dc7212f2196d2b9578b05dc5fbc5eb2ed5fa492862672155d68f6213"),
+    "BlizzardAuraDisplay": (
+        ADDON,
+        "9f1b217344999bd370a8fc3065c847a026163228d7c19d41cc9c3a8de8847df7",
+    ),
+    "SecretAuraAppearance": (
+        ADDON,
+        "76e2893f1ff857b483cd6f2d67f5efa1c8a42f64cdc4ede08bd1b9eeffdf598e",
+    ),
+    "SecretAuraSingle": (ADDON, "30549d78b3e3c17f24bc9d22e68922218dce35f781205b69b8ac032fb69576af"),
+    "SecretAuraConditions": (
+        ADDON,
+        "3a88d868bb22a866268b4118b5d5afdbf0211114efd44636cbd3fdd5a4135ad1",
+    ),
+}
+
+
+HARNESS = tuple(SOURCES)
+for name, (folder, digest) in {
+    "GenericTrigger": (".", "ca380669a2fc80edf1119ba82390669b569e9ea5269ca923e7ce30b14763874e"),
+    "Conditions": (".", "971e1779f83caf4a8f25f913f6e1b38360941bfb8dfdbf4f8df417ca2fa4c6d2"),
+    "Animations": (".", "3766ed8344c414a6f3c62adaefdf6c270393a80ed85ff1d1ec891aa13332b18b"),
+    "ForeverAuras": (".", "67dc5e75b0db801420c0d57584f83faf67c4a3cdfeb0a5cbd8eb5bba6614a5f9"),
+    "RegionPrototype": (
+        "RegionTypes",
+        "7bf9c347e6c74d6297ac53b37627e7504a71b4fab5dcdcebe2ee8a708d24e795",
+    ),
+    "Icon": ("RegionTypes", "90e347fc574b31d1ce6fbff5719c2dc46a18b8f3d3d260b6072b4786244de0fa"),
+    "Text": ("RegionTypes", "7d9af87eb96347b442b92b638dcfe298a8980c3abf4e7514e9d681f56c43e59d"),
+    "SubText": (
+        "SubRegionTypes",
+        "be91281aa572abff33c08cb57ab8dbc17e97fc6b4f3b1324a366aa691d5018dc",
+    ),
+    "DynamicGroup": (
+        "RegionTypes",
+        "66bc555c87fa23f692eb36c25df453c012424a767a7d737d06ee0f3404af58fc",
+    ),
+}.items():
+    SOURCES[name] = (ADDON if folder == "." else ADDON + "/" + folder, digest)
+
+
+def source(name: str, fetch: bool) -> bytes:
+    repo, digest = SOURCES[name]
+    path = CACHE / f"{name}.lua"
+    if fetch:
+        with urllib.request.urlopen(f"{BASE}{repo}/{path.name}", timeout=30) as response:
+            data = response.read()
+    else:
+        data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise RuntimeError(f"Unexpected digest for {path.name}")
+    if fetch:
+        CACHE.mkdir(exist_ok=True)
+        path.write_bytes(data)
+    return data

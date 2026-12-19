@@ -6,9 +6,10 @@ from dataclasses import dataclass, field
 from pydantic import BaseModel, ConfigDict
 
 from .codec import decode
+from .compatibility import PACK
 from .serialization import MAX_DISPLAYS, AuraError, Table, Value
 
-MAX_SCHEMA = 94
+MAX_SCHEMA = PACK.schema_version
 GROUPS = {"group", "dynamicgroup"}
 
 
@@ -92,7 +93,7 @@ def inspect(paste: str) -> Document:
     if original.get("m") != "d":
         raise AuraError("Expected a display export.")
     version = original.get("v")
-    if type(version) is not int or version not in (1421, 2000):
+    if type(version) is not int or version not in PACK.transmissions:
         raise AuraError("Unsupported transmission version. Expected 1421 or 2000.")
     root = _table(original.get("d"))
     root_node = _display(root, None)

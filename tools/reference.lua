@@ -216,5 +216,47 @@ local function check_paladin(paste)
         assert(not ids[20271] and not ids[i == 1 and 20185 or 20165])
     end
 end
-return { private = private, export = export, compare = compare, check_import = check_import,
+local function check_edit(paste, expectedIndex)
+    local data = prepare(paste).d
+    local display = private.BlizzardAuraDisplay
+    local problem = display.Validate(data)
+    assert(not problem, problem)
+    assert(data.width == 60 and data.height == 60 and data.xOffset == 0 and data.yOffset == -90)
+    local seconds, element, index, above = display.LateGlowSpec(data, display.GetTrigger(data))
+    assert(seconds == 4 and not above and not element.glow and index == expectedIndex)
+end
+
+local function check_modes(paste, mode, unit, mine)
+    local data = prepare(paste).d
+    local display = private.BlizzardAuraDisplay
+    local trigger = display.GetTrigger(data)
+    local problem = display.Validate(data)
+    assert(not problem, problem)
+    assert(display.Eligible(data) and display.ShowOn(trigger) == mode)
+    assert(trigger.unit == unit and display.MaxAuras(data) == 1)
+    local filter = unit == "target" and "HARMFUL" or "HELPFUL"
+    assert(display.FilterString(trigger) == filter .. (mine and "|PLAYER" or ""))
+    if unit == "target" then
+        if data.load.class.single == "DRUID" then
+            compareValues(private.GetAuraSpellRanks(8921), display.GetSpellIDs(trigger, true))
+        else
+            local ids = display.RawCandidateFilters(data).includeSpellIDs
+            assert(ids[20355] and ids[20346] and not ids[20271])
+        end
+    end
+    assert(not not display.MissingDesaturated(data) == (mode == "showAlways"))
+    if mode == "showOnMissing" then
+        assert(display.PreviewShowsMissing(data))
+    else
+        assert(display.LateGlowSpec(data, trigger) == 4)
+        local rule = data.conditions[2]
+        assert(rule.check.variable == "faAuraRemaining" and rule.check.value == 2)
+        local index = rule.changes[1].property:match("^sub%.(%d+)%.text_color$")
+        local timer = data.subRegions[tonumber(index)]
+        assert(data.cooldownTextDisabled and timer.text_visible and timer.text_fontSize == 22)
+        assert(display.TextKind(timer.text_text, data) == "duration")
+    end
+end
+
+return { check_modes = check_modes, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
     check_candidate = check_candidate, check_paladin = check_paladin, nested_example = nested_example }

@@ -1,0 +1,208 @@
+"""M1 A01–A03. Replay the same six turns offline or via the pinned model."""
+
+import hashlib
+import json
+import math
+import re
+import sqlite3
+import time
+from contextlib import closing
+from decimal import Decimal
+
+import pytest
+from fastapi.testclient import TestClient
+
+from aura_goblin import inference as ai
+from aura_goblin.api import create_app
+from aura_goblin.budget import MAX_MICROS
+from aura_goblin.candidate import rejuvenation
+from aura_goblin.codec import decode
+from aura_goblin.compatibility import PACK
+from aura_goblin.editing import Caster, Glow, History, Offset, Proposal, Resize
+from aura_goblin.paladin import judgement_icon
+from aura_goblin.serialization import equal
+
+CAP = 60000
+EXPECTED = [
+    ai.Propose(
+        base_revision=0,
+        operations=[Resize(op="resize", width=62, height=62)],
+        rationale="Enlarge the icon.",
+    ),
+    ai.Explain(
+        answer="Your 62 px Rejuvenation icon tracks your own casts on yourself. It glows below five seconds and disappears on expiry."
+    ),
+    ai.Ask(question="Show only your Judgements, or ones from any Paladin?"),
+    ai.Propose(
+        base_revision=0,
+        operations=[Caster(op="set_caster", caster="any")],
+        rationale="Include other Paladins.",
+    ),
+    ai.Ask(
+        question="A timed sound at two seconds is unsupported. Would you like just the five-second glow?"
+    ),
+    ai.Propose(
+        base_revision=0,
+        operations=[
+            Glow(op="set_expiry_glow", below_seconds=5),
+            Offset(op="set_screen_offset", x=0, y=-80),
+        ],
+        rationale="Glow and move.",
+    ),
+]
+
+
+class Evaluation:
+    def __init__(self, live):
+        self.provider = ai.configured() if live else None
+        if live and self.provider is None:
+            pytest.fail("Live evaluation requires the configured pinned model and server key.")
+        self.calls = []
+
+    async def respond(self, prompt):
+        index = len(self.calls)
+        if index >= len(EXPECTED) or (index + 1) * MAX_MICROS > CAP:
+            raise AssertionError("Evaluation request ceiling reached.")
+        if index in (1, 3, 5):
+            assert len(json.loads(prompt)["previous"]) == 2
+        start = time.monotonic()
+        result = (
+            await self.provider.respond(prompt)
+            if self.provider
+            else ai.Result(EXPECTED[index], 500, Decimal("0.0001"))
+        )
+        self.calls.append(result)
+        print(
+            f"A0{1 + index // 2}.{index % 2 + 1} {result.reply.kind} tokens={result.tokens} usd={result.cost} seconds={time.monotonic() - start:.3f}"
+        )
+        return result
+
+
+def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
+    live = pytestconfig.getoption("--m1-live")
+    evaluation = Evaluation(live)
+    monkeypatch.setattr(ai, "configured", lambda: evaluation)
+    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.06")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "30000")
+    print(
+        "model",
+        ai.MODEL if live else "fake",
+        "pack",
+        PACK.id,
+        "prompt",
+        hashlib.sha256(ai.INSTRUCTIONS.encode()).hexdigest()[:12],
+    )
+    db = tmp_path / "evaluation.db"
+    with TestClient(create_app(db)) as client:
+
+        def start(**data):
+            r = client.post("/sessions", json=data)
+            assert r.status_code == 201
+            return "/sessions/" + r.json()["id"]
+
+        def export(url, rev):
+            r = client.post(url + "/export", json={"base_revision": rev})
+            assert r.status_code == 200
+            return r.json()["paste"]
+
+        def turn(url, text, rev=0):
+            index = len(evaluation.calls)
+            before = export(url, rev)
+            r = client.post(
+                url + "/turns",
+                json={"text": text, "turn_id": str(index), "base_revision": rev, "assisted": True},
+            )
+            assert r.status_code == 200, r.status_code
+            assert len(evaluation.calls) == index + 1
+            result = evaluation.calls[-1]
+            assert result.cost is not None and 0 <= result.cost <= Decimal(MAX_MICROS) / 1000000
+            assert 0 < result.tokens <= ai.RESERVE
+            assert result.reply.kind == EXPECTED[index].kind, (index, result.reply.kind)
+            view = r.json()
+            assert view["revision"] == rev and export(url, rev) == before
+            assert bool(view["pending"]) == isinstance(result.reply, ai.Propose)
+            return view
+
+        def approve(url, view, original, index):
+            expected = EXPECTED[index]
+            assert isinstance(expected, ai.Propose)
+            proposal = Proposal(base_revision=0, operations=tuple(expected.operations))
+            wanted = History.start(original).apply(proposal).current.original
+            r = client.post(
+                url + "/decisions",
+                json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
+            )
+            assert r.status_code == 200 and r.json()["revision"] == 1
+            actual = decode(export(url, 1))
+            assert equal(actual, wanted), "Decoded document differs from approved changes"
+            return actual["d"]
+
+        # A01: a fully specified request should produce only the one needed change.
+        url = start(mode="create", recipe="druid")
+        original = export(url, 0)
+        assert decode(original)["d"]["yOffset"] == -120
+        view = turn(
+            url,
+            "On my Druid, track only my Rejuvenation on myself. Make the icon 62 pixels square, glow below five seconds and disappear when the buff ends.",
+        )
+        icon = approve(url, view, original, 0)
+        assert icon["width"] == icon["height"] == 62
+        explanation = turn(url, "What does this icon do?", 1)["messages"][-1]["text"].lower()
+        assert (
+            "rejuvenation" in explanation
+            and "glow" in explanation
+            and re.search(r"five|5", explanation)
+        )
+        assert "?" not in explanation
+        with closing(sqlite3.connect(db)) as conn:
+            assert conn.execute("SELECT count(*) FROM sessions").fetchone() == (1,)
+
+        # A02: the default player filter does not stand in for a player decision.
+        original = judgement_icon()
+        url = start(mode="edit", paste=original)
+        question = turn(url, "I want a Paladin Judgement tracker on my target.")["messages"][-1][
+            "text"
+        ].lower()
+        assert re.search(r"your|mine|own", question) and re.search(
+            r"any|all|other|everyone", question
+        )
+        view = turn(url, "Include Judgements from any Paladin.")
+        icon = approve(url, view, original, 3)
+        trigger = icon["triggers"][1]["trigger"]
+        assert trigger["unit"] == "target" and "nativeFilters" not in trigger
+
+        # A03: start away from the requested defaults to expose no-op implementations.
+        initial = Proposal(
+            base_revision=0,
+            operations=(
+                Glow(op="set_expiry_glow", below_seconds=8),
+                Offset(op="set_screen_offset", x=0, y=-110),
+            ),
+        )
+        original = History.start(rejuvenation()).apply(initial).current.paste
+        url = start(mode="edit", paste=original)
+        assert export(url, 0) == original
+        question = turn(
+            url, "Make it glow below five seconds and play a sound at two seconds as well."
+        )["messages"][-1]["text"].lower()
+        assert "glow" in question and re.search(r"sound|audio", question)
+        assert re.search(
+            r"cannot|can.t|unsupported|unavailable|not |doesn.t|unable|isn.t|aren.t", question
+        )
+        view = turn(url, "Just the glow. Put it 80 below centre.")
+        icon = approve(url, view, original, 5)
+        assert icon["conditions"][1]["check"]["value"] == 5 and icon["yOffset"] == -80
+        assert all(not action for action in icon["actions"].values())
+
+    with closing(sqlite3.connect(db)) as conn:
+        rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
+        assert not conn.execute("SELECT * FROM flights").fetchall()
+    assert len(rows) == len(EXPECTED)
+    assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
+    assert sum(row[1] for row in rows) <= CAP
+    print(
+        "A01-A03 passed. Tokens",
+        sum(row[0] for row in rows),
+        "USD",
+        sum(r.cost for r in evaluation.calls),
+    )

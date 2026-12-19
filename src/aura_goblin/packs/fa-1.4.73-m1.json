@@ -1,0 +1,337 @@
+{
+  "release": "fa-1.4.73-m1",
+  "addon": "1.4.73",
+  "accepted": [
+    "1.4.73",
+    "1.4.74"
+  ],
+  "interface": 16001,
+  "schema": 94,
+  "commit": "226154c38d9f4e5452b743520041548a2255e620",
+  "spell_build": 70374,
+  "transmissions": [
+    1421,
+    2000
+  ],
+  "sources": {
+    "Transmission": {
+      "path": "ForeverAuras/Transmission.lua",
+      "sha256": "a0a8d4953d3633edca50df433c4780fe65b3403d17bfb60f428215bf1afb518b"
+    },
+    "SecretAuraRanks": {
+      "path": "ForeverAuras/SecretAuraRanks.lua",
+      "sha256": "60fa01d80668064fcb64784ef5e7d1e737bb2e938d187d1ae73e84db6f71cbec"
+    },
+    "SpellNameData": {
+      "path": "ForeverAuras/SpellNameData.lua",
+      "sha256": "1b58f3c4dc7212f2196d2b9578b05dc5fbc5eb2ed5fa492862672155d68f6213"
+    },
+    "BlizzardAuraDisplay": {
+      "path": "ForeverAuras/BlizzardAuraDisplay.lua",
+      "sha256": "9f1b217344999bd370a8fc3065c847a026163228d7c19d41cc9c3a8de8847df7"
+    },
+    "SecretAuraAppearance": {
+      "path": "ForeverAuras/SecretAuraAppearance.lua",
+      "sha256": "76e2893f1ff857b483cd6f2d67f5efa1c8a42f64cdc4ede08bd1b9eeffdf598e"
+    },
+    "SecretAuraSingle": {
+      "path": "ForeverAuras/SecretAuraSingle.lua",
+      "sha256": "30549d78b3e3c17f24bc9d22e68922218dce35f781205b69b8ac032fb69576af"
+    },
+    "SecretAuraConditions": {
+      "path": "ForeverAuras/SecretAuraConditions.lua",
+      "sha256": "3a88d868bb22a866268b4118b5d5afdbf0211114efd44636cbd3fdd5a4135ad1"
+    },
+    "GenericTrigger": {
+      "path": "ForeverAuras/GenericTrigger.lua",
+      "sha256": "ca380669a2fc80edf1119ba82390669b569e9ea5269ca923e7ce30b14763874e"
+    },
+    "Conditions": {
+      "path": "ForeverAuras/Conditions.lua",
+      "sha256": "971e1779f83caf4a8f25f913f6e1b38360941bfb8dfdbf4f8df417ca2fa4c6d2"
+    },
+    "Animations": {
+      "path": "ForeverAuras/Animations.lua",
+      "sha256": "3766ed8344c414a6f3c62adaefdf6c270393a80ed85ff1d1ec891aa13332b18b"
+    },
+    "ForeverAuras": {
+      "path": "ForeverAuras/ForeverAuras.lua",
+      "sha256": "67dc5e75b0db801420c0d57584f83faf67c4a3cdfeb0a5cbd8eb5bba6614a5f9"
+    },
+    "RegionPrototype": {
+      "path": "ForeverAuras/RegionTypes/RegionPrototype.lua",
+      "sha256": "7bf9c347e6c74d6297ac53b37627e7504a71b4fab5dcdcebe2ee8a708d24e795"
+    },
+    "Icon": {
+      "path": "ForeverAuras/RegionTypes/Icon.lua",
+      "sha256": "90e347fc574b31d1ce6fbff5719c2dc46a18b8f3d3d260b6072b4786244de0fa"
+    },
+    "Text": {
+      "path": "ForeverAuras/RegionTypes/Text.lua",
+      "sha256": "7d9af87eb96347b442b92b638dcfe298a8980c3abf4e7514e9d681f56c43e59d"
+    },
+    "SubText": {
+      "path": "ForeverAuras/SubRegionTypes/SubText.lua",
+      "sha256": "be91281aa572abff33c08cb57ab8dbc17e97fc6b4f3b1324a366aa691d5018dc"
+    },
+    "DynamicGroup": {
+      "path": "ForeverAuras/RegionTypes/DynamicGroup.lua",
+      "sha256": "66bc555c87fa23f692eb36c25df453c012424a767a7d737d06ee0f3404af58fc"
+    }
+  },
+  "rules": {
+    "FA.WIRE": {
+      "source": "Transmission",
+      "guidance": "Use printable v2 exports with supported schemas and intact display links."
+    },
+    "FA.ICON": {
+      "source": "BlizzardAuraDisplay",
+      "guidance": "Edit one of the four supported standalone Modern icons. Groups can be inspected."
+    },
+    "FA.CASTER": {
+      "source": "BlizzardAuraDisplay",
+      "guidance": "Target debuffs allow your casts or any caster. Each icon shows one match."
+    },
+    "FA.MISSING": {
+      "source": "SecretAuraSingle",
+      "guidance": "Show while active, only while missing, or grey when missing. Missing effects have no timer."
+    },
+    "FA.TIMER": {
+      "source": "SecretAuraConditions",
+      "guidance": "Use a countdown or glow below a threshold. A timed sound is unavailable."
+    },
+    "LUA.TRIGGER": {
+      "source": "GenericTrigger",
+      "guidance": "Custom logic may change when the icon appears or what it tracks."
+    },
+    "LUA.ACTION": {
+      "source": "ForeverAuras",
+      "guidance": "Custom actions or messages can run when the aura loads, appears or ends."
+    },
+    "LUA.TEXT": {
+      "source": "SubText",
+      "guidance": "Custom text computes what the display shows."
+    },
+    "LUA.CONDITION": {
+      "source": "Conditions",
+      "guidance": "Custom checks or responses can change display behaviour."
+    },
+    "LUA.ANIMATION": {
+      "source": "Animations",
+      "guidance": "Custom animation functions control movement or appearance."
+    },
+    "LUA.LAYOUT": {
+      "source": "DynamicGroup",
+      "guidance": "Custom layout logic controls grouping, sorting or placement."
+    },
+    "LUA.ANCHOR": {
+      "source": "RegionPrototype",
+      "guidance": "A custom anchor computes where the display appears."
+    }
+  },
+  "templates": {
+    "druid": {
+      "name": "Rejuvenation",
+      "player_class": "DRUID",
+      "unit": "player",
+      "filter": "HELPFUL",
+      "fixture": "examples/m1-druid.txt"
+    },
+    "moonfire": {
+      "name": "Moonfire",
+      "player_class": "DRUID",
+      "unit": "target",
+      "filter": "HARMFUL",
+      "fixture": "examples/m1-moonfire.txt"
+    },
+    "seal": {
+      "name": "Active seal",
+      "player_class": "PALADIN",
+      "unit": "player",
+      "filter": "HELPFUL",
+      "fixture": "examples/paladin-seals.txt"
+    },
+    "judgement": {
+      "name": "Judgement",
+      "player_class": "PALADIN",
+      "unit": "target",
+      "filter": "HARMFUL",
+      "fixture": "examples/m1-judgement.txt"
+    }
+  },
+  "ranks": {
+    "Moonfire": [
+      8921,
+      8924,
+      8925,
+      8926,
+      8927,
+      8928,
+      8929,
+      9833,
+      9834,
+      9835
+    ],
+    "Rejuvenation": [
+      774,
+      1058,
+      1430,
+      2090,
+      2091,
+      3627,
+      8910,
+      9839,
+      9840,
+      9841,
+      25299
+    ],
+    "Seal of Command": [
+      20375,
+      20915,
+      20918,
+      20919,
+      20920
+    ],
+    "Seal of Fury": [
+      1311649,
+      1311656,
+      20163,
+      20419,
+      20421,
+      20422,
+      20423
+    ],
+    "Seal of Justice": [
+      20164
+    ],
+    "Seal of Light": [
+      20165,
+      20347,
+      20348,
+      20349
+    ],
+    "Seal of Righteousness": [
+      20154,
+      20287,
+      20288,
+      20289,
+      20290,
+      20291,
+      20292,
+      20293
+    ],
+    "Seal of Wisdom": [
+      20166,
+      20356,
+      20357
+    ],
+    "Seal of the Crusader": [
+      21082,
+      20162,
+      20305,
+      20306,
+      20307,
+      20308
+    ]
+  },
+  "seal_seeds": {
+    "Command": 20375,
+    "Fury": 20163,
+    "Justice": 20164,
+    "Light": 20165,
+    "Righteousness": 20154,
+    "Wisdom": 20166,
+    "the Crusader": 21082
+  },
+  "judgements": {
+    "Judgement of Command": [
+      20425,
+      20467,
+      20961,
+      20962,
+      20963,
+      20964,
+      20965,
+      20966,
+      20967,
+      20968
+    ],
+    "Judgement of Fury": [
+      20183,
+      20232,
+      20411,
+      20412,
+      20413,
+      20414,
+      1311650,
+      1311655
+    ],
+    "Judgement of Justice": [
+      20184,
+      25944,
+      25945
+    ],
+    "Judgement of Light": [
+      20185,
+      20267,
+      20341,
+      20342,
+      20343,
+      20344,
+      20345,
+      20346,
+      25752,
+      25753,
+      28775
+    ],
+    "Judgement of Righteousness": [
+      20187,
+      20280,
+      20281,
+      20282,
+      20283,
+      20284,
+      20285,
+      20286
+    ],
+    "Judgement of Wisdom": [
+      20186,
+      20268,
+      20352,
+      20353,
+      20354,
+      20355,
+      25757,
+      25758
+    ],
+    "Judgement of the Crusader": [
+      20188,
+      20300,
+      20301,
+      20302,
+      20303,
+      21183,
+      25942,
+      25943,
+      456496
+    ]
+  },
+  "icon_defaults": {
+    "icon": true,
+    "desaturate": false,
+    "inverse": false,
+    "keepAspectRatio": false,
+    "cooldown": true,
+    "cooldownTextDisabled": false,
+    "cooldownSwipe": true,
+    "cooldownEdge": false,
+    "useCooldownModRate": true
+  },
+  "evidence": [
+    "tools/reference.lua",
+    "tests/test_modes.py",
+    "tests/test_diagnostics.py",
+    "PLAN.md"
+  ],
+  "id": "fa-1.4.73-m1-cae22b143b80"
+}

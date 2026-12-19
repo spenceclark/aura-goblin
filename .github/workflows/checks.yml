@@ -6,6 +6,17 @@ permissions:
   contents: read
 
 jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm run build
+      - run: git diff --exit-code -- src/aura_goblin/static/app.js
+
   engine:
     strategy:
       fail-fast: false
@@ -25,3 +36,5 @@ jobs:
       - run: uv run pytest
       - name: Check against pinned ForeverAuras and Lua codecs
         run: uv run python tools/reference.py --fetch
+      - name: Check versioned compatibility data against pinned sources
+        run: uv run python tools/build_pack.py --fetch --check
