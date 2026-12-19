@@ -219,6 +219,33 @@ def _load(row: Table) -> tuple[str | None, list[str]]:
     return None, [*losses, "Its class load setting is not carried over."]
 
 
+_PROPERTIES = {
+    "color": "colour",
+    "desaturate": "greying",
+    "alpha": "transparency",
+    "sound": "sound",
+    "glow": "glow",
+    "inverse": "inverse",
+    "chat": "chat message",
+}
+
+
+def _conditions(row: Table) -> str:
+    """Name the condition effects that are lost in plain words. Values never leave."""
+    effects: list[str] = []
+    for condition in as_table(row.get("conditions")).values():
+        for change in as_table(as_table(condition).get("changes")).values():
+            prop = as_table(change).get("property")
+            word = _PROPERTIES.get(prop, "other") if isinstance(prop, str) else "other"
+            if prop == "sub.1.glow" or (isinstance(prop, str) and prop.endswith("glow")):
+                word = "glow"
+            if word not in effects:
+                effects.append(word)
+    if not effects:
+        return "Its conditions are not carried over."
+    return "Its conditions (" + ", ".join(effects[:5]) + " changes) are not carried over."
+
+
 def _buff_rebuild(row: Table, stored_code: bool) -> tuple[_Rebuild | None, list[str], list[str]]:
     """A WeakAuras buff or debuff icon that maps onto the tested Modern icon template.
 
@@ -271,7 +298,7 @@ def _buff_rebuild(row: Table, stored_code: bool) -> tuple[_Rebuild | None, list[
     player_class, load_losses = _load(row)
     losses.extend(load_losses)
     if as_table(row.get("conditions")):
-        losses.append("Its conditions are not carried over.")
+        losses.append(_conditions(row))
     actions = as_table(row.get("actions"))
     if any(
         isinstance(k, str) and k.startswith("do_") and k != "do_custom" and v is True

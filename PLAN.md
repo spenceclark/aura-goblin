@@ -267,8 +267,11 @@ spells, in-combat load and flash when missing remain candidates only.
   the code displays and everything anchored to them were omitted; two Classic
   dynamic groups and a 93-display WeakAuras 5.21 group were refused with reasons.
   Browser check on 2026-12-19: reviewed the synthetic group, saw the anchored
-  icon forced to omit with its text, and created the converted copy. Open: the
-  converted Classic group in game; one real group that shows a kept, a rebuilt
+  icon forced to omit with its text, and created the converted copy. Game check
+  on 2026-12-19: Spencer converted the Classic Righteous Fury group, imported it
+  beside the original and saw the active icon with its timer, the missing icon
+  shown plainly (its colour and sound conditions are reported as dropped) and the
+  same position. Open: one real group that shows a kept, a rebuilt
   and an omitted display together (WeakAuras groups never keep a display and
   ForeverAuras groups never rebuild one, so no sample shows all three yet); and
   rebuilt members still edit as size and position only.
