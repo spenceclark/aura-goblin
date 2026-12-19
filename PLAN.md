@@ -58,7 +58,10 @@ to capture these details during release testing.
 
 ## M1 • One playable icon
 
-**In progress.** The [offline editor](README.md#edit-a-standalone-icon) supports
+**Complete.** The exit condition was met on 2026-12-19. The player ran the
+spec's example conversation in the browser with DeepSeek, made a single-icon
+browser edit, then imported, tested and re-exported both in game.
+ The [offline editor](README.md#edit-a-standalone-icon) supports
 Rejuvenation, Seal, Moonfire and Judgement. Changes to visibility, caster,
 countdown, size, position and glow share a revision and preserve the UID.
 The pinned Lua harness checks both edited recipes after migration and re-export.
@@ -165,6 +168,19 @@ any-caster Judgement timer and missing-only Moonfire. Together they used
   addon 1.4.74. The re-export passed the Python and Lua round trips. It matched
   the browser's exported revision, including the UID and red-countdown condition.
   The only difference was the X/Y position moved in game.
+- [x] Run the spec's [example session](auragoblin-spec.md#example-session) in the
+  browser with DeepSeek. The approved Rejuvenation icon disappears on expiry,
+  glows below five seconds, has no sound or actions and sits at (0, -80). The
+  in-game re-export passed both round trips and matched the browser revision
+  exactly. The only change was the name, which the game made unique on import.
+  Two replies differed from the spec. The recipe defaults already matched, so
+  the first reply skipped the disappear-or-grey question. The sound reply also
+  offered no alternative. The model now receives `new_icon` and asks about
+  expiry for fresh creations, and it offers red countdown text in place of
+  timed sounds. The qualification test adds this conversation as EX.1–EX.3.
+  It passed three live runs with about 20,400 tokens and $0.00043 each.
+  A sound on expiry, listed in the spec, is not offered because the editor
+  does not support it.
 
 ### Reference pins
 

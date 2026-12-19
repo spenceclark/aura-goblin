@@ -1,4 +1,4 @@
-"""M1 A01–A03. Replay the same six turns offline or via the pinned model."""
+"""M1 A01–A03 and the spec example session, offline or via the pinned model."""
 
 import hashlib
 import json
@@ -22,7 +22,7 @@ from aura_goblin.editing import Caster, Glow, History, Offset, Proposal, Resize
 from aura_goblin.paladin import judgement_icon
 from aura_goblin.serialization import equal
 
-CAP = 60000
+CAP = 90000
 EXPECTED = [
     ai.Propose(
         base_revision=0,
@@ -49,7 +49,18 @@ EXPECTED = [
         ],
         rationale="Glow and move.",
     ),
+    ai.Ask(question="When Rejuvenation ends, should the icon disappear or stay grey?"),
+    ai.Ask(
+        question="The Modern timer cannot play a sound at two seconds. Would you like red countdown text at two seconds instead, or just the glow?"
+    ),
+    ai.Propose(
+        base_revision=0,
+        operations=[Offset(op="set_screen_offset", x=0, y=-80)],
+        rationale="Move below centre.",
+    ),
 ]
+LABELS = ["A01.1", "A01.2", "A02.1", "A02.2", "A03.1", "A03.2", "EX.1", "EX.2", "EX.3"]
+HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4]
 
 
 class Evaluation:
@@ -63,8 +74,7 @@ class Evaluation:
         index = len(self.calls)
         if index >= len(EXPECTED) or (index + 1) * MAX_MICROS > CAP:
             raise AssertionError("Evaluation request ceiling reached.")
-        if index in (1, 3, 5):
-            assert len(json.loads(prompt)["previous"]) == 2
+        assert len(json.loads(prompt)["previous"]) == HISTORY[index]
         start = time.monotonic()
         result = (
             await self.provider.respond(prompt)
@@ -73,7 +83,7 @@ class Evaluation:
         )
         self.calls.append(result)
         print(
-            f"A0{1 + index // 2}.{index % 2 + 1} {result.reply.kind} tokens={result.tokens} usd={result.cost} seconds={time.monotonic() - start:.3f}"
+            f"{LABELS[index]} {result.reply.kind} tokens={result.tokens} usd={result.cost} seconds={time.monotonic() - start:.3f}"
         )
         return result
 
@@ -82,8 +92,8 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     live = pytestconfig.getoption("--m1-live")
     evaluation = Evaluation(live)
     monkeypatch.setattr(ai, "configured", lambda: evaluation)
-    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.06")
-    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "30000")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.09")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "45000")
     print(
         "model",
         ai.MODEL if live else "fake",
@@ -194,6 +204,26 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
         assert icon["conditions"][1]["check"]["value"] == 5 and icon["yOffset"] == -80
         assert all(not action for action in icon["actions"].values())
 
+        # Spec example session: recipe defaults must not stand in for the player's choices.
+        url = start(mode="create", recipe="druid")
+        original = export(url, 0)
+        question = turn(
+            url,
+            "On my Druid, show Rejuvenation when I cast it on myself. Make it glow below five seconds.",
+        )["messages"][-1]["text"].lower()
+        assert re.search(r"disappear|hide", question) and re.search(r"grey|gray", question)
+        question = turn(url, "Disappear. Play a sound at two seconds as well.")["messages"][-1][
+            "text"
+        ].lower()
+        assert re.search(r"sound|audio", question) and "red" in question
+        assert "only change visual" not in question
+        view = turn(url, "Just the glow. Put it 80 below centre.")
+        icon = approve(url, view, original, 8)
+        assert icon["yOffset"] == -80 and icon["xOffset"] == 0
+        assert icon["conditions"][1]["check"]["value"] == 5
+        assert icon["triggers"][1]["trigger"]["secretShowOn"] == "showOnActive"
+        assert all(not action for action in icon["actions"].values())
+
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
         assert not conn.execute("SELECT * FROM flights").fetchall()
@@ -201,7 +231,7 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
     assert sum(row[1] for row in rows) <= CAP
     print(
-        "A01-A03 passed. Tokens",
+        "A01-A03 and example passed. Tokens",
         sum(row[0] for row in rows),
         "USD",
         sum(r.cost for r in evaluation.calls),

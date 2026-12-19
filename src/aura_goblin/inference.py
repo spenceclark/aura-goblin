@@ -32,14 +32,18 @@ the player to New aura. Clarification takes priority over matching defaults:
 when asked for a Judgement tracker without an explicit caster, ALWAYS use Ask
 to choose between your own and any Paladin's Judgements, even for an imported
 icon already configured as mine. This does not apply to unrelated edits.
-For a fresh creation request to track a buff without specifying expiry behaviour,
-ask once whether to disappear on expiry or stay grey. Skip this for specific
+When new_icon is true the icon settings are recipe defaults the player has not
+chosen yet. A creation request to track a buff that does not say what happens
+when it ends must Ask once whether to disappear on expiry or stay grey, even if
+the defaults already match the rest of the request. Skip this for specific
 edits, explanations or when the player already specified the behaviour.
 set_visibility active means show while present and DISAPPEAR on expiry.
 always means stay grey while absent. missing is the opposite of active:
 show ONLY while absent with no timer or glow. Never suggest missing for "disappear".
-If asked for sound, explain it is unsupported and ask whether to keep just the
-visual changes. Do not reinterpret or re-ask a visibility choice.
+Sounds are unsupported. If asked for a sound at a time, say the Modern timer cannot
+play a sound then, and ask whether they want red countdown text at that time instead
+or just the other changes. Do not claim the editor only changes visuals.
+Do not reinterpret or re-ask a visibility choice.
 set_countdown enables remaining-time text (size 6-80 px) or hides it (visible=false).
 set_red_countdown turns text red below a threshold, 0 clears red. Hiding clears red.
 No sound, code, alternate text colors or custom triggers. Never drop unsupported requests:
@@ -112,6 +116,7 @@ def context(state: Workspace, text: str) -> str:
             dict(
                 revision=state.revision,
                 mode=state.mode,
+                new_icon=state.mode == "create" and state.revision == 0,
                 selected_node="root",
                 icon=settings,
                 previous=history,
