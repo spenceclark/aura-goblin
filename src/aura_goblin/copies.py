@@ -1,9 +1,13 @@
 """Separate copies: fresh names and UIDs with every supported internal reference rewritten.
 
 ForeverAuras 1.4.73 refers to other displays by name in `parent`, `controlledChildren`,
-the keys of a dynamic group's `sortHybridTable` and an `anchorFrameFrame` of the form
-"WeakAuras:<name>" or "ForeverAuras:<name>" (ForeverAuras.lua, AuraFrameTarget and
-Rename). Saved displays never store another display's UID.
+the keys of a dynamic group's `sortHybridTable`, and in frame targets of the form
+"WeakAuras:<name>" or "ForeverAuras:<name>" that it resolves with AuraFrameTarget: the
+`anchorFrameFrame` of a SELECTFRAME anchor, the `glow_frame` of a FRAMESELECTOR glow in
+`actions.start` or `actions.finish`, and the same in a condition's external glow change
+(ForeverAuras.lua HandleGlowAction, Conditions.lua). Saved displays never store another
+display's UID. A frame target that names a display inside the export is rewritten whatever
+its frame type, so a copy never points back at the original.
 """
 
 import re
@@ -14,7 +18,7 @@ from .codec import ALPHABET, encode
 from .custom_code import findings
 from .document import Document, inspect
 from .editing import as_table
-from .serialization import AuraError, MutableTable, Table, equal
+from .serialization import AuraError, MutableTable, Table, Value, equal
 
 PREFIXES = ("WeakAuras:", "ForeverAuras:")
 _SUFFIX = re.compile(r" \(copy(?: [0-9]{1,3})?\)$")
@@ -27,24 +31,101 @@ def records(original: Table) -> Iterator[Table]:
         yield as_table(children[i])
 
 
-def anchor_target(row: Table) -> str | None:
-    frame = row.get("anchorFrameFrame")
-    if row.get("anchorFrameType") != "SELECTFRAME" or not isinstance(frame, str):
-        return None
-    for prefix in PREFIXES:
-        if frame.startswith(prefix):
-            return frame[len(prefix) :]
+def _target(frame: Value | None) -> str | None:
+    if isinstance(frame, str):
+        for prefix in PREFIXES:
+            if frame.startswith(prefix):
+                return frame[len(prefix) :]
     return None
 
 
+def anchor_target(row: Table) -> str | None:
+    if row.get("anchorFrameType") != "SELECTFRAME":
+        return None
+    return _target(row.get("anchorFrameFrame"))
+
+
+def _glows(row: Table) -> Iterator[Table]:
+    """Tables holding glow_frame_type and glow_frame: actions and external glow changes."""
+    actions = row.get("actions")
+    if isinstance(actions, Mapping):
+        for key in ("start", "finish"):
+            action = actions.get(key)
+            if isinstance(action, Mapping):
+                yield action
+    conditions = row.get("conditions")
+    if isinstance(conditions, Mapping):
+        for condition in conditions.values():
+            changes = condition.get("changes") if isinstance(condition, Mapping) else None
+            if isinstance(changes, Mapping):
+                for change in changes.values():
+                    if not isinstance(change, Mapping) or change.get("property") != "glowexternal":
+                        continue
+                    value = change.get("value")
+                    if isinstance(value, Mapping):
+                        yield value
+
+
+def frame_targets(row: Table) -> Iterator[str]:
+    """Names of other displays this display anchors to or glows, as ForeverAuras resolves them."""
+    if (target := anchor_target(row)) is not None:
+        yield target
+    for glow in _glows(row):
+        target = _target(glow.get("glow_frame"))
+        if glow.get("glow_frame_type") == "FRAMESELECTOR" and target is not None:
+            yield target
+
+
 def external_anchors(doc: Document) -> int:
-    """Displays anchored to a display that is not part of this export."""
+    """Displays anchored to, or glowing, a display that is not part of this export."""
     names = {display.name for display in doc.displays}
     return sum(
         1
         for row in records(doc.original)
-        if (target := anchor_target(row)) is not None and target not in names
+        if any(target not in names for target in frame_targets(row))
     )
+
+
+def _retarget(frame: Value, names: Mapping[str, str]) -> Value:
+    target = _target(frame)
+    if target is None or target not in names or not isinstance(frame, str):
+        return frame
+    return frame[: len(frame) - len(target)] + names[target]
+
+
+def _rename_glows(row: Table, result: MutableTable, names: Mapping[str, str]) -> None:
+    def glow(table: Value) -> Value:
+        if isinstance(table, Mapping) and "glow_frame" in table:
+            updated = dict(table)
+            updated["glow_frame"] = _retarget(table["glow_frame"], names)
+            return updated
+        return table
+
+    actions = row.get("actions")
+    if isinstance(actions, Mapping):
+        result["actions"] = {
+            key: glow(value) if key in ("start", "finish") else value
+            for key, value in actions.items()
+        }
+    conditions = row.get("conditions")
+    if isinstance(conditions, Mapping):
+        rewritten: MutableTable = {}
+        for key, condition in conditions.items():
+            changes = condition.get("changes") if isinstance(condition, Mapping) else None
+            if isinstance(condition, Mapping) and isinstance(changes, Mapping):
+                updated = dict(condition)
+                updated["changes"] = {
+                    k: {**change, "value": glow(change["value"])}
+                    if isinstance(change, Mapping)
+                    and change.get("property") == "glowexternal"
+                    and "value" in change
+                    else change
+                    for k, change in changes.items()
+                }
+                rewritten[key] = updated
+            else:
+                rewritten[key] = condition
+        result["conditions"] = rewritten
 
 
 def _rename_row(row: Table, names: Mapping[str, str], uids: Mapping[str, str]) -> MutableTable:
@@ -69,11 +150,9 @@ def _rename_row(row: Table, names: Mapping[str, str], uids: Mapping[str, str]) -
             names.get(key, key) if isinstance(key, str) else key: value
             for key, value in hybrid.items()
         }
-    target = anchor_target(row)
-    frame = row.get("anchorFrameFrame")
-    if target is not None and target in names and isinstance(frame, str):
-        prefix = next(p for p in PREFIXES if frame.startswith(p))
-        result["anchorFrameFrame"] = prefix + names[target]
+    if "anchorFrameFrame" in row:
+        result["anchorFrameFrame"] = _retarget(row["anchorFrameFrame"], names)
+    _rename_glows(row, result, names)
     return result
 
 

@@ -425,7 +425,11 @@ class Workspace(BaseModel):
         index = self.cursor + (-1 if request.direction == "undo" else 1)
         if not 0 <= index < len(self.versions):
             raise AuraError("No revision in that direction.")
-        self.latest = compare(self.document(), History.start(self.versions[index]).current)
+        self.latest = compare(
+            self.document(),
+            History.start(self.versions[index]).current,
+            undo=request.direction == "undo",
+        )
         self.cursor = index
         self.revision += 1
         self.say(

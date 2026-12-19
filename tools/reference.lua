@@ -260,6 +260,23 @@ local function check_copy(original, copy)
                 or frame:match("^%a+:(.*)$")
             assert(not db[target], "anchored to the original")
         end
+        local glows = {}
+        for _, key in ipairs({"start", "finish"}) do
+            if row.actions and row.actions[key] then glows[#glows + 1] = row.actions[key] end
+        end
+        for _, condition in ipairs(row.conditions or {}) do
+            for _, change in ipairs(condition.changes or {}) do
+                if change.property == "glowexternal" and type(change.value) == "table" then
+                    glows[#glows + 1] = change.value
+                end
+            end
+        end
+        for _, glow in ipairs(glows) do
+            local target = glow.glow_frame_type == "FRAMESELECTOR"
+                and type(glow.glow_frame) == "string" and glow.glow_frame:match("^%a+:(.*)$")
+            assert(not target or not db[target], "glows the original")
+            assert(not target or inside[target] or target == "Elsewhere", "glow target lost")
+        end
     end
 end
 

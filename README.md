@@ -231,10 +231,10 @@ uv run python -m aura_goblin paladin | uv run python -m aura_goblin edit --targe
 **Make a separate copy** (or `make a copy` in chat) is a reviewable revision
 that gives every display a fresh UID and a distinct name ending in `(copy)`.
 It rewrites parent links, group member lists, dynamic group sort keys and
-`WeakAuras:` or `ForeverAuras:` anchors that point inside the export. Anchors to
-displays outside the export stay unchanged and the review asks you to check
-them in game. Custom code blocks copying, because code can refer to the
-original by name. Undo returns to the original identities. While a copy is
+`WeakAuras:` or `ForeverAuras:` anchors and frame glows that point inside the
+export. Anchors and glows that target displays outside the export stay
+unchanged and the review asks you to check them in game. Custom code blocks copying, because code can refer to the
+original by name. Undo returns to the original identities and says so. While a copy is
 current, the export says **Separate copy** and the game imports it beside the
 original instead of offering an update.
 

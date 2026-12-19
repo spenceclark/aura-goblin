@@ -30,20 +30,26 @@ def apply(doc: Document, proposal: Proposal) -> Document:
     return apply_icon(doc, proposal.operations)
 
 
-def compare(before: Document, after: Document) -> tuple[str, ...]:
-    """Differences in verified settings. A copy is compared by display position."""
+def compare(before: Document, after: Document, *, undo: bool = False) -> tuple[str, ...]:
+    """Differences in verified settings. A copy is compared by display position.
+
+    With undo, `after` is the earlier revision, so a copy is being taken back.
+    """
     prefix: tuple[str, ...] = ()
     if before.displays != after.displays:
         restored = restore(before, after) if is_copy(before, after) else None
         if restored is None:
             raise AuraError("Cannot compare different auras.")
         count = len(after.displays)
-        prefix = (
-            f"Separate copy: new names and UIDs for {count} "
-            + ("display." if count == 1 else "displays.")
-            + " Importing it keeps the original unchanged.",
-        )
-        if external_anchors(after):
+        displays = "display." if count == 1 else "displays."
+        if undo:
+            prefix = (f"Original names and UIDs back for {count} {displays}",)
+        else:
+            prefix = (
+                f"Separate copy: new names and UIDs for {count} {displays}"
+                " Importing it keeps the original unchanged.",
+            )
+        if not undo and external_anchors(after):
             prefix += (
                 "Some displays stay anchored to displays outside this export. Check them in game.",
             )

@@ -114,3 +114,58 @@ def test_copy_in_the_workspace(tmp_path):
         exported = client.post(url + "/export", json={"base_revision": 1}).json()
         assert exported["mode"] == "new" and "original stays unchanged" in exported["warning"]
         assert not identities(exported["paste"])[1] & identities(NESTED)[1]
+
+
+def test_copy_rewrites_glow_targets_inside_the_export():
+    data = decode(seal_tracker())
+    seal, judgement = data["c"][1], data["c"][2]
+    target = "WeakAuras:" + seal["id"]
+    glow = {"glow_action": "show", "glow_frame_type": "FRAMESELECTOR", "glow_frame": target}
+    away = {**glow, "glow_frame": "ForeverAuras:Elsewhere"}
+    judgement = {
+        **judgement,
+        "actions": {
+            "start": dict(glow),
+            "finish": {**glow, "glow_frame_type": "UNITFRAME"},
+            "init": {},
+        },
+        "conditions": {
+            1: {
+                "check": {},
+                "changes": {
+                    1: {"property": "glowexternal", "value": away},
+                    2: {"property": "glowexternal", "value": dict(glow)},
+                    3: {"property": "alpha", "value": 0.5},
+                },
+            }
+        },
+    }
+    paste = encode({**data, "c": {1: seal, 2: judgement}})
+    out = decode(make_copy(inspect(paste)).paste)["c"][2]
+    new = "WeakAuras:" + seal["id"] + " (copy)"
+    assert out["actions"]["start"]["glow_frame"] == new
+    assert out["actions"]["finish"]["glow_frame"] == new
+    changes = out["conditions"][1]["changes"]
+    assert changes[1]["value"]["glow_frame"] == "ForeverAuras:Elsewhere"
+    assert changes[2]["value"]["glow_frame"] == new
+    assert changes[3]["value"] == 0.5
+    assert any(
+        "outside this export" in c for c in compare(inspect(paste), make_copy(inspect(paste)))
+    )
+
+
+def test_undoing_a_copy_says_the_original_is_back(tmp_path):
+    with TestClient(create_app(tmp_path / "undo.db")) as client:
+        view = client.post("/sessions", json={"mode": "edit", "paste": NESTED}).json()
+        url = "/sessions/" + view["id"]
+        turn = {"base_revision": 0, "turn_id": "c1", "text": "make a copy"}
+        pending = client.post(url + "/turns", json=turn).json()["pending"]
+        decision = {"base_revision": 0, "proposal_id": pending["id"], "accept": True}
+        client.post(url + "/decisions", json=decision)
+        undone = client.post(url + "/history", json={"base_revision": 1, "direction": "undo"})
+        latest = undone.json()["latest"]
+        assert latest[0].startswith("Original names and UIDs back for 4")
+        assert not any("Separate copy" in line for line in latest)
+        assert not undone.json()["separate"]
+        redone = client.post(url + "/history", json={"base_revision": 2, "direction": "redo"})
+        assert redone.json()["latest"][0].startswith("Separate copy")

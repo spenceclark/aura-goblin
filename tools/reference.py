@@ -4,13 +4,15 @@ import argparse
 import re
 import secrets
 from pathlib import Path
+from typing import Any
 
 from lupa.lua51 import LuaRuntime
 from migration_cases import cases
 from pins import EXAMPLES, FIXTURES, HARNESS, MIGRATION, source
 
 from aura_goblin.candidate import moonfire, rejuvenation
-from aura_goblin.codec import ALPHABET, MAX_PASTE, encode
+from aura_goblin.codec import ALPHABET, MAX_PASTE, decode, encode
+from aura_goblin.custom_code import findings as code_findings
 from aura_goblin.document import GROUPS, Document, inspect
 from aura_goblin.editing import (
     Caster,
@@ -22,8 +24,10 @@ from aura_goblin.editing import (
     Resize,
     Visibility,
     WarningColor,
+    as_table,
     verify_reexport,
 )
+from aura_goblin.groups import SIZED, nodes
 from aura_goblin.history import History
 from aura_goblin.migrations import FLOOR, TARGET, migrate
 from aura_goblin.paladin import judgement_icon, seal_icon, seal_tracker
@@ -60,6 +64,48 @@ def summary(document: Document) -> str:
         f"{shape}, {len(document.displays)} display(s), addon {version}, "
         f"transmission {document.transmission}, highest schema {document.highest_schema}"
     )
+
+
+def _verify_edits(harness: Any, document: Document) -> str:
+    """Resize one display and make a copy of a code-free export, then import both in Lua."""
+    if next(code_findings(document), None):
+        return "custom code, so edits, copies and Lua imports were skipped."
+    try:
+        history = History.start(document.paste)
+    except AuraError as exc:
+        return f"not editable ({exc})"
+    sized = [node for node in nodes(document) if node.display.region in SIZED]
+    if sized:
+        node, row = sized[-1], sized[-1].data
+        width, height = row.get("width", 64), row.get("height", 64)
+        assert isinstance(width, int | float) and isinstance(height, int | float)
+        resize = Resize(op="resize", target=node.id, width=int(width) + 4, height=int(height) + 4)
+        edited = history.apply(Proposal(base_revision=0, operations=(resize,)))
+        saved = inspect(harness.check_import(edited.current.paste))
+        if saved.displays != document.displays:
+            raise RuntimeError("Resize changed identities or hierarchy")
+    copied = history.apply(Proposal(base_revision=0, operations=(MakeCopy(op="make_copy"),)))
+    harness.check_copy(document.paste.strip(), copied.current.paste)
+    harness.check_copy(document.paste.strip(), harness.check_import(copied.current.paste))
+    resized = f"resized {sized[-1].id}, " if sized else ""
+    return f"{resized}copied and imported beside the original in Lua."
+
+
+def _glowing_tracker() -> str:
+    """Seal tracker whose Judgement row glows the seal row by action and by condition."""
+    data = decode(seal_tracker())
+    children = as_table(data["c"])
+    seal, judgement = as_table(children[1]), as_table(children[2])
+    glow = {"glow_action": "show", "glow_frame_type": "FRAMESELECTOR", "glow_type": "buttonOverlay"}
+    actions = dict(as_table(judgement.get("actions", {})))
+    start = dict(as_table(actions.get("start", {})))
+    actions["start"] = {**start, **glow, "glow_frame": f"WeakAuras:{seal['id']}"}
+    change = {"property": "glowexternal", "value": {**glow, "glow_frame": "ForeverAuras:Elsewhere"}}
+    condition = {"check": {"trigger": 1, "variable": "show", "value": 1}, "changes": {1: change}}
+    conditions = dict(as_table(judgement.get("conditions", {})))
+    conditions[len(conditions) + 1] = condition
+    judgement = {**judgement, "actions": actions, "conditions": conditions}
+    return encode({**data, "c": {**children, 2: judgement}})
 
 
 def main() -> None:
@@ -100,6 +146,7 @@ def main() -> None:
             # Untrusted exports only reach StringToTable as data. Never run import hooks.
             harness.compare(document.paste.strip(), generated)
             print(f"Export {index} passed Python and Lua round trips ({summary(document)}).")
+            print(f"Export {index}: {_verify_edits(harness, document)}")
         return
     for shape in ("icon", "flat", "nested"):
         path = FIXTURES / f"{shape}.txt"
@@ -173,7 +220,12 @@ def main() -> None:
         if History.start(saved).current.displays != start.current.displays:
             raise RuntimeError("Group edit changed identities or hierarchy")
     print("Verified scoped group edits after import and re-export")
-    for paste in (rejuvenation(), seal_tracker(), nested_path.read_text(encoding="ascii").strip()):
+    for paste in (
+        rejuvenation(),
+        seal_tracker(),
+        _glowing_tracker(),
+        nested_path.read_text(encoding="ascii").strip(),
+    ):
         copied = History.start(paste).apply(
             Proposal(base_revision=0, operations=(MakeCopy(op="make_copy"),))
         )

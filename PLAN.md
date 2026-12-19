@@ -213,14 +213,20 @@ spells, in-combat load and flash when missing remain candidates only.
   qualification must run again before M2 closes.
 - [x] **A05 safe copies.** A [separate copy](README.md#make-a-separate-copy) is
   an undoable revision with fresh UIDs and names. It rewrites `parent`,
-  `controlledChildren`, `sortHybridTable` keys and in-export anchors, the only
-  name references in the pinned `ForeverAuras.lua` (`Rename`, `AuraFrameTarget`).
-  Custom code blocks it. `test_copies.py` imports the `!WA:2!` nested FA
+  `controlledChildren`, `sortHybridTable` keys and every in-export frame target
+  that the pinned addon resolves with `AuraFrameTarget`: SELECTFRAME anchors, and
+  FRAMESELECTOR glows in start and finish actions and in external glow condition
+  changes. A search of the whole pinned tree for `AuraFrameTarget` callers found
+  no other name references in saved data; targets outside the export are left
+  alone and reported. Custom code blocks it. `test_copies.py` imports the `!WA:2!` nested FA
   example, sees it reported as a ForeverAuras export needing no conversion,
   copies it and checks distinct names and UIDs, matching parent links, undo,
-  copies of copies and anchor rewriting. The Lua harness installs each original
-  and imports its copy, which matches no installed UID or name and resolves
-  every parent inside itself. Browser check on 2026-12-19: copied the edited seal
+  copies of copies and anchor and glow rewriting. The Lua harness installs each
+  original and imports its copy, which matches no installed UID or name, resolves
+  every parent inside itself and anchors or glows no original display.
+  `tools/reference.py --verify` now also resizes a display and copies each
+  code-free private game export, then imports both in Lua; the M0 flat and
+  nested 1.4.74 groups and the M1 icons all pass. Browser check on 2026-12-19: copied the edited seal
   tracker and saw **Separate copy** and three renamed displays.
 - [x] **Schema migrations 78 to 94.** [`migrations.py`](src/aura_goblin/migrations.py)
   ports the pinned `Modernize.lua` steps 79 to 93 and the Cooldown Manager alias
@@ -228,8 +234,8 @@ spells, in-combat load and flash when missing remain candidates only.
   now pins `Modernize.lua` and `CooldownViewerTrigger.lua` by digest outside the
   runtime pack and runs `Private.Modernize` on synthetic displays for every step,
   each feature alone and all together, comparing every field with the Python
-  result. Removing any step from the port makes the comparison fail except 88,
-  which step 89 repeats. Schemas below 78, newer than 94, Modern triggers with an
+  result. Disabling each step or the alias migration in turn makes the Lua check
+  fail, except 88, which step 89 repeats. Schemas below 78, newer than 94, Modern triggers with an
   older schema and structures that Modernize would fail on are reported as
   unknown. The floor may move once a real WeakAuras sample arrives.
 
