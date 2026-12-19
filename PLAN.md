@@ -158,7 +158,13 @@ any-caster Judgement timer and missing-only Moonfire. Together they used
   | A09 | `test_inference.py::test_a09_final_global_reservation`, `test_last_reservation_and_inflight` |
   | A10 | `test_inference.py::test_a10_import_instructions_and_session_isolation`, `test_api.py::test_ownership_delete_and_expiry` |
 
-- [ ] Verify browser creation and editing with in-game re-exports.
+- [x] Verify browser creation and editing with in-game re-exports. On
+  2026-12-19 the player edited a Paladin seal tracker in the browser. The edit
+  added red countdown text below two seconds with a 16 px countdown. The player
+  imported it, tested it in game and re-exported it from client 1.60.1.71542 with
+  addon 1.4.74. The re-export passed the Python and Lua round trips. It matched
+  the browser's exported revision, including the UID and red-countdown condition.
+  The only difference was the X/Y position moved in game.
 
 ### Reference pins
 
