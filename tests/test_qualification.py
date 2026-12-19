@@ -18,7 +18,8 @@ from aura_goblin.budget import MAX_MICROS
 from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode
 from aura_goblin.compatibility import PACK
-from aura_goblin.editing import Caster, Glow, History, Offset, Proposal, Resize
+from aura_goblin.editing import Caster, Glow, Offset, Proposal, Resize
+from aura_goblin.history import History
 from aura_goblin.paladin import judgement_icon
 from aura_goblin.serialization import equal
 

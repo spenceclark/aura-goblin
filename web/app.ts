@@ -1,3 +1,30 @@
+type Summary = {
+  recipe: "druid" | "seal" | "moonfire" | "judgement";
+  visibility: string;
+  unit: string;
+  caster: string;
+  countdown: string;
+  red_below: number | null;
+  width: number;
+  height: number;
+  x: number;
+  y: number;
+  glow: number | null;
+  never_load: boolean;
+  addon: string;
+};
+type Member = {
+  id: string;
+  name: string;
+  region: string;
+  depth: number;
+  parent: string | null;
+  width: number | null;
+  height: number | null;
+  x: number | null;
+  y: number | null;
+  summary: Summary | null;
+};
 type Draft = {
   model: string | null;
   available: boolean;
@@ -8,21 +35,10 @@ type Draft = {
   mode: string;
   can_undo: boolean;
   can_redo: boolean;
-  summary: {
-    recipe: "druid" | "seal" | "moonfire" | "judgement";
-    visibility: string;
-    unit: string;
-    caster: string;
-    countdown: string;
-    red_below: number | null;
-    width: number;
-    height: number;
-    x: number;
-    y: number;
-    glow: number | null;
-    never_load: boolean;
-    addon: string;
-  };
+  summary: Summary | null;
+  selected: string;
+  nodes: Member[];
+  addon: string | null;
   messages: { role: string; text: string }[];
   pending: { id: string } | null;
   changes: string[];
@@ -32,14 +48,17 @@ const el = (id: string) => document.getElementById(id)!;
 const box = (id: string) => el(id) as HTMLTextAreaElement;
 const modal = el("modal") as HTMLDialogElement;
 let state: Draft;
+let selected = "root";
 let busy = false;
 let notice = 0;
 const key = "auragoblin.session";
 const assisted = el("assisted") as HTMLInputElement;
 function describeMode() {
-  el("intro").textContent = assisted.checked
-    ? "Describe what you want your icon to do."
-    : "Edit a single icon with local commands.";
+  el("intro").textContent = state.nodes.length
+    ? "Select a display in the group, then describe one change."
+    : assisted.checked
+      ? "Describe what you want your icon to do."
+      : "Edit a single icon with local commands.";
   el("privacy").textContent = assisted.checked
     ? "OpenRouter sends your chat and icon settings to DeepSeek. Imports stay local."
     : state.available
@@ -127,8 +146,48 @@ async function api<T>(
   }
   return data;
 }
+const regionNames: Record<string, string> = {
+  group: "Group",
+  dynamicgroup: "Dynamic group",
+  icon: "Icon",
+  aurabar: "Bar",
+  text: "Text",
+  texture: "Texture",
+  progresstexture: "Progress texture",
+};
+function members(d: Draft) {
+  const list = el("members");
+  list.hidden = !d.nodes.length;
+  list.replaceChildren(
+    node("legend", "Displays in this group"),
+    ...d.nodes.map((m, index) => {
+      const label = document.createElement("label"),
+        radio = document.createElement("input");
+      radio.type = "radio";
+      radio.name = "member";
+      radio.value = m.id;
+      radio.checked = m.id === selected;
+      radio.disabled = !!d.pending;
+      radio.onchange = () => {
+        selected = m.id;
+        display(state);
+      };
+      label.style.paddingLeft = 0.5 + m.depth * 1.1 + "rem";
+      label.append(
+        radio,
+        node("span", index + 1 + ". " + m.name),
+        node("small", regionNames[m.region] ?? m.region),
+      );
+      return label;
+    }),
+  );
+}
 function display(d: Draft) {
+  if (!state || state.id !== d.id || !d.nodes.some((m) => m.id === selected))
+    selected = d.nodes.length ? d.selected : "root";
   state = d;
+  members(d);
+  const member = d.nodes.find((m) => m.id === selected);
   el("assistant").hidden = !d.model;
   assisted.disabled = !d.available;
   assisted.checked =
@@ -138,11 +197,50 @@ function display(d: Draft) {
   describeMode();
   sessionStorage.setItem(key, d.id);
   localStorage.setItem(key, d.id);
-  const a = d.summary,
-    druid = a.recipe === "druid" || a.recipe === "moonfire";
-  const missing = a.visibility === "Only when missing";
-  (el("settings") as HTMLButtonElement).disabled = !!d.pending;
+  const a = member ? member.summary : d.summary;
+  (el("settings") as HTMLButtonElement).disabled = !!d.pending || !a;
   el("revision").textContent = "Revision " + d.revision;
+  el("version").textContent =
+    "ForeverAuras " +
+    d.addon +
+    " · " +
+    (d.mode === "edit" ? "Update existing" : "New icon");
+  if (!a) {
+    const m = member!;
+    el("spell").textContent = m.name;
+    el("class").textContent =
+      (regionNames[m.region] ?? m.region) +
+      (m.depth ? " in this group" : " · " + (d.nodes.length - 1) + " displays");
+    (el("icon") as HTMLImageElement).src = "/goblin.svg";
+    const geometry = [
+      ["Type", regionNames[m.region] ?? m.region],
+      ["Size", m.width === null ? "Automatic" : m.width + " × " + m.height],
+      [
+        "Position",
+        m.x === null ? "Set by group" : Math.round(m.x) + ", " + Math.round(m.y!),
+      ],
+      [
+        "Edits",
+        m.width === null || m.region.endsWith("group")
+          ? m.x === null
+            ? "None"
+            : "Position only"
+          : m.x === null
+            ? "Size only"
+            : "Size and position only",
+      ],
+    ];
+    el("summary").replaceChildren(
+      ...geometry.map(([label, value]) => {
+        const n = document.createElement("div");
+        n.append(node("dt", label), node("dd", value));
+        return n;
+      }),
+    );
+  }
+  const druid = a ? a.recipe === "druid" || a.recipe === "moonfire" : false;
+  const missing = a ? a.visibility === "Only when missing" : false;
+  if (a) {
   el("spell").textContent = {
     druid: "Rejuvenation",
     seal: "Active seal",
@@ -180,11 +278,7 @@ function display(d: Draft) {
       return n;
     }),
   );
-  el("version").textContent =
-    "ForeverAuras " +
-    a.addon +
-    " · " +
-    (d.mode === "edit" ? "Update existing" : "New icon");
+  }
   el("count").textContent = String(d.changes.length);
   el("changes").replaceChildren(
     ...[
@@ -225,8 +319,10 @@ function display(d: Draft) {
     (el(id) as HTMLButtonElement).disabled = !can || !!d.pending;
   }
   (el("export") as HTMLButtonElement).disabled = !!d.pending;
+  const width = a ? a.width : member?.width;
   el("suggestions").replaceChildren(
-    ...[
+    ...(a
+      ? [
       a.width === 64 ? "Size 48" : "Size 64",
       missing
         ? "Active only"
@@ -240,7 +336,11 @@ function display(d: Draft) {
         : missing
           ? "Grey when missing"
           : "Red below 2s",
-    ].map((t) => {
+        ]
+      : width
+        ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
+        : ["What does it do?"]
+    ).map((t) => {
       const button = document.createElement("button");
       button.type = "button";
       button.textContent = t;
@@ -276,6 +376,7 @@ function send(text: string) {
         text: text.trim(),
         turn_id: crypto.randomUUID(),
         assisted: ai,
+        selected_node: selected,
       });
       prompt.value = "";
     } catch (error) {
@@ -299,9 +400,11 @@ function timingControls() {
     field(id).disabled = field("timer").value !== "Show";
 }
 el("visibility").onchange = el("timer").onchange = timingControls;
+const chosen = () =>
+  (state.nodes.find((m) => m.id === selected)?.summary ?? state.summary)!;
 el("settings").onclick = () => {
   if (busy) return;
-  const a = state.summary;
+  const a = chosen();
   el("casterRow").hidden = a.unit !== "Target";
   field("caster").value = a.caster;
   field("visibility").value = a.visibility;
@@ -314,7 +417,7 @@ el("settings").onclick = () => {
 };
 el("options").onsubmit = (e) => {
   e.preventDefault();
-  const a = state.summary,
+  const a = chosen(),
     edits: string[] = [];
   const visibility = field("visibility").value;
   if (visibility !== a.visibility) edits.push(visibility);
@@ -340,6 +443,7 @@ el("options").onsubmit = (e) => {
       text: edits.join(" and "),
       turn_id: crypto.randomUUID(),
       assisted: false,
+      selected_node: selected,
     });
     modal.close();
     el("pending").scrollIntoView({ block: "nearest" });
@@ -395,7 +499,7 @@ type Inspection = {
     message: string;
     rule_id: string;
   }[];
-  rebuild: Draft["summary"]["recipe"] | null;
+  rebuild: Summary["recipe"] | null;
   review_id: string | null;
 };
 type Pack = {

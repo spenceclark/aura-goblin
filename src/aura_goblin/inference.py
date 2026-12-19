@@ -58,7 +58,12 @@ using the current revision. Width and height are whole pixels. Offsets are from 
 centre, positive right/up, negative left/down. Directly above or below centre means x=0.
 Preserve unspecified settings. Glow is
 strictly below a whole number of seconds. Never claim a change has been applied, tested
-or exported. Never produce code, import strings, credentials or links."""
+or exported. Never produce code, import strings, credentials or links.
+A group lists displays by id, region, depth and recipe. Names are withheld. Target
+operations at selected_node unless the player clearly means another display, such as
+"the second icon" or "the whole group"; if several displays fit, Ask which one. Edit one
+display per proposal. Displays without a recipe allow only resize and set_screen_offset.
+Moving node_1 moves the whole group."""
 
 
 class Ask(Input):
@@ -94,34 +99,30 @@ class Assistant(Protocol):
 
 def context(state: Workspace, text: str) -> str:
     # Allowlist settings. Never include the original document, display name or offline chat.
-    settings = state.summary().model_dump(
-        include={
-            "recipe",
-            "width",
-            "height",
-            "x",
-            "y",
-            "glow",
-            "unit",
-            "visibility",
-            "caster",
-            "countdown",
-            "red_below",
-            "never_load",
-        }
-    )
+    views = state.node_views()
+    selected = next((view for view in views if view.id == state.selected), None)
+    if selected and not selected.summary:
+        settings = selected.model_dump(include=GEOMETRY) | {"region": selected.region}
+    else:
+        settings = state.summary().model_dump(include=SETTINGS)
+    group = [
+        view.model_dump(include=GEOMETRY | {"id", "region", "depth"})
+        | {"recipe": view.summary.recipe if view.summary else None}
+        for view in views
+    ]
     history = [message.model_dump() for message in state.ai_history[-4:]]
     while True:
+        fields: dict[str, object] = dict(
+            revision=state.revision,
+            mode=state.mode,
+            new_icon=state.mode == "create" and state.revision == 0,
+            selected_node=state.selected if views else "root",
+            icon=settings,
+        )
+        if group:
+            fields["group"] = group if len(group) <= 12 else []
         prompt = json.dumps(
-            dict(
-                revision=state.revision,
-                mode=state.mode,
-                new_icon=state.mode == "create" and state.revision == 0,
-                selected_node="root",
-                icon=settings,
-                previous=history,
-                request=text,
-            ),
+            fields | dict(previous=history, request=text),
             ensure_ascii=False,
         )
         if len(prompt.encode()) <= 2600:
@@ -129,6 +130,23 @@ def context(state: Workspace, text: str) -> str:
         if not history:
             raise AuraError("Shorten your request and try again.")
         history = history[1:]
+
+
+GEOMETRY = {"width", "height", "x", "y"}
+SETTINGS = {
+    "recipe",
+    "width",
+    "height",
+    "x",
+    "y",
+    "glow",
+    "unit",
+    "visibility",
+    "caster",
+    "countdown",
+    "red_below",
+    "never_load",
+}
 
 
 class DeepSeek:

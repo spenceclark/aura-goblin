@@ -196,6 +196,22 @@ Implement scoped group edits, reference-safe copies, tested schema migrations an
 per-child conversion findings. Require approval for each omission. Run A04–A06
 and verify the surviving children of a mixed group in game.
 
+Bars, text and cooldown recipes from the spec's M2 row are deferred. Custom
+spells, in-combat load and flash when missing remain candidates only.
+
+- [x] **A04 scoped group edits.** The [group editor](README.md#edit-a-group)
+  opens flat and nested FA groups in the browser, API and CLI. One display
+  changes per revision. `test_groups.py` resizes one child carrying an unknown
+  data-only table and checks that only its width and height change, with UIDs,
+  sibling order, load rules and the unknown value preserved. Undo returns the
+  exact imported string. Recipe members accept the M1 settings and other sized
+  displays accept size and position. The Lua harness re-imports a resized
+  Judgement row and a glowing Seal row in the flat and nested Paladin groups.
+  Browser check on 2026-12-19: selected the Judgement row of the seal tracker,
+  resized it to 52 × 40, applied it and saw the Seal row keep its recipe summary.
+  The model prompt and tool schema gained group targets, so the A01–A03
+  qualification must run again before M2 closes.
+
 ## M3 • Public demo
 
 Check expiry, deletion, privacy, throttling, spend limits and provider outages.

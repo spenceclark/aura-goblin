@@ -183,8 +183,9 @@ The editor writes the change summary to stderr and the import string to stdout.
 It keeps the UID, so back up your original before importing an update. Each
 command runs once. Use the browser workspace for undo and redo.
 The editor accepts whole-pixel dimensions from 1 to 1024 and a glow threshold
-from 1 to 3600 whole seconds. Groups, custom code and unrecognised settings
-are inspection-only. All three [M1 examples](#m1-game-checks) worked in game.
+from 1 to 3600 whole seconds. Custom code and unrecognised settings on a
+standalone icon are inspection-only. All three [M1 examples](#m1-game-checks)
+worked in game.
 
 Use **Customize** for a local edit without a model request. Review and apply
 the combined changes. The following commands also work in offline chat.
@@ -202,6 +203,28 @@ Missing-only mode keeps active timer settings for later. A missing aura has
 no remaining time. Hiding the countdown clears the red warning. Each target
 recipe starts with your own casts and displays at most one matching debuff.
 Use the Paladin group to show multiple Judgements at once.
+
+## Edit a group
+
+Import a ForeverAuras group to list its displays in export order. Select one
+and describe a single change. Each revision changes one display. The editor
+checks that every other display, the group envelope and all fields outside the
+approved settings stay identical, including settings it does not recognise.
+Undo restores the exact imported string.
+
+Any icon, bar or texture with a fixed size can be resized. Displays and the
+group itself can be moved, except members of a dynamic group, which the group
+arranges. Glow, visibility, caster and countdown edits need a member that
+matches the Rejuvenation, Seal, Moonfire or Judgement recipe. A group with
+custom code, missing UIDs or unknown export metadata stays inspection-only.
+
+Displays are numbered in the order shown, with the group as display 1. The
+model receives these numbers, types and sizes but never display names.
+From the CLI, pass the display with `--target`.
+
+```powershell
+uv run python -m aura_goblin paladin | uv run python -m aura_goblin edit --target node_3 --size 52 40
+```
 
 ## M1 game checks
 

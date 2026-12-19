@@ -226,6 +226,20 @@ local function check_edit(paste, expectedIndex)
     assert(seconds == 4 and not above and not element.glow and index == expectedIndex)
 end
 
+-- One scoped edit per revision: the seal row glows below 3 s and the last row is 52 x 40.
+local function check_group_edit(paste)
+    local group = prepare(paste)
+    local rows = group.c
+    local display = private.BlizzardAuraDisplay
+    local seal, last = rows[1], rows[#rows]
+    local problem = display.Validate(seal)
+    assert(not problem, problem)
+    local seconds, element = display.LateGlowSpec(seal, display.GetTrigger(seal))
+    assert(seconds == 3 and element.glow == false)
+    assert(last.width == 52 and last.height == 40)
+    for i = 2, #rows - 1 do assert(not rows[i].conditions or not rows[i].conditions[1]) end
+end
+
 local function check_modes(paste, mode, unit, mine)
     local data = prepare(paste).d
     local display = private.BlizzardAuraDisplay
@@ -258,5 +272,5 @@ local function check_modes(paste, mode, unit, mine)
     end
 end
 
-return { check_modes = check_modes, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
+return { check_modes = check_modes, check_group_edit = check_group_edit, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
     check_candidate = check_candidate, check_paladin = check_paladin, nested_example = nested_example }

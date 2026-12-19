@@ -3,14 +3,17 @@ const el = (id) => document.getElementById(id);
 const box = (id) => el(id);
 const modal = el("modal");
 let state;
+let selected = "root";
 let busy = false;
 let notice = 0;
 const key = "auragoblin.session";
 const assisted = el("assisted");
 function describeMode() {
-    el("intro").textContent = assisted.checked
-        ? "Describe what you want your icon to do."
-        : "Edit a single icon with local commands.";
+    el("intro").textContent = state.nodes.length
+        ? "Select a display in the group, then describe one change."
+        : assisted.checked
+            ? "Describe what you want your icon to do."
+            : "Edit a single icon with local commands.";
     el("privacy").textContent = assisted.checked
         ? "OpenRouter sends your chat and icon settings to DeepSeek. Imports stay local."
         : state.available
@@ -96,8 +99,40 @@ async function api(path, body, method = body ? "POST" : "GET", root = "/sessions
     }
     return data;
 }
+const regionNames = {
+    group: "Group",
+    dynamicgroup: "Dynamic group",
+    icon: "Icon",
+    aurabar: "Bar",
+    text: "Text",
+    texture: "Texture",
+    progresstexture: "Progress texture",
+};
+function members(d) {
+    const list = el("members");
+    list.hidden = !d.nodes.length;
+    list.replaceChildren(node("legend", "Displays in this group"), ...d.nodes.map((m, index) => {
+        const label = document.createElement("label"), radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = "member";
+        radio.value = m.id;
+        radio.checked = m.id === selected;
+        radio.disabled = !!d.pending;
+        radio.onchange = () => {
+            selected = m.id;
+            display(state);
+        };
+        label.style.paddingLeft = 0.5 + m.depth * 1.1 + "rem";
+        label.append(radio, node("span", index + 1 + ". " + m.name), node("small", regionNames[m.region] ?? m.region));
+        return label;
+    }));
+}
 function display(d) {
+    if (!state || state.id !== d.id || !d.nodes.some((m) => m.id === selected))
+        selected = d.nodes.length ? d.selected : "root";
     state = d;
+    members(d);
+    const member = d.nodes.find((m) => m.id === selected);
     el("assistant").hidden = !d.model;
     assisted.disabled = !d.available;
     assisted.checked =
@@ -107,50 +142,84 @@ function display(d) {
     describeMode();
     sessionStorage.setItem(key, d.id);
     localStorage.setItem(key, d.id);
-    const a = d.summary, druid = a.recipe === "druid" || a.recipe === "moonfire";
-    const missing = a.visibility === "Only when missing";
-    el("settings").disabled = !!d.pending;
+    const a = member ? member.summary : d.summary;
+    el("settings").disabled = !!d.pending || !a;
     el("revision").textContent = "Revision " + d.revision;
-    el("spell").textContent = {
-        druid: "Rejuvenation",
-        seal: "Active seal",
-        moonfire: "Moonfire",
-        judgement: "Judgement",
-    }[a.recipe];
-    el("class").textContent =
-        (druid ? "Druid" : "Paladin") +
-            (a.unit === "Target" ? " · Debuff icon" : " · Buff icon");
-    el("icon").src = {
-        druid: "/leaf.svg",
-        seal: "/seal.svg",
-        moonfire: "/moon.svg",
-        judgement: "/judgement.svg",
-    }[a.recipe];
-    const rows = [
-        ["Unit", a.unit],
-        ["Caster", a.caster],
-        ["Visibility", a.visibility],
-        ["Countdown", missing ? "Inactive" : a.countdown],
-        [
-            "Red warning",
-            missing ? "Inactive" : a.red_below ? "Below " + a.red_below + "s" : "Off",
-        ],
-        ["Size", a.width + " × " + a.height],
-        ["Position", Math.round(a.x) + ", " + Math.round(a.y)],
-        ["Glow", missing ? "Inactive" : a.glow ? "Below " + a.glow + "s" : "Off"],
-        ["Sound", "Off"],
-        ["Load", a.never_load ? "Disabled (Never load)" : druid ? "Druid" : "Paladin"],
-    ];
-    el("summary").replaceChildren(...rows.map(([label, value]) => {
-        const n = document.createElement("div");
-        n.append(node("dt", label), node("dd", value));
-        return n;
-    }));
     el("version").textContent =
         "ForeverAuras " +
-            a.addon +
+            d.addon +
             " · " +
             (d.mode === "edit" ? "Update existing" : "New icon");
+    if (!a) {
+        const m = member;
+        el("spell").textContent = m.name;
+        el("class").textContent =
+            (regionNames[m.region] ?? m.region) +
+                (m.depth ? " in this group" : " · " + (d.nodes.length - 1) + " displays");
+        el("icon").src = "/goblin.svg";
+        const geometry = [
+            ["Type", regionNames[m.region] ?? m.region],
+            ["Size", m.width === null ? "Automatic" : m.width + " × " + m.height],
+            [
+                "Position",
+                m.x === null ? "Set by group" : Math.round(m.x) + ", " + Math.round(m.y),
+            ],
+            [
+                "Edits",
+                m.width === null || m.region.endsWith("group")
+                    ? m.x === null
+                        ? "None"
+                        : "Position only"
+                    : m.x === null
+                        ? "Size only"
+                        : "Size and position only",
+            ],
+        ];
+        el("summary").replaceChildren(...geometry.map(([label, value]) => {
+            const n = document.createElement("div");
+            n.append(node("dt", label), node("dd", value));
+            return n;
+        }));
+    }
+    const druid = a ? a.recipe === "druid" || a.recipe === "moonfire" : false;
+    const missing = a ? a.visibility === "Only when missing" : false;
+    if (a) {
+        el("spell").textContent = {
+            druid: "Rejuvenation",
+            seal: "Active seal",
+            moonfire: "Moonfire",
+            judgement: "Judgement",
+        }[a.recipe];
+        el("class").textContent =
+            (druid ? "Druid" : "Paladin") +
+                (a.unit === "Target" ? " · Debuff icon" : " · Buff icon");
+        el("icon").src = {
+            druid: "/leaf.svg",
+            seal: "/seal.svg",
+            moonfire: "/moon.svg",
+            judgement: "/judgement.svg",
+        }[a.recipe];
+        const rows = [
+            ["Unit", a.unit],
+            ["Caster", a.caster],
+            ["Visibility", a.visibility],
+            ["Countdown", missing ? "Inactive" : a.countdown],
+            [
+                "Red warning",
+                missing ? "Inactive" : a.red_below ? "Below " + a.red_below + "s" : "Off",
+            ],
+            ["Size", a.width + " × " + a.height],
+            ["Position", Math.round(a.x) + ", " + Math.round(a.y)],
+            ["Glow", missing ? "Inactive" : a.glow ? "Below " + a.glow + "s" : "Off"],
+            ["Sound", "Off"],
+            ["Load", a.never_load ? "Disabled (Never load)" : druid ? "Druid" : "Paladin"],
+        ];
+        el("summary").replaceChildren(...rows.map(([label, value]) => {
+            const n = document.createElement("div");
+            n.append(node("dt", label), node("dd", value));
+            return n;
+        }));
+    }
     el("count").textContent = String(d.changes.length);
     el("changes").replaceChildren(...[
         ["Since start", d.changes],
@@ -185,21 +254,26 @@ function display(d) {
         el(id).disabled = !can || !!d.pending;
     }
     el("export").disabled = !!d.pending;
-    el("suggestions").replaceChildren(...[
-        a.width === 64 ? "Size 48" : "Size 64",
-        missing
-            ? "Active only"
-            : a.visibility === "While active"
-                ? "Grey when missing"
-                : "Missing only",
-        a.unit === "Target"
-            ? a.caster === "Mine only"
-                ? "Any caster"
-                : "Mine only"
-            : missing
-                ? "Grey when missing"
-                : "Red below 2s",
-    ].map((t) => {
+    const width = a ? a.width : member?.width;
+    el("suggestions").replaceChildren(...(a
+        ? [
+            a.width === 64 ? "Size 48" : "Size 64",
+            missing
+                ? "Active only"
+                : a.visibility === "While active"
+                    ? "Grey when missing"
+                    : "Missing only",
+            a.unit === "Target"
+                ? a.caster === "Mine only"
+                    ? "Any caster"
+                    : "Mine only"
+                : missing
+                    ? "Grey when missing"
+                    : "Red below 2s",
+        ]
+        : width
+            ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
+            : ["What does it do?"]).map((t) => {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = t;
@@ -234,6 +308,7 @@ function send(text) {
                 text: text.trim(),
                 turn_id: crypto.randomUUID(),
                 assisted: ai,
+                selected_node: selected,
             });
             prompt.value = "";
         }
@@ -259,10 +334,11 @@ function timingControls() {
         field(id).disabled = field("timer").value !== "Show";
 }
 el("visibility").onchange = el("timer").onchange = timingControls;
+const chosen = () => (state.nodes.find((m) => m.id === selected)?.summary ?? state.summary);
 el("settings").onclick = () => {
     if (busy)
         return;
-    const a = state.summary;
+    const a = chosen();
     el("casterRow").hidden = a.unit !== "Target";
     field("caster").value = a.caster;
     field("visibility").value = a.visibility;
@@ -275,7 +351,7 @@ el("settings").onclick = () => {
 };
 el("options").onsubmit = (e) => {
     e.preventDefault();
-    const a = state.summary, edits = [];
+    const a = chosen(), edits = [];
     const visibility = field("visibility").value;
     if (visibility !== a.visibility)
         edits.push(visibility);
@@ -301,6 +377,7 @@ el("options").onsubmit = (e) => {
             text: edits.join(" and "),
             turn_id: crypto.randomUUID(),
             assisted: false,
+            selected_node: selected,
         });
         modal.close();
         el("pending").scrollIntoView({ block: "nearest" });

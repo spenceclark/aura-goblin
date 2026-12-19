@@ -1,21 +1,20 @@
 """Offline turn handling. Only complete, recognised instructions may propose edits."""
 
 import re
-from collections.abc import Callable
 from typing import Literal, Self
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .candidate import moonfire, rejuvenation
 from .codec import encode
 from .compatibility import PACK, Recipe
+from .document import Document
 from .editing import (
+    NODE,
     VISIBILITY,
     Caster,
     Countdown,
     Glow,
-    History,
     Offset,
     Operation,
     Proposal,
@@ -26,20 +25,14 @@ from .editing import (
     caster_label,
     effects,
     never_load,
-    review,
     timer_label,
     trigger_of,
     visibility,
 )
-from .paladin import judgement_icon, seal_icon
-from .serialization import AuraError
-
-RECIPES: dict[Recipe, Callable[[], str]] = {
-    "druid": rejuvenation,
-    "seal": seal_icon,
-    "moonfire": moonfire,
-    "judgement": judgement_icon,
-}
+from .groups import is_group, nodes, recipe_icon, resolve
+from .history import History, compare
+from .recipes import RECIPES
+from .serialization import AuraError, Table
 
 type Mode = Literal["create", "edit"]
 
@@ -61,7 +54,7 @@ class Revision(Input):
 class Turn(Revision):
     assisted: bool = False
     turn_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
-    selected_node: Literal["root"] = "root"
+    selected_node: str = Field(default="root", pattern=NODE)
     text: str = Field(min_length=1, max_length=300)
 
 
@@ -91,6 +84,21 @@ class Summary(BaseModel):
     description: str
 
 
+class NodeView(BaseModel):
+    """Imported names are untrusted display text. Escape them and keep them out of model input."""
+
+    id: str
+    name: str
+    region: str
+    depth: int
+    parent: str | None
+    width: float | None
+    height: float | None
+    x: float | None
+    y: float | None
+    summary: Summary | None
+
+
 class Message(BaseModel):
     role: Literal["user", "assistant"]
     text: str
@@ -109,7 +117,10 @@ class View(BaseModel):
     id: str
     revision: int
     mode: Mode
-    summary: Summary
+    summary: Summary | None
+    selected: str = "root"
+    addon: str | None = None
+    nodes: list[NodeView] = Field(default_factory=list["NodeView"])
     messages: list[Message]
     pending: Pending | None
     can_undo: bool
@@ -118,27 +129,37 @@ class View(BaseModel):
     latest: tuple[str, ...]
 
 
-def interpret(text: str) -> list[Operation]:
+def interpret(text: str, target: str = "root") -> list[Operation]:
     operations: list[Operation] = []
     for phrase in re.split(r"\s*(?:,|\band\b)\s*", text.lower().strip().rstrip(".")):
         if match := re.fullmatch(
             r"(?:resize|size|make it)(?: to)? (\d{1,4})(?:\s*[x×]\s*(\d{1,4}))?(?: ?px)?", phrase
         ):
             operations.append(
-                Resize(op="resize", width=int(match[1]), height=int(match[2] or match[1]))
+                Resize(
+                    op="resize",
+                    target=target,
+                    width=int(match[1]),
+                    height=int(match[2] or match[1]),
+                )
             )
         elif match := re.fullmatch(
             r"(?:glow|set glow)(?: below| at| to)? (\d{1,4})(?: ?s| seconds?)?", phrase
         ):
-            operations.append(Glow(op="set_expiry_glow", below_seconds=int(match[1])))
+            operations.append(
+                Glow(op="set_expiry_glow", target=target, below_seconds=int(match[1]))
+            )
         elif match := re.fullmatch(r"(?:move|offset)(?: to)? (-?\d{1,5}) (-?\d{1,5})", phrase):
-            operations.append(Offset(op="set_screen_offset", x=int(match[1]), y=int(match[2])))
+            operations.append(
+                Offset(op="set_screen_offset", target=target, x=int(match[1]), y=int(match[2]))
+            )
         elif match := re.fullmatch(
             r"(?:move|put)(?: it)? (\d{1,5}) (below|above) cent(?:er|re)", phrase
         ):
             operations.append(
                 Offset(
                     op="set_screen_offset",
+                    target=target,
                     x=0,
                     y=int(match[1]) * (-1 if match[2] == "below" else 1),
                 )
@@ -155,6 +176,7 @@ def interpret(text: str) -> list[Operation]:
             operations.append(
                 Visibility(
                     op="set_visibility",
+                    target=target,
                     mode="active"
                     if "active" in phrase
                     else "missing"
@@ -164,12 +186,17 @@ def interpret(text: str) -> list[Operation]:
             )
         elif phrase in ("mine only", "any caster"):
             operations.append(
-                Caster(op="set_caster", caster="mine" if phrase == "mine only" else "any")
+                Caster(
+                    op="set_caster",
+                    target=target,
+                    caster="mine" if phrase == "mine only" else "any",
+                )
             )
         elif match := re.fullmatch(r"(?:timer|countdown) (off|on|\d{1,3})(?: ?px)?", phrase):
             operations.append(
                 Countdown(
                     op="set_countdown",
+                    target=target,
                     visible=match[1] != "off",
                     size=int(match[1]) if match[1].isdigit() else None,
                 )
@@ -177,7 +204,9 @@ def interpret(text: str) -> list[Operation]:
         elif match := re.fullmatch(r"red (?:below )?(off|\d{1,4})(?: ?s| seconds?)?", phrase):
             operations.append(
                 WarningColor(
-                    op="set_red_countdown", below_seconds=0 if match[1] == "off" else int(match[1])
+                    op="set_red_countdown",
+                    target=target,
+                    below_seconds=0 if match[1] == "off" else int(match[1]),
                 )
             )
         else:
@@ -198,6 +227,7 @@ class Workspace(BaseModel):
     proposal: Proposal | None = None
     pending: Pending | None = None
     latest: tuple[str, ...] = ()
+    selected: str = Field(default="root", pattern=NODE)
 
     @classmethod
     def start(cls, request: Start, *, separate: bool = False) -> Self:
@@ -206,7 +236,7 @@ class Workspace(BaseModel):
         elif request.mode == "create" and request.recipe and request.paste is None:
             paste = RECIPES[request.recipe]()
         else:
-            raise AuraError("Choose a recipe to create or paste one standalone icon to edit.")
+            raise AuraError("Choose a recipe to create, or paste an icon or group to edit.")
         original = History.start(paste).current.original
         if request.mode == "create":
             # Game examples can already have a player-selected position.
@@ -220,7 +250,7 @@ class Workspace(BaseModel):
             name = f"AuraGoblin - {PACK.templates[request.recipe].name} copy {icon['uid']}"
             paste = encode({**original, "d": {**icon, "id": name}})
         state = cls(mode=request.mode, versions=[paste], pack_id=PACK.id)
-        state.say(state.summary().description)
+        state.say(state.description())
         return state
 
     def say(self, text: str) -> None:
@@ -241,76 +271,79 @@ class Workspace(BaseModel):
             return self.original_paste.strip()
         return checked.strip()
 
-    def summary(self) -> Summary:
-        doc = self.current().current
-        icon = as_table(doc.original["d"])
-        druid = as_table(as_table(icon["load"])["class"])["single"] == "DRUID"
-        target = trigger_of(icon)["unit"] == "target"
-        recipe: Recipe = (
-            ("moonfire" if druid else "judgement") if target else ("druid" if druid else "seal")
-        )
-        spell = {
-            "druid": "your own Rejuvenation on yourself",
-            "seal": "your active Paladin seal",
-            "moonfire": "Moonfire on your target",
-            "judgement": "one matching Judgement on your target",
-        }[recipe]
-        if target:
-            spell += " (your casts only)" if caster_label(icon) == "Mine only" else " (any caster)"
+    def document(self) -> Document:
+        return self.current().current
 
-        def numeric(key: str) -> float:
-            value = icon[key]
-            assert isinstance(value, int | float)
-            return float(value)
+    def summary(self, target: str | None = None) -> Summary:
+        """Settings of a recipe icon: the standalone icon or a group member."""
+        doc = self.document()
+        node = resolve(doc, target or self.selected)
+        if not recipe_icon(node):
+            raise AuraError("This display supports size and position only.")
+        return summarize(node.data, doc.addon_version)
 
-        glow, red = effects(icon)
-        mode = visibility(icon)
-        timer = timer_label(icon)
-        description = f"This icon tracks {spell}. "
-        if mode == "missing":
-            description += "It appears only when missing. Timers and expiry glow are inactive."
-        else:
-            description += (
-                "It disappears on expiry." if mode == "active" else "It stays grey when missing."
+    def description(self) -> str:
+        doc = self.document()
+        if not is_group(doc):
+            return self.summary("root").description
+        members = nodes(doc)[1:]
+        text = f"This group has {len(members)} displays. Select one to edit it."
+        node = resolve(doc, self.selected)
+        if node.position:
+            text += f" {node.label} is selected."
+            if recipe_icon(node):
+                text += " " + summarize(node.data, doc.addon_version).description
+        return text
+
+    def node_views(self) -> list[NodeView]:
+        doc = self.document()
+        if not is_group(doc):
+            return []
+        members = nodes(doc)
+        ids = {node.display.name: node.id for node in members}
+        depth: dict[str, int] = {}
+        views: list[NodeView] = []
+        for node in members:
+            parent = ids.get(node.display.parent or "")
+            depth[node.id] = depth[parent] + 1 if parent else 0
+
+            def number(key: str, row: Table = node.data) -> float | None:
+                value = row.get(key)
+                if isinstance(value, bool) or not isinstance(value, int | float):
+                    return None
+                return float(value)
+
+            views.append(
+                NodeView(
+                    id=node.id,
+                    name=node.display.name[:80],
+                    region=node.display.region,
+                    depth=depth[node.id],
+                    parent=parent,
+                    width=number("width"),
+                    height=number("height"),
+                    x=number("xOffset"),
+                    y=number("yOffset"),
+                    summary=summarize(node.data, doc.addon_version) if recipe_icon(node) else None,
+                )
             )
-            if glow:
-                description += f" It glows below {glow:g} seconds."
-            description += f" Countdown: {timer}."
-            if red:
-                description += f" The countdown turns red below {red:g} seconds."
-        disabled = never_load(icon)
-        if disabled:
-            description += (
-                " Never load is on, so it stays hidden in game until switched off in /fa."
-            )
-        return Summary(
-            recipe=recipe,
-            unit="Target" if target else "Player",
-            caster=caster_label(icon) if target or druid else "Self",
-            visibility=VISIBILITY[mode],
-            countdown=timer,
-            red_below=red,
-            width=numeric("width"),
-            height=numeric("height"),
-            x=numeric("xOffset"),
-            y=numeric("yOffset"),
-            glow=glow,
-            never_load=disabled,
-            addon=doc.addon_version,
-            description=description,
-        )
+        return views
 
     def view(self, sid: str) -> View:
+        selected = resolve(self.document(), self.selected)
         return View(
             id=sid,
             revision=self.revision,
             mode=self.mode,
-            summary=self.summary(),
+            summary=self.summary() if recipe_icon(selected) else None,
+            selected=selected.id,
+            addon=self.document().addon_version,
+            nodes=self.node_views(),
             messages=self.messages,
             pending=self.pending,
             can_undo=self.cursor > 0,
             can_redo=self.cursor + 1 < len(self.versions),
-            changes=review(History.start(self.versions[0]).current, self.current().current),
+            changes=compare(History.start(self.versions[0]).current, self.document()),
             latest=self.latest,
         )
 
@@ -328,8 +361,12 @@ class Workspace(BaseModel):
             raise AuraError("Use Import for an export string. Enter a short instruction here.")
         return text
 
+    def select(self, target: str) -> None:
+        self.selected = resolve(self.document(), target).id
+
     def turn(self, request: Turn) -> None:
         text = self.validate_turn(request)
+        self.select(request.selected_node)
         self.messages.append(Message(role="user", text=text))
         if text.lower().rstrip("?") in {
             "what does it do",
@@ -337,9 +374,9 @@ class Workspace(BaseModel):
             "explain",
             "what does this track",
         }:
-            self.say(self.summary().description)
+            self.say(self.description())
             return
-        operations = interpret(text)
+        operations = interpret(text, self.selected)
         if not operations:
             self.say(
                 "Try ‘grey when missing’, ‘countdown 22’, ‘red below 2s’ or the command guide. Nothing changed."
@@ -350,7 +387,7 @@ class Workspace(BaseModel):
 
     def propose(self, proposal: Proposal) -> None:
         result = self.apply(proposal)
-        changes = review(self.current().current, History.start(result).current)
+        changes = compare(self.document(), History.start(result).current)
         if not changes:
             self.say("Those settings already match your icon.")
             return
@@ -378,9 +415,65 @@ class Workspace(BaseModel):
         index = self.cursor + (-1 if request.direction == "undo" else 1)
         if not 0 <= index < len(self.versions):
             raise AuraError("No revision in that direction.")
-        self.latest = review(self.current().current, History.start(self.versions[index]).current)
+        self.latest = compare(self.document(), History.start(self.versions[index]).current)
         self.cursor = index
         self.revision += 1
         self.say(
             ("Undone. " if request.direction == "undo" else "Restored. ") + " ".join(self.latest)
         )
+
+
+def summarize(icon: Table, addon: str | None) -> Summary:
+    druid = as_table(as_table(icon["load"])["class"])["single"] == "DRUID"
+    target = trigger_of(icon)["unit"] == "target"
+    recipe: Recipe = (
+        ("moonfire" if druid else "judgement") if target else ("druid" if druid else "seal")
+    )
+    spell = {
+        "druid": "your own Rejuvenation on yourself",
+        "seal": "your active Paladin seal",
+        "moonfire": "Moonfire on your target",
+        "judgement": "one matching Judgement on your target",
+    }[recipe]
+    if target:
+        spell += " (your casts only)" if caster_label(icon) == "Mine only" else " (any caster)"
+
+    def numeric(key: str) -> float:
+        value = icon[key]
+        assert isinstance(value, int | float)
+        return float(value)
+
+    glow, red = effects(icon)
+    mode = visibility(icon)
+    timer = timer_label(icon)
+    description = f"This icon tracks {spell}. "
+    if mode == "missing":
+        description += "It appears only when missing. Timers and expiry glow are inactive."
+    else:
+        description += (
+            "It disappears on expiry." if mode == "active" else "It stays grey when missing."
+        )
+        if glow:
+            description += f" It glows below {glow:g} seconds."
+        description += f" Countdown: {timer}."
+        if red:
+            description += f" The countdown turns red below {red:g} seconds."
+    disabled = never_load(icon)
+    if disabled:
+        description += " Never load is on, so it stays hidden in game until switched off in /fa."
+    return Summary(
+        recipe=recipe,
+        unit="Target" if target else "Player",
+        caster=caster_label(icon) if target or druid else "Self",
+        visibility=VISIBILITY[mode],
+        countdown=timer,
+        red_below=red,
+        width=numeric("width"),
+        height=numeric("height"),
+        x=numeric("xOffset"),
+        y=numeric("yOffset"),
+        glow=glow,
+        never_load=disabled,
+        addon=addon,
+        description=description,
+    )

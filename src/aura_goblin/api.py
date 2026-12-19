@@ -154,6 +154,7 @@ class Store:
             if turn.base_revision != state.revision:
                 raise HTTPException(409, "Reload to see the current revision.")
             text = state.validate_turn(turn)
+            state.select(turn.selected_node)
             if self.assistant is None:
                 raise HTTPException(503, "DeepSeek is offline. Use local commands.")
             prompt = inference.context(state, text)
@@ -301,7 +302,7 @@ def create_app(path: Path | None = None) -> FastAPI:
     def start(data: Start, request: Request, response: Response) -> View | JSONResponse:
         if data.mode == "edit":
             if not data.paste or data.recipe is not None:
-                raise AuraError("Paste one standalone icon to edit.")
+                raise AuraError("Paste one icon or group to edit.")
             checked = imports.check(data.paste)
             if not checked.normalized:
                 return JSONResponse(

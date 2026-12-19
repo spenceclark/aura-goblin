@@ -1,7 +1,6 @@
 """Typed, copy-on-write edits for the first two standalone Modern icon recipes."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
 from functools import cache
 from typing import Annotated, Literal
 
@@ -19,8 +18,12 @@ class _Strict(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
 
+NODE = r"^(?:root|node_[1-9][0-9]{0,2})$"
+
+
 class _Operation(_Strict):
-    target: Literal["root"] = "root"
+    # The session's stable display ID. "root" is the export's top display.
+    target: str = Field(default="root", pattern=NODE)
 
 
 class Resize(_Operation):
@@ -289,7 +292,16 @@ def validate_icon(doc: Document) -> Table:
         raise AuraError("Select a standalone icon with a UID. Groups are inspection-only.")
     if doc.addon_version not in PACK.accepted or set(doc.original) != {"d", "s", "m", "v"}:
         raise AuraError("Unrecognised export metadata. This document is inspection-only.")
-    icon = as_table(doc.original["d"])
+    return check_icon(as_table(doc.original["d"]))
+
+
+def check_icon(icon: Table) -> Table:
+    """Match a recipe template. A group member may also carry its parent link."""
+    if "parent" in icon:
+        if not isinstance(icon["parent"], str):
+            raise AuraError("Invalid parent link.")
+        check_icon({key: value for key, value in icon.items() if key != "parent"})
+        return icon
     regions = as_table(icon.get("subRegions"))
     conditions = as_table(icon.get("conditions"))
     if len(regions) > 5 or len(conditions) > 3:
@@ -372,6 +384,10 @@ def review(before: Document, after: Document) -> tuple[str, ...]:
     old, new = validate_icon(before), validate_icon(after)
     if before.displays != after.displays:
         raise AuraError("Cannot compare different icons.")
+    return compare_icons(old, new)
+
+
+def compare_icons(old: Table, new: Table) -> tuple[str, ...]:
     changes: list[str] = []
     for label, a, b in (("Size", "width", "height"), ("Screen offset", "xOffset", "yOffset")):
         if (old[a], old[b]) != (new[a], new[b]):
@@ -406,8 +422,9 @@ def review(before: Document, after: Document) -> tuple[str, ...]:
     return tuple(changes)
 
 
-def _apply(doc: Document, operations: tuple[Operation, ...]) -> Document:
-    icon = dict(validate_icon(doc))
+def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
+    """Apply recipe operations to a validated icon table. Targets are resolved by the caller."""
+    icon = dict(source)
     if len({op.op for op in operations}) != len(operations):
         raise AuraError("Specify each edit only once per turn.")
     regions = dict(as_table(icon["subRegions"]))
@@ -476,10 +493,12 @@ def _apply(doc: Document, operations: tuple[Operation, ...]) -> Document:
         if visibility(icon) == "always":
             rules.append(_GREY)
         icon["conditions"] = dict(enumerate(rules, 1))
-    if equal(icon, doc.original["d"]):
-        return doc
-    result = inspect(encode({**doc.original, "d": icon}))
-    validate_icon(result)
+    return icon
+
+
+def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation, ...]) -> None:
+    """Only the keys each approved operation owns may differ. Existing elements stay intact."""
+    check_icon(updated)
     allowed: set[str] = set()
     for operation in operations:
         allowed.update(
@@ -493,8 +512,6 @@ def _apply(doc: Document, operations: tuple[Operation, ...]) -> Document:
                 "set_red_countdown": ("conditions", "subRegions", "cooldownTextDisabled"),
             }[operation.op]
         )
-    original = as_table(doc.original["d"])
-    updated = as_table(result.original["d"])
     if not equal(
         {key: value for key, value in original.items() if key not in allowed},
         {key: value for key, value in updated.items() if key not in allowed},
@@ -511,45 +528,16 @@ def _apply(doc: Document, operations: tuple[Operation, ...]) -> Document:
         key != editable_timer and not equal(value, current[key]) for key, value in previous.items()
     ):
         raise AuraError("An existing icon element changed unexpectedly.")
+
+
+def apply_icon(doc: Document, operations: tuple[Operation, ...]) -> Document:
+    if any(op.target not in ("root", "node_1") for op in operations):
+        raise AuraError("This icon has no other displays to edit.")
+    icon = validate_icon(doc)
+    updated = edit_icon(icon, operations)
+    if equal(updated, icon):
+        return doc
+    result = inspect(encode({**doc.original, "d": updated}))
+    validate_icon(result)
+    check_icon_edit(icon, as_table(result.original["d"]), operations)
     return result
-
-
-@dataclass(frozen=True)
-class History:
-    """Immutable single-session history. Revision numbers never rewind on undo."""
-
-    documents: tuple[Document, ...]
-    cursor: int = 0
-    revision: int = 0
-
-    @classmethod
-    def start(cls, paste: str) -> History:
-        doc = inspect(paste)
-        validate_icon(doc)
-        return cls((doc,))
-
-    @property
-    def current(self) -> Document:
-        return self.documents[self.cursor]
-
-    def _check(self, base_revision: int) -> None:
-        if base_revision != self.revision:
-            raise AuraError("Stale revision. Reload the current icon.")
-
-    def apply(self, proposal: Proposal) -> History:
-        self._check(proposal.base_revision)
-        updated = _apply(self.current, proposal.operations)
-        if updated is self.current:
-            return self
-        return History(
-            (*self.documents[: self.cursor + 1], updated), self.cursor + 1, self.revision + 1
-        )
-
-    def navigate(self, direction: Literal["undo", "redo"], base_revision: int) -> History:
-        self._check(base_revision)
-        if direction not in ("undo", "redo"):
-            raise AuraError("Choose undo or redo.")
-        cursor = self.cursor + (-1 if direction == "undo" else 1)
-        if not 0 <= cursor < len(self.documents):
-            raise AuraError("No revision in that direction.")
-        return History(self.documents, cursor, self.revision + 1)

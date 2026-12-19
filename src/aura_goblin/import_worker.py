@@ -20,9 +20,14 @@ def main() -> None:
         normalized = None
         if report.editable:
             # Keep large imported labels and unusually large tables out of the API.
-            if len(serialize(doc.original)) > 32 * 1024:
-                raise AuraError("This icon exceeds the 32 KiB editable display limit.")
+            limit = 32 * 1024 * (4 if report.displays > 1 else 1)
+            if len(serialize(doc.original)) > limit:
+                raise AuraError(
+                    f"This export exceeds the {limit // 1024} KiB editable display limit."
+                )
             normalized = encode(doc.original)
+            if len(normalized) > 65536:
+                raise AuraError("This group's import string is too long to edit.")
         payload = {"report": report.model_dump(), "normalized": normalized}
     except AuraError as exc:
         payload = {"error": str(exc)}

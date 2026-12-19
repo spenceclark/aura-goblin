@@ -2,7 +2,8 @@ import pytest
 from pydantic import ValidationError
 
 from aura_goblin.codec import decode, encode
-from aura_goblin.editing import History, Proposal, effects, trigger_of
+from aura_goblin.editing import Proposal, effects, trigger_of
+from aura_goblin.history import History
 from aura_goblin.paladin import judgement_icon
 from aura_goblin.serialization import AuraError, equal
 from aura_goblin.workspace import Decision, Navigate, Start, Turn, Workspace, interpret

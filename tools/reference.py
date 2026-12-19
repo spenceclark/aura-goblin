@@ -15,7 +15,6 @@ from aura_goblin.editing import (
     Caster,
     Countdown,
     Glow,
-    History,
     Offset,
     Proposal,
     Resize,
@@ -23,6 +22,7 @@ from aura_goblin.editing import (
     WarningColor,
     verify_reexport,
 )
+from aura_goblin.history import History
 from aura_goblin.paladin import judgement_icon, seal_icon, seal_tracker
 from aura_goblin.serialization import AuraError, equal
 
@@ -148,6 +148,26 @@ def main() -> None:
         harness.check_edit(saved, index)
         History.start(saved)
     print("Verified standalone edits after import, migration and re-export")
+    for paste in (seal_tracker(), nested_path.read_text(encoding="ascii").strip()):
+        start = History.start(paste)
+        last = f"node_{len(start.current.displays)}"
+        edited = start.apply(
+            Proposal(
+                base_revision=0,
+                operations=(Resize(op="resize", target=last, width=52, height=40),),
+            )
+        ).apply(
+            Proposal(
+                base_revision=1,
+                operations=(Glow(op="set_expiry_glow", target="node_2", below_seconds=3),),
+            )
+        )
+        saved = harness.check_import(edited.current.paste)
+        harness.check_paladin(saved)
+        harness.check_group_edit(saved)
+        if History.start(saved).current.displays != start.current.displays:
+            raise RuntimeError("Group edit changed identities or hierarchy")
+    print("Verified scoped group edits after import and re-export")
     for make in (rejuvenation, seal_icon, moonfire, judgement_icon):
         target = make in (moonfire, judgement_icon)
         for mode, show in (

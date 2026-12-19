@@ -3,8 +3,9 @@ from pydantic import ValidationError
 
 from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode, encode
-from aura_goblin.editing import Glow, History, Offset, Proposal, Resize, review, verify_reexport
-from aura_goblin.paladin import judgement_icon, seal_icon, seal_tracker
+from aura_goblin.editing import Glow, Offset, Proposal, Resize, review, verify_reexport
+from aura_goblin.history import History
+from aura_goblin.paladin import judgement_icon, seal_icon
 from aura_goblin.serialization import AuraError, equal
 
 RESIZE = Resize(op="resize", width=64, height=64)
@@ -136,9 +137,7 @@ def test_other_imports_are_inspection_only(change: dict) -> None:
     assert "private" not in str(exc.value)
 
 
-def test_invalid_batch_and_group_fail_without_commit() -> None:
-    with pytest.raises(AuraError, match="standalone"):
-        History.start(seal_tracker())
+def test_invalid_batch_fails_without_commit() -> None:
     start = History.start(rejuvenation())
     with pytest.raises(AuraError):
         start.apply(Proposal(base_revision=0, operations=(MOVE, RESIZE, RESIZE)))

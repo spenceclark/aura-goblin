@@ -11,15 +11,14 @@ from .editing import (
     Caster,
     Countdown,
     Glow,
-    History,
     Offset,
     Operation,
     Proposal,
     Resize,
     Visibility,
     WarningColor,
-    review,
 )
+from .history import History, compare
 from .imports import ImportRunner, WorkerBusy, WorkerUnavailable
 from .paladin import judgement_icon, seal_icon, seal_tracker
 from .serialization import AuraError
@@ -30,7 +29,10 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("druid", "candidate", "paladin", "seal", "moonfire", "judgement", "inspect"):
         commands.add_parser(name)
-    edit = commands.add_parser("edit", help="Read a standalone icon from standard input")
+    edit = commands.add_parser("edit", help="Read an icon or group from standard input")
+    edit.add_argument(
+        "--target", default="root", metavar="NODE", help="Display in a group, such as node_3"
+    )
     edit.add_argument("--size", nargs=2, type=int, metavar=("WIDTH", "HEIGHT"))
     edit.add_argument("--offset", nargs=2, type=int, metavar=("X", "Y"))
     edit.add_argument("--glow", type=int, metavar="SECONDS")
@@ -77,15 +79,22 @@ def main() -> None:
                 )
             if not operations:
                 edit.error("Choose at least one edit.")
-            proposal = Proposal(base_revision=0, operations=tuple(operations))
+            proposal = Proposal(
+                base_revision=0,
+                operations=tuple(
+                    op.model_copy(update={"target": args.target}) for op in operations
+                ),
+            )
             original = sys.stdin.read(MAX_PASTE + 1)
             checked = ImportRunner().check(original)
             if not checked.normalized:
                 raise AuraError(checked.report.summary)
             history = History.start(checked.normalized).apply(proposal)
-            for change in review(history.documents[0], history.current) or ("No changes.",):
+            for change in compare(history.documents[0], history.current) or ("No changes.",):
                 print(change, file=sys.stderr)
-            print("Keeps the existing UID. Back up the original before importing.", file=sys.stderr)
+            print(
+                "Keeps the existing UIDs. Back up the original before importing.", file=sys.stderr
+            )
             print((history.current.paste if history.cursor else original).strip())
         else:
             report = ImportRunner().check(sys.stdin.read(MAX_PASTE + 1)).report
