@@ -240,7 +240,7 @@ spells, in-combat load and flash when missing remain candidates only.
   schema is refused for. Schemas below 78, newer than 94, Modern triggers with
   an older schema and structures that Modernize would fail on are reported as
   unknown. The floor may move once a real WeakAuras sample arrives.
-- [ ] **A06 conversion findings.** [`conversion.py`](src/aura_goblin/conversion.py)
+- [x] **A06 conversion findings.** [`conversion.py`](src/aura_goblin/conversion.py)
   gives each display of a group a finding (keep, rebuild, rebuild with losses,
   unsupported or unknown) with plain reasons, the displays it anchors to or
   glows and the members and dependents its omission forces. WeakAuras displays
@@ -277,8 +277,10 @@ spells, in-combat load and flash when missing remain candidates only.
   same position. Private check on 2026-12-19: Spencer's ForeverAuras 1.4.74
   group (a spell cooldown icon, an older Aura trigger icon and a custom text)
   converted with the cooldown icon kept, the Aura icon rebuilt and passing the
-  pinned validation, and the text omitted. Open: that converted group in game; and
-  rebuilt members still edit as size and position only.
+  pinned validation, and the text omitted. Game check on 2026-12-19: Spencer
+  imported that converted copy beside the original; the kept icon and the
+  rebuilt Modern icon worked and the text was gone. Rebuilt members still edit
+  as size and position only.
 
 ## M3 • Public demo
 

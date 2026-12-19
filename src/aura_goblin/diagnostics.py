@@ -129,7 +129,12 @@ def diagnose_document(doc: Document) -> Report:
         if conversion and not conversion.blocked:
             summary += " You can choose what to carry into a separate converted copy."
     if source == "foreverauras":
-        summary = f"Exported by ForeverAuras {doc.addon_version}. No conversion needed. " + summary
+        needed = "" if editable else " Not every display can be imported as is."
+        summary = (
+            f"Exported by ForeverAuras {doc.addon_version}."
+            + (" No conversion needed. " if editable else needed + " ")
+            + summary
+        )
     return Report(
         provenance=source,
         conversion=conversion,
