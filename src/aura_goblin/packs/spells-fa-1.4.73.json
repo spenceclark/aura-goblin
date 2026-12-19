@@ -1,0 +1,5415 @@
+{
+ "source": "SecretAuraRanks",
+ "sha256": "60fa01d80668064fcb64784ef5e7d1e737bb2e938d187d1ae73e84db6f71cbec",
+ "licence": "Rank data adapted by ForeverAuras under CC BY 4.0 from talentsforever.com.",
+ "spells": [
+  {
+   "player_class": "DRUID",
+   "name": "Abolish Poison",
+   "variant": null,
+   "ids": [
+    2893
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Aquatic Form",
+   "variant": "Shapeshift",
+   "ids": [
+    1066
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Barkskin",
+   "variant": null,
+   "ids": [
+    22812
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Bash",
+   "variant": null,
+   "ids": [
+    5211,
+    6798,
+    8983
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Bear Form",
+   "variant": "Shapeshift",
+   "ids": [
+    5487
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Berserk",
+   "variant": null,
+   "ids": [
+    417141
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Cat Form",
+   "variant": "Shapeshift",
+   "ids": [
+    768
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Challenging Roar",
+   "variant": null,
+   "ids": [
+    5209
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Claw",
+   "variant": null,
+   "ids": [
+    1082,
+    3029,
+    5201,
+    9849,
+    9850
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Cower",
+   "variant": null,
+   "ids": [
+    8998,
+    9000,
+    9892
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Cure Poison",
+   "variant": null,
+   "ids": [
+    8946
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Dash",
+   "variant": null,
+   "ids": [
+    1850,
+    9821
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Demoralizing Roar",
+   "variant": null,
+   "ids": [
+    99,
+    1735,
+    9490,
+    9747,
+    9898
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Dire Bear Form",
+   "variant": "Shapeshift",
+   "ids": [
+    9634
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Enrage",
+   "variant": null,
+   "ids": [
+    5229
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Entangling Roots",
+   "variant": null,
+   "ids": [
+    339,
+    1062,
+    5195,
+    5196,
+    9852,
+    9853
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Faerie Fire",
+   "variant": null,
+   "ids": [
+    770,
+    778,
+    9749,
+    9907
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Feline Grace",
+   "variant": "Passive",
+   "ids": [
+    20719
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Feral Charge",
+   "variant": null,
+   "ids": [
+    1238122
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Ferocious Bite",
+   "variant": null,
+   "ids": [
+    22568,
+    22827,
+    22828,
+    22829,
+    31018
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Frenzied Regeneration",
+   "variant": null,
+   "ids": [
+    22842
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Gift of the Wild",
+   "variant": null,
+   "ids": [
+    21849,
+    21850
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Growl",
+   "variant": null,
+   "ids": [
+    6795
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Healing Touch",
+   "variant": null,
+   "ids": [
+    5185,
+    5186,
+    5187,
+    5188,
+    5189,
+    6778,
+    8903,
+    9758,
+    9888,
+    9889,
+    25297
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Hibernate",
+   "variant": null,
+   "ids": [
+    2637,
+    18657,
+    18658
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Hurricane",
+   "variant": null,
+   "ids": [
+    16914,
+    17401,
+    17402
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Innervate",
+   "variant": null,
+   "ids": [
+    29166
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Insect Swarm",
+   "variant": null,
+   "ids": [
+    5570,
+    24974,
+    24975,
+    24976,
+    24977
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Lacerate",
+   "variant": null,
+   "ids": [
+    414644,
+    1235826,
+    1235827
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Mark of the Wild",
+   "variant": null,
+   "ids": [
+    1126,
+    5232,
+    6756,
+    5234,
+    8907,
+    9884,
+    9885
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Maul",
+   "variant": null,
+   "ids": [
+    6807,
+    6808,
+    6809,
+    8972,
+    9745,
+    9880,
+    9881
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Moonfire",
+   "variant": null,
+   "ids": [
+    8921,
+    8924,
+    8925,
+    8926,
+    8927,
+    8928,
+    8929,
+    9833,
+    9834,
+    9835
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Moonkin Form",
+   "variant": "Shapeshift",
+   "ids": [
+    24858
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Nature's Grasp",
+   "variant": null,
+   "ids": [
+    16689,
+    16810,
+    16811,
+    16812,
+    16813,
+    17329
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Nature's Swiftness",
+   "variant": null,
+   "ids": [
+    17116
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Omen of Clarity",
+   "variant": null,
+   "ids": [
+    16864
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Pounce",
+   "variant": null,
+   "ids": [
+    9005,
+    9823,
+    9827
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Primal Bite",
+   "variant": null,
+   "ids": [
+    407995,
+    1238069,
+    1238070,
+    1238073
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Prowl",
+   "variant": null,
+   "ids": [
+    5215,
+    6783,
+    9913
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Rake",
+   "variant": null,
+   "ids": [
+    1822,
+    1823,
+    1824,
+    9904
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Ravage",
+   "variant": null,
+   "ids": [
+    6785,
+    6787,
+    9866,
+    9867
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Rebirth",
+   "variant": null,
+   "ids": [
+    20484,
+    20739,
+    20742,
+    20747,
+    20748
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Regrowth",
+   "variant": null,
+   "ids": [
+    8936,
+    8938,
+    8939,
+    8940,
+    8941,
+    9750,
+    9856,
+    9857,
+    9858
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Rejuvenation",
+   "variant": null,
+   "ids": [
+    774,
+    1058,
+    1430,
+    2090,
+    2091,
+    3627,
+    8910,
+    9839,
+    9840,
+    9841,
+    25299
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Remove Curse",
+   "variant": null,
+   "ids": [
+    2782
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Revive",
+   "variant": null,
+   "ids": [
+    437138,
+    1237948,
+    1237949,
+    1237950,
+    1237951
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Rip",
+   "variant": null,
+   "ids": [
+    1079,
+    9492,
+    9493,
+    9752,
+    9894,
+    9896
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Shred",
+   "variant": null,
+   "ids": [
+    5221,
+    6800,
+    8992,
+    9829,
+    9830
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Soothe Animal",
+   "variant": null,
+   "ids": [
+    2908,
+    8955,
+    9901
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Starfire",
+   "variant": null,
+   "ids": [
+    2912,
+    8949,
+    8950,
+    8951,
+    9875,
+    9876,
+    25298
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Swiftmend",
+   "variant": null,
+   "ids": [
+    18562
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Swipe",
+   "variant": null,
+   "ids": [
+    779,
+    780,
+    769,
+    9754,
+    9908
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Teleport: Moonglade",
+   "variant": null,
+   "ids": [
+    18960
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Thorns",
+   "variant": null,
+   "ids": [
+    467,
+    782,
+    1075,
+    8914,
+    9756,
+    9910
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Tiger's Fury",
+   "variant": null,
+   "ids": [
+    5217
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Track Humanoids",
+   "variant": null,
+   "ids": [
+    5225
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Tranquility",
+   "variant": null,
+   "ids": [
+    740,
+    8918,
+    9862,
+    9863
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Travel Form",
+   "variant": "Shapeshift",
+   "ids": [
+    783
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Wild Growth",
+   "variant": null,
+   "ids": [
+    408120,
+    1238214,
+    1238215
+   ]
+  },
+  {
+   "player_class": "DRUID",
+   "name": "Wrath",
+   "variant": null,
+   "ids": [
+    5176,
+    5177,
+    5178,
+    5179,
+    5180,
+    6780,
+    8905,
+    9912
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Aimed Shot",
+   "variant": null,
+   "ids": [
+    19434,
+    20900,
+    20901,
+    20902,
+    20903,
+    20904
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Arcane Resistance",
+   "variant": null,
+   "ids": [
+    24493,
+    24497,
+    24500,
+    24501
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Arcane Shot",
+   "variant": null,
+   "ids": [
+    3044,
+    14281,
+    14282,
+    14283,
+    14284,
+    14285,
+    14286,
+    14287
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Aspect of the Beast",
+   "variant": null,
+   "ids": [
+    13161,
+    1299445,
+    1299446,
+    1299447
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Aspect of the Cheetah",
+   "variant": null,
+   "ids": [
+    5118
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Aspect of the Hawk",
+   "variant": null,
+   "ids": [
+    13165,
+    14318,
+    14319,
+    14320,
+    14321,
+    14322,
+    25296
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Aspect of the Monkey",
+   "variant": null,
+   "ids": [
+    13163
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Aspect of the Pack",
+   "variant": null,
+   "ids": [
+    13159
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Aspect of the Wild",
+   "variant": null,
+   "ids": [
+    20043,
+    20190
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Auto Shot",
+   "variant": null,
+   "ids": [
+    75
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Beast Lore",
+   "variant": null,
+   "ids": [
+    1462
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Bestial Wrath",
+   "variant": null,
+   "ids": [
+    19574
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Bite",
+   "variant": null,
+   "ids": [
+    17253,
+    17255,
+    17256,
+    17257,
+    17258,
+    17259,
+    17260,
+    17261
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Call Pet",
+   "variant": null,
+   "ids": [
+    883
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Charge",
+   "variant": null,
+   "ids": [
+    7371,
+    26177,
+    26178,
+    26179,
+    26201,
+    27685
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Claw",
+   "variant": null,
+   "ids": [
+    16827,
+    16828,
+    16829,
+    16830,
+    16831,
+    16832,
+    3010,
+    3009
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Concussive Shot",
+   "variant": null,
+   "ids": [
+    5116
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Counterattack",
+   "variant": null,
+   "ids": [
+    19306,
+    1242634,
+    20909,
+    20910
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Cower",
+   "variant": null,
+   "ids": [
+    1742,
+    1753,
+    1754,
+    1755,
+    1756,
+    16697
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Dash",
+   "variant": null,
+   "ids": [
+    23099,
+    23109,
+    23110
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Demoralizing Screech",
+   "variant": null,
+   "ids": [
+    24423,
+    24577,
+    24578,
+    24579
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Deterrence",
+   "variant": null,
+   "ids": [
+    19263
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Disengage",
+   "variant": null,
+   "ids": [
+    781,
+    14272,
+    14273
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Dismember",
+   "variant": null,
+   "ids": [
+    1264758,
+    1264927,
+    1264929,
+    1264930,
+    1264933
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Dismiss Pet",
+   "variant": null,
+   "ids": [
+    2641
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Distracting Shot",
+   "variant": null,
+   "ids": [
+    20736,
+    14274,
+    15629,
+    15630,
+    15631,
+    15632
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Dive",
+   "variant": null,
+   "ids": [
+    23145,
+    23147,
+    23148
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Dust Cloud",
+   "variant": null,
+   "ids": [
+    1265899,
+    1265901,
+    1265902,
+    1265903,
+    1265904
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Eagle Eye",
+   "variant": null,
+   "ids": [
+    6197
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Enchanted Flare",
+   "variant": null,
+   "ids": [
+    1221404
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Explosive Trap",
+   "variant": null,
+   "ids": [
+    13813,
+    14316,
+    14317
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Eyes of the Beast",
+   "variant": null,
+   "ids": [
+    1002
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Feed Pet",
+   "variant": null,
+   "ids": [
+    6991
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Feign Death",
+   "variant": null,
+   "ids": [
+    5384
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Fire Resistance",
+   "variant": null,
+   "ids": [
+    23992,
+    24439,
+    24444,
+    24445
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Flare",
+   "variant": null,
+   "ids": [
+    1543
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Freezing Trap",
+   "variant": null,
+   "ids": [
+    1499,
+    14310,
+    14311
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Frost Resistance",
+   "variant": null,
+   "ids": [
+    24446,
+    24447,
+    24448,
+    24449
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Frost Trap",
+   "variant": null,
+   "ids": [
+    13809
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Furious Howl",
+   "variant": null,
+   "ids": [
+    24604,
+    24605,
+    24603,
+    24597
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Great Stamina",
+   "variant": null,
+   "ids": [
+    4187,
+    4188,
+    4189,
+    4190,
+    4191,
+    4192,
+    4193,
+    4194,
+    5041,
+    5042
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Growl",
+   "variant": null,
+   "ids": [
+    2649,
+    14916,
+    14917,
+    14918,
+    14919,
+    14920,
+    14921
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Hunter's Mark",
+   "variant": null,
+   "ids": [
+    1130,
+    14323,
+    14324,
+    14325
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Immolation Trap",
+   "variant": null,
+   "ids": [
+    13795,
+    14302,
+    14303,
+    14304,
+    14305
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Intimidation",
+   "variant": null,
+   "ids": [
+    19577
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Lacerate",
+   "variant": null,
+   "ids": [
+    24118,
+    24119,
+    24120,
+    1299332
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Lightning Breath",
+   "variant": null,
+   "ids": [
+    24844,
+    25008,
+    25009,
+    25010,
+    25011,
+    25012
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Mend Pet",
+   "variant": null,
+   "ids": [
+    136,
+    3111,
+    3661,
+    3662,
+    13542,
+    13543,
+    13544
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Mine!",
+   "variant": null,
+   "ids": [
+    1265054,
+    1265055,
+    1265056,
+    1265057,
+    1265058
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Mongoose Bite",
+   "variant": null,
+   "ids": [
+    1495,
+    14269,
+    14270,
+    14271
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Multi-Shot",
+   "variant": null,
+   "ids": [
+    2643
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Natural Armor",
+   "variant": null,
+   "ids": [
+    24545,
+    24549,
+    24550,
+    24551,
+    24552,
+    24553,
+    24554,
+    24555,
+    24629,
+    24630
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Nature Resistance",
+   "variant": null,
+   "ids": [
+    24492,
+    24502,
+    24503,
+    24504
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Pinch",
+   "variant": null,
+   "ids": [
+    1264735,
+    1264736,
+    1264739,
+    1264741,
+    1264742
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Prowl",
+   "variant": null,
+   "ids": [
+    24450,
+    24452,
+    24453
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Rapid Fire",
+   "variant": null,
+   "ids": [
+    3045
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Raptor Strike",
+   "variant": null,
+   "ids": [
+    2973,
+    14260,
+    14261,
+    14262,
+    14263,
+    14264,
+    14265,
+    14266
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Revive Pet",
+   "variant": null,
+   "ids": [
+    982
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Savage Rend",
+   "variant": null,
+   "ids": [
+    1265065,
+    1265066,
+    1265067,
+    1265068,
+    1265069
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Scare Beast",
+   "variant": null,
+   "ids": [
+    1513,
+    14326,
+    14327
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Scatter Shot",
+   "variant": null,
+   "ids": [
+    19503
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Scorpid Poison",
+   "variant": null,
+   "ids": [
+    24640,
+    24583,
+    24586,
+    24587
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Scorpid Sting",
+   "variant": null,
+   "ids": [
+    3043
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Serpent Sting",
+   "variant": null,
+   "ids": [
+    1978,
+    13549,
+    13550,
+    13551,
+    13552,
+    13553,
+    13554,
+    13555,
+    25295
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Shadow Resistance",
+   "variant": null,
+   "ids": [
+    24488,
+    24505,
+    24506,
+    24507
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Shell Shield",
+   "variant": null,
+   "ids": [
+    26064
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Sniper Shot",
+   "variant": null,
+   "ids": [
+    1310687,
+    1310785,
+    1310786
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Strider Kick",
+   "variant": null,
+   "ids": [
+    1317257
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Summon Hawk",
+   "variant": null,
+   "ids": [
+    1293241,
+    1293525,
+    1293526,
+    1293527
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Swipe",
+   "variant": null,
+   "ids": [
+    1264494,
+    1264497,
+    1264498,
+    1264501,
+    1264502
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Tame Beast",
+   "variant": null,
+   "ids": [
+    1515
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Tendon Rip",
+   "variant": null,
+   "ids": [
+    1265038,
+    1265039,
+    1265040,
+    1265041,
+    1265042
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Thunderstomp",
+   "variant": null,
+   "ids": [
+    26090,
+    26187,
+    26188,
+    1264455
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Track Beasts",
+   "variant": null,
+   "ids": [
+    1494
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Track Demons",
+   "variant": null,
+   "ids": [
+    19878
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Track Dragonkin",
+   "variant": null,
+   "ids": [
+    19879
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Track Elementals",
+   "variant": null,
+   "ids": [
+    19880
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Track Giants",
+   "variant": null,
+   "ids": [
+    19882
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Track Hidden",
+   "variant": null,
+   "ids": [
+    19885
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Track Humanoids",
+   "variant": null,
+   "ids": [
+    19883
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Track Undead",
+   "variant": null,
+   "ids": [
+    19884
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Tranquilizing Shot",
+   "variant": null,
+   "ids": [
+    19801
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Trickster's Dance",
+   "variant": null,
+   "ids": [
+    1310612
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Trueshot Aura",
+   "variant": null,
+   "ids": [
+    1299346,
+    1299348,
+    19506,
+    20905,
+    20906
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Viper Sting",
+   "variant": null,
+   "ids": [
+    3034,
+    14279,
+    14280
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Volley",
+   "variant": null,
+   "ids": [
+    1510,
+    14294,
+    14295
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Web",
+   "variant": null,
+   "ids": [
+    1265843,
+    1265878,
+    1265880,
+    1265881,
+    1265883
+   ]
+  },
+  {
+   "player_class": "HUNTER",
+   "name": "Wing Clip",
+   "variant": null,
+   "ids": [
+    2974,
+    14267,
+    14268
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Amplify Magic",
+   "variant": null,
+   "ids": [
+    1008,
+    8455,
+    10169,
+    10170
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Arcane Blast",
+   "variant": null,
+   "ids": [
+    400574,
+    1239696,
+    1239697,
+    1239699,
+    1239700
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Arcane Brilliance",
+   "variant": null,
+   "ids": [
+    23028
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Arcane Explosion",
+   "variant": null,
+   "ids": [
+    1449,
+    8437,
+    8438,
+    8439,
+    10201,
+    10202
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Arcane Intellect",
+   "variant": null,
+   "ids": [
+    1459,
+    1460,
+    1461,
+    10156,
+    10157
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Arcane Missiles",
+   "variant": null,
+   "ids": [
+    5143,
+    5144,
+    5145,
+    8416,
+    8417,
+    10211,
+    10212,
+    25345
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Arcane Power",
+   "variant": null,
+   "ids": [
+    12042
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Blast Wave",
+   "variant": null,
+   "ids": [
+    11113,
+    13018,
+    13019,
+    13020,
+    13021
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Blink",
+   "variant": null,
+   "ids": [
+    1953
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Blizzard",
+   "variant": null,
+   "ids": [
+    10,
+    6141,
+    8427,
+    10185,
+    10186,
+    10187
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Cold Snap",
+   "variant": null,
+   "ids": [
+    12472
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Combustion",
+   "variant": null,
+   "ids": [
+    11129
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Cone of Cold",
+   "variant": null,
+   "ids": [
+    120,
+    8492,
+    10159,
+    10160,
+    10161
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Conjure Food",
+   "variant": null,
+   "ids": [
+    587,
+    597,
+    990,
+    6129,
+    10144,
+    10145,
+    28612
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Conjure Mana Agate",
+   "variant": null,
+   "ids": [
+    759
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Conjure Mana Citrine",
+   "variant": null,
+   "ids": [
+    10053
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Conjure Mana Jade",
+   "variant": null,
+   "ids": [
+    3552
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Conjure Mana Ruby",
+   "variant": null,
+   "ids": [
+    10054
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Conjure Water",
+   "variant": null,
+   "ids": [
+    5504,
+    5505,
+    5506,
+    6127,
+    10138,
+    10139,
+    10140
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Counterspell",
+   "variant": null,
+   "ids": [
+    2139
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Dampen Magic",
+   "variant": null,
+   "ids": [
+    604,
+    8450,
+    8451,
+    10173,
+    10174
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Evocation",
+   "variant": null,
+   "ids": [
+    12051
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Fire Blast",
+   "variant": null,
+   "ids": [
+    2136,
+    2137,
+    2138,
+    8412,
+    8413,
+    10197,
+    10199
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Fire Ward",
+   "variant": null,
+   "ids": [
+    543,
+    8457,
+    8458,
+    10223,
+    10225
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Fireball",
+   "variant": null,
+   "ids": [
+    133,
+    143,
+    145,
+    3140,
+    8400,
+    8401,
+    8402,
+    10148,
+    10149,
+    10150,
+    10151,
+    25306
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Flamestrike",
+   "variant": null,
+   "ids": [
+    2120,
+    2121,
+    8422,
+    8423,
+    10215,
+    10216
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Frost Armor",
+   "variant": null,
+   "ids": [
+    168,
+    7300,
+    7301
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Frost Nova",
+   "variant": null,
+   "ids": [
+    122,
+    865,
+    6131,
+    10230
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Frost Ward",
+   "variant": null,
+   "ids": [
+    6143,
+    8461,
+    8462,
+    10177,
+    28609
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Frostbolt",
+   "variant": null,
+   "ids": [
+    116,
+    205,
+    837,
+    7322,
+    8406,
+    8407,
+    8408,
+    10179,
+    10180,
+    10181,
+    25304
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Frostfire Bolt",
+   "variant": null,
+   "ids": [
+    401502,
+    1237312,
+    1237313
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Ice Armor",
+   "variant": null,
+   "ids": [
+    7302,
+    7320,
+    10219,
+    10220
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Ice Barrier",
+   "variant": null,
+   "ids": [
+    11426,
+    13031,
+    13032,
+    13033
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Ice Block",
+   "variant": null,
+   "ids": [
+    11958
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Ice Lance",
+   "variant": null,
+   "ids": [
+    1312002,
+    400640,
+    1240044,
+    1240045,
+    1240046,
+    1240047
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Mage Armor",
+   "variant": null,
+   "ids": [
+    6117,
+    22782,
+    22783
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Mana Shield",
+   "variant": null,
+   "ids": [
+    1463,
+    8494,
+    8495,
+    10191,
+    10192,
+    10193
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Polymorph",
+   "variant": null,
+   "ids": [
+    118,
+    12824,
+    12825,
+    12826
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Polymorph",
+   "variant": "Pig",
+   "ids": [
+    28272
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Polymorph",
+   "variant": "Turtle",
+   "ids": [
+    28271
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Portal: Darnassus",
+   "variant": null,
+   "ids": [
+    11419
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Portal: Ironforge",
+   "variant": null,
+   "ids": [
+    11416
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Portal: Orgrimmar",
+   "variant": null,
+   "ids": [
+    11417
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Portal: Stormwind",
+   "variant": null,
+   "ids": [
+    10059
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Portal: Thunder Bluff",
+   "variant": null,
+   "ids": [
+    11420
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Portal: Undercity",
+   "variant": null,
+   "ids": [
+    11418
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Presence of Mind",
+   "variant": null,
+   "ids": [
+    12043
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Pyroblast",
+   "variant": null,
+   "ids": [
+    11366,
+    12505,
+    12522,
+    12523,
+    12524,
+    12525,
+    12526,
+    18809
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Remove Lesser Curse",
+   "variant": null,
+   "ids": [
+    475
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Scorch",
+   "variant": null,
+   "ids": [
+    2948,
+    8444,
+    8445,
+    8446,
+    10205,
+    10206,
+    10207
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Slow Fall",
+   "variant": null,
+   "ids": [
+    130
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Teleport: Dalaran",
+   "variant": null,
+   "ids": [
+    1297659
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Teleport: Darnassus",
+   "variant": null,
+   "ids": [
+    3565
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Teleport: Ironforge",
+   "variant": null,
+   "ids": [
+    3562
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Teleport: Orgrimmar",
+   "variant": null,
+   "ids": [
+    3567
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Teleport: Stormwind",
+   "variant": null,
+   "ids": [
+    3561
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Teleport: Thunder Bluff",
+   "variant": null,
+   "ids": [
+    3566
+   ]
+  },
+  {
+   "player_class": "MAGE",
+   "name": "Teleport: Undercity",
+   "variant": null,
+   "ids": [
+    3563
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Blessing of Freedom",
+   "variant": null,
+   "ids": [
+    1044
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Blessing of Kings",
+   "variant": null,
+   "ids": [
+    20217
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Blessing of Light",
+   "variant": null,
+   "ids": [
+    19977,
+    19978,
+    19979
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Blessing of Might",
+   "variant": null,
+   "ids": [
+    19740,
+    19834,
+    19835,
+    19836,
+    19837,
+    19838,
+    25291
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Blessing of Protection",
+   "variant": null,
+   "ids": [
+    1022,
+    5599,
+    10278
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Blessing of Sacrifice",
+   "variant": null,
+   "ids": [
+    6940,
+    20729
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Blessing of Salvation",
+   "variant": null,
+   "ids": [
+    1038
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Blessing of Wisdom",
+   "variant": null,
+   "ids": [
+    19742,
+    19850,
+    19852,
+    19853,
+    19854,
+    25290
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Cleanse",
+   "variant": null,
+   "ids": [
+    4987
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Concentration Aura",
+   "variant": null,
+   "ids": [
+    19746
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Consecration",
+   "variant": null,
+   "ids": [
+    26573,
+    20116,
+    20922,
+    20923,
+    20924
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Devotion Aura",
+   "variant": null,
+   "ids": [
+    465,
+    10290,
+    643,
+    10291,
+    1032,
+    10292,
+    10293
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Divine Favor",
+   "variant": null,
+   "ids": [
+    20216
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Divine Intervention",
+   "variant": null,
+   "ids": [
+    19752
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Divine Protection",
+   "variant": null,
+   "ids": [
+    498,
+    5573
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Divine Shield",
+   "variant": null,
+   "ids": [
+    642,
+    1020
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Exorcism",
+   "variant": null,
+   "ids": [
+    879,
+    5614,
+    5615,
+    10312,
+    10313,
+    10314
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Fire Resistance Aura",
+   "variant": null,
+   "ids": [
+    19891,
+    19899,
+    19900
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Flash of Light",
+   "variant": null,
+   "ids": [
+    19750,
+    19939,
+    19940,
+    19941,
+    19942,
+    19943
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Frost Resistance Aura",
+   "variant": null,
+   "ids": [
+    19888,
+    19897,
+    19898
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Greater Blessing of Kings",
+   "variant": null,
+   "ids": [
+    25898
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Greater Blessing of Light",
+   "variant": null,
+   "ids": [
+    25890
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Greater Blessing of Might",
+   "variant": null,
+   "ids": [
+    25782,
+    25916
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Greater Blessing of Salvation",
+   "variant": null,
+   "ids": [
+    25895
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Greater Blessing of Wisdom",
+   "variant": null,
+   "ids": [
+    25894,
+    25918
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Hammer of Justice",
+   "variant": null,
+   "ids": [
+    853,
+    5588,
+    5589,
+    10308
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Hammer of Wrath",
+   "variant": null,
+   "ids": [
+    24275,
+    24274,
+    24239
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Holy Light",
+   "variant": null,
+   "ids": [
+    635,
+    639,
+    647,
+    1026,
+    1042,
+    3472,
+    10328,
+    10329,
+    25292
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Holy Shield",
+   "variant": null,
+   "ids": [
+    20925,
+    20927,
+    20928
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Holy Shock",
+   "variant": null,
+   "ids": [
+    1311606,
+    20473,
+    20929,
+    20930
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Holy Strike",
+   "variant": null,
+   "ids": [
+    679,
+    678,
+    1866,
+    680,
+    2495,
+    5569,
+    10332,
+    10333
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Holy Wrath",
+   "variant": null,
+   "ids": [
+    2812,
+    10318
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Judgement",
+   "variant": null,
+   "ids": [
+    20271
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Lay on Hands",
+   "variant": null,
+   "ids": [
+    633,
+    2800,
+    10310
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Light's Vigil",
+   "variant": null,
+   "ids": [
+    1310911,
+    1311590,
+    1311595
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Purify",
+   "variant": null,
+   "ids": [
+    1152
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Redemption",
+   "variant": null,
+   "ids": [
+    7328,
+    10322,
+    10324,
+    20772,
+    20773
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Repentance",
+   "variant": null,
+   "ids": [
+    20066
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Retribution Aura",
+   "variant": null,
+   "ids": [
+    7294,
+    10298,
+    10299,
+    10300,
+    10301
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Righteous Fury",
+   "variant": null,
+   "ids": [
+    25780
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Seal of Command",
+   "variant": null,
+   "ids": [
+    20375,
+    20915,
+    20918,
+    20919,
+    20920
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Seal of Fury",
+   "variant": null,
+   "ids": [
+    1311649,
+    1311656,
+    20163,
+    20419,
+    20421,
+    20422,
+    20423
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Seal of Justice",
+   "variant": null,
+   "ids": [
+    20164
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Seal of Light",
+   "variant": null,
+   "ids": [
+    20165,
+    20347,
+    20348,
+    20349
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Seal of Righteousness",
+   "variant": null,
+   "ids": [
+    20154,
+    20287,
+    20288,
+    20289,
+    20290,
+    20291,
+    20292,
+    20293
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Seal of Wisdom",
+   "variant": null,
+   "ids": [
+    20166,
+    20356,
+    20357
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Seal of the Crusader",
+   "variant": null,
+   "ids": [
+    21082,
+    20162,
+    20305,
+    20306,
+    20307,
+    20308
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Sense Undead",
+   "variant": null,
+   "ids": [
+    5502
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Shadow Resistance Aura",
+   "variant": null,
+   "ids": [
+    19876,
+    19895,
+    19896
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Swift Judgement",
+   "variant": null,
+   "ids": [
+    1310994
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Templar's Bulwark",
+   "variant": null,
+   "ids": [
+    1311015
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Turn Undead",
+   "variant": null,
+   "ids": [
+    2878,
+    5627,
+    10326
+   ]
+  },
+  {
+   "player_class": "PALADIN",
+   "name": "Voice of Truth",
+   "variant": null,
+   "ids": [
+    1310897
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Abolish Disease",
+   "variant": null,
+   "ids": [
+    552
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Binding Heal",
+   "variant": null,
+   "ids": [
+    401937,
+    1240770,
+    1240771,
+    1240772,
+    1240773,
+    1240774
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Chastise",
+   "variant": null,
+   "ids": [
+    1277331,
+    1277332,
+    1277333,
+    1277334,
+    1277335
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Confounding Flash",
+   "variant": null,
+   "ids": [
+    1277455
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Contingency Plan",
+   "variant": null,
+   "ids": [
+    1277462,
+    1277634,
+    1277638,
+    1277639,
+    1277640
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Cure Disease",
+   "variant": null,
+   "ids": [
+    528
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Dark Sacrifice",
+   "variant": null,
+   "ids": [
+    1277324,
+    1277325,
+    1277326,
+    1277327,
+    1277328
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Desperate Prayer",
+   "variant": null,
+   "ids": [
+    13908,
+    19236,
+    19238,
+    19240,
+    19241,
+    19242,
+    19243
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Devouring Plague",
+   "variant": null,
+   "ids": [
+    2944,
+    19276,
+    19277,
+    19278,
+    19279,
+    19280
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Dispel Magic",
+   "variant": null,
+   "ids": [
+    527,
+    988
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Divine Grace",
+   "variant": null,
+   "ids": [
+    1277370,
+    1277371,
+    1277372,
+    1277374,
+    1277376,
+    1277377,
+    1277378
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Divine Spirit",
+   "variant": null,
+   "ids": [
+    14752,
+    14818,
+    14819,
+    27841
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Elune's Grace",
+   "variant": null,
+   "ids": [
+    2651
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Fade",
+   "variant": null,
+   "ids": [
+    586,
+    9578,
+    9579,
+    9592,
+    10941,
+    10942
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Fear Ward",
+   "variant": null,
+   "ids": [
+    6346
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Feedback",
+   "variant": null,
+   "ids": [
+    13896,
+    19271,
+    19273,
+    19274,
+    19275
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Flash Heal",
+   "variant": null,
+   "ids": [
+    2061,
+    9472,
+    9473,
+    9474,
+    10915,
+    10916,
+    10917
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Greater Heal",
+   "variant": null,
+   "ids": [
+    2060,
+    10963,
+    10964,
+    10965,
+    25314
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Heal",
+   "variant": null,
+   "ids": [
+    2054,
+    2055,
+    6063,
+    6064
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Hex of Weakness",
+   "variant": null,
+   "ids": [
+    9035,
+    19281,
+    19282,
+    19283,
+    19284,
+    19285
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Holy Fire",
+   "variant": null,
+   "ids": [
+    14914,
+    15262,
+    15263,
+    15264,
+    15265,
+    15266,
+    15267,
+    15261
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Holy Nova",
+   "variant": null,
+   "ids": [
+    15237,
+    15430,
+    15431,
+    27799,
+    27800,
+    27801
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Inner Fire",
+   "variant": null,
+   "ids": [
+    588,
+    7128,
+    602,
+    1006,
+    10951,
+    10952
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Inner Focus",
+   "variant": null,
+   "ids": [
+    14751
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Lesser Heal",
+   "variant": null,
+   "ids": [
+    2050,
+    2052,
+    2053
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Levitate",
+   "variant": null,
+   "ids": [
+    1706
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Lightwell",
+   "variant": null,
+   "ids": [
+    724,
+    27870,
+    27871
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Mana Burn",
+   "variant": null,
+   "ids": [
+    8129,
+    8131,
+    10874,
+    10875,
+    10876
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Mind Blast",
+   "variant": null,
+   "ids": [
+    8092,
+    8102,
+    8103,
+    8104,
+    8105,
+    8106,
+    10945,
+    10946,
+    10947
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Mind Control",
+   "variant": null,
+   "ids": [
+    605,
+    10911,
+    10912
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Mind Flay",
+   "variant": null,
+   "ids": [
+    15407,
+    17311,
+    17312,
+    17313,
+    17314,
+    18807
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Mind Soothe",
+   "variant": null,
+   "ids": [
+    453,
+    8192,
+    10953
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Mind Vision",
+   "variant": null,
+   "ids": [
+    2096,
+    10909
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Penance",
+   "variant": null,
+   "ids": [
+    402174,
+    1240720,
+    1240721,
+    1316995
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Power Infusion",
+   "variant": null,
+   "ids": [
+    10060
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Power Word: Fortitude",
+   "variant": null,
+   "ids": [
+    1243,
+    1244,
+    1245,
+    2791,
+    10937,
+    10938
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Power Word: Shield",
+   "variant": null,
+   "ids": [
+    17,
+    592,
+    600,
+    3747,
+    6065,
+    6066,
+    10898,
+    10899,
+    10900,
+    10901
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Prayer of Fortitude",
+   "variant": null,
+   "ids": [
+    21562,
+    21564
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Prayer of Healing",
+   "variant": null,
+   "ids": [
+    596,
+    996,
+    10960,
+    10961,
+    25316
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Prayer of Mending",
+   "variant": null,
+   "ids": [
+    401859,
+    1240826,
+    1240827
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Prayer of Shadow Protection",
+   "variant": null,
+   "ids": [
+    27683
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Prayer of Spirit",
+   "variant": null,
+   "ids": [
+    27681
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Psychic Scream",
+   "variant": null,
+   "ids": [
+    8122,
+    8124,
+    10888,
+    10890
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Renew",
+   "variant": null,
+   "ids": [
+    139,
+    6074,
+    6075,
+    6076,
+    6077,
+    6078,
+    10927,
+    10928,
+    10929,
+    25315
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Resurrection",
+   "variant": null,
+   "ids": [
+    2006,
+    2010,
+    10880,
+    10881,
+    20770
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Shackle Undead",
+   "variant": null,
+   "ids": [
+    9484,
+    9485,
+    10955
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Shadow Protection",
+   "variant": null,
+   "ids": [
+    976,
+    10957,
+    10958
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Shadow Word: Death",
+   "variant": null,
+   "ids": [
+    1309595,
+    1309633,
+    1309635,
+    1309636
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Shadow Word: Pain",
+   "variant": null,
+   "ids": [
+    589,
+    594,
+    970,
+    992,
+    2767,
+    10892,
+    10893,
+    10894
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Shadowform",
+   "variant": null,
+   "ids": [
+    15473
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Shadowguard",
+   "variant": null,
+   "ids": [
+    18137,
+    19308,
+    19309,
+    19310,
+    19311,
+    19312
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Silence",
+   "variant": null,
+   "ids": [
+    15487
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Smite",
+   "variant": null,
+   "ids": [
+    585,
+    591,
+    598,
+    984,
+    1004,
+    6060,
+    10933,
+    10934
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Starshards",
+   "variant": null,
+   "ids": [
+    10797,
+    19296,
+    19299,
+    19302,
+    19303,
+    19304,
+    19305
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Touch of Weakness",
+   "variant": null,
+   "ids": [
+    2652,
+    19261,
+    19262,
+    19264,
+    19265,
+    19266
+   ]
+  },
+  {
+   "player_class": "PRIEST",
+   "name": "Vampiric Embrace",
+   "variant": null,
+   "ids": [
+    15286
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Adrenaline Rush",
+   "variant": null,
+   "ids": [
+    13750
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Ambush",
+   "variant": null,
+   "ids": [
+    8676,
+    8724,
+    8725,
+    11267,
+    11268,
+    11269
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Backstab",
+   "variant": null,
+   "ids": [
+    53,
+    2589,
+    2590,
+    2591,
+    8721,
+    11279,
+    11280,
+    11281,
+    25300
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Blade Flurry",
+   "variant": null,
+   "ids": [
+    13877
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Blind",
+   "variant": null,
+   "ids": [
+    2094
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Blinding Powder",
+   "variant": null,
+   "ids": [
+    6510
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Cheap Shot",
+   "variant": null,
+   "ids": [
+    1833
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Cold Blood",
+   "variant": null,
+   "ids": [
+    14177
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Crippling Poison",
+   "variant": null,
+   "ids": [
+    3420,
+    3421
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Deadly Poison",
+   "variant": null,
+   "ids": [
+    2835,
+    2837,
+    11357,
+    11358,
+    25347
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Detect Traps",
+   "variant": "Passive",
+   "ids": [
+    2836
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Disarm Trap",
+   "variant": null,
+   "ids": [
+    1842
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Distract",
+   "variant": null,
+   "ids": [
+    1725
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Evasion",
+   "variant": null,
+   "ids": [
+    5277
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Eviscerate",
+   "variant": null,
+   "ids": [
+    2098,
+    6760,
+    6761,
+    6762,
+    8623,
+    8624,
+    11299,
+    11300,
+    31016
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Expose Armor",
+   "variant": null,
+   "ids": [
+    8647,
+    8649,
+    8650,
+    11197,
+    11198
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Feint",
+   "variant": null,
+   "ids": [
+    1966,
+    6768,
+    8637,
+    11303,
+    25302
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Garrote",
+   "variant": null,
+   "ids": [
+    703,
+    8631,
+    8632,
+    8633,
+    11289,
+    11290
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Ghostly Strike",
+   "variant": null,
+   "ids": [
+    14278
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Gouge",
+   "variant": null,
+   "ids": [
+    1776,
+    1777,
+    8629,
+    11285,
+    11286
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Hemorrhage",
+   "variant": null,
+   "ids": [
+    16511
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Instant Poison",
+   "variant": null,
+   "ids": [
+    8681,
+    8687,
+    8691,
+    11341,
+    11342,
+    11343
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Kick",
+   "variant": null,
+   "ids": [
+    1766,
+    1767,
+    1768,
+    1769
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Kidney Shot",
+   "variant": null,
+   "ids": [
+    408,
+    8643
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Mind-numbing Poison",
+   "variant": null,
+   "ids": [
+    5763,
+    8694,
+    11400
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Mutilate",
+   "variant": null,
+   "ids": [
+    1310707,
+    399956,
+    1241582,
+    1241584
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Pick Pocket",
+   "variant": null,
+   "ids": [
+    921
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Premeditation",
+   "variant": null,
+   "ids": [
+    14183
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Preparation",
+   "variant": null,
+   "ids": [
+    14185
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Riposte",
+   "variant": null,
+   "ids": [
+    14251
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Rupture",
+   "variant": null,
+   "ids": [
+    1943,
+    8639,
+    8640,
+    11273,
+    11274,
+    11275
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Safe Fall",
+   "variant": "Passive",
+   "ids": [
+    1860
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Sap",
+   "variant": null,
+   "ids": [
+    6770,
+    2070,
+    11297
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Sinister Strike",
+   "variant": null,
+   "ids": [
+    1752,
+    1757,
+    1758,
+    1759,
+    1760,
+    8621,
+    11293,
+    11294
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Slice and Dice",
+   "variant": null,
+   "ids": [
+    5171,
+    6774
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Sprint",
+   "variant": null,
+   "ids": [
+    2983,
+    8696,
+    11305
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Stealth",
+   "variant": null,
+   "ids": [
+    1784,
+    1785,
+    1786,
+    1787
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Vanish",
+   "variant": null,
+   "ids": [
+    1856,
+    1857
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Venom",
+   "variant": null,
+   "ids": [
+    1310703
+   ]
+  },
+  {
+   "player_class": "ROGUE",
+   "name": "Wound Poison",
+   "variant": null,
+   "ids": [
+    13220,
+    13228,
+    13229,
+    13230
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Ancestral Spirit",
+   "variant": null,
+   "ids": [
+    2008,
+    20609,
+    20610,
+    20776,
+    20777
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Astral Recall",
+   "variant": null,
+   "ids": [
+    556
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Call of the Ancestors",
+   "variant": null,
+   "ids": [
+    66843
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Call of the Elements",
+   "variant": null,
+   "ids": [
+    66842
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Call of the Spirits",
+   "variant": null,
+   "ids": [
+    66844
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Chain Heal",
+   "variant": null,
+   "ids": [
+    1064,
+    10622,
+    10623
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Chain Lightning",
+   "variant": null,
+   "ids": [
+    421,
+    930,
+    2860,
+    10605
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Cure Disease",
+   "variant": null,
+   "ids": [
+    2870
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Cure Poison",
+   "variant": null,
+   "ids": [
+    526
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Disease Cleansing Totem",
+   "variant": null,
+   "ids": [
+    8170
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Earth Shock",
+   "variant": null,
+   "ids": [
+    8042,
+    8044,
+    8045,
+    8046,
+    10412,
+    10413,
+    10414
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Earthbind Totem",
+   "variant": null,
+   "ids": [
+    2484
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Far Sight",
+   "variant": null,
+   "ids": [
+    6196
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Fire Nova",
+   "variant": null,
+   "ids": [
+    408341,
+    408342,
+    408343,
+    408344,
+    408345
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Fire Resistance Totem",
+   "variant": null,
+   "ids": [
+    8184,
+    10537,
+    10538
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Flame Shock",
+   "variant": null,
+   "ids": [
+    8050,
+    8052,
+    8053,
+    10447,
+    10448,
+    29228
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Flametongue Totem",
+   "variant": null,
+   "ids": [
+    8227,
+    8249,
+    10526,
+    16387
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Flametongue Weapon",
+   "variant": null,
+   "ids": [
+    8024,
+    8027,
+    8030,
+    16339,
+    16341,
+    16342
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Frost Resistance Totem",
+   "variant": null,
+   "ids": [
+    8181,
+    10478,
+    10479
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Frost Shock",
+   "variant": null,
+   "ids": [
+    8056,
+    8058,
+    10472,
+    10473
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Frostbrand Weapon",
+   "variant": null,
+   "ids": [
+    8033,
+    8038,
+    10456,
+    16355,
+    16356
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Ghost Wolf",
+   "variant": null,
+   "ids": [
+    2645
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Grace of Air Totem",
+   "variant": null,
+   "ids": [
+    8835,
+    10627,
+    25359
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Grounding Totem",
+   "variant": null,
+   "ids": [
+    8177
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Healing Stream Totem",
+   "variant": null,
+   "ids": [
+    5394,
+    6375,
+    6377,
+    10462,
+    10463
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Healing Wave",
+   "variant": null,
+   "ids": [
+    331,
+    332,
+    547,
+    913,
+    939,
+    959,
+    8005,
+    10395,
+    10396,
+    25357
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Lava Burst",
+   "variant": null,
+   "ids": [
+    408490,
+    1238299,
+    1238300
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Lesser Healing Wave",
+   "variant": null,
+   "ids": [
+    8004,
+    8008,
+    8010,
+    10466,
+    10467,
+    10468
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Lightning Bolt",
+   "variant": null,
+   "ids": [
+    403,
+    529,
+    548,
+    915,
+    943,
+    6041,
+    10391,
+    10392,
+    15207,
+    15208
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Lightning Shield",
+   "variant": null,
+   "ids": [
+    324,
+    325,
+    905,
+    945,
+    8134,
+    10431,
+    10432
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Magma Totem",
+   "variant": null,
+   "ids": [
+    8190,
+    10585,
+    10586,
+    10587
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Mana Spring Totem",
+   "variant": null,
+   "ids": [
+    5675,
+    10495,
+    10496,
+    10497
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Mana Tide Totem",
+   "variant": null,
+   "ids": [
+    16190,
+    17354,
+    17359
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Nature Resistance Totem",
+   "variant": null,
+   "ids": [
+    10595,
+    10600,
+    10601
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Nature's Swiftness",
+   "variant": null,
+   "ids": [
+    16188
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Poison Cleansing Totem",
+   "variant": null,
+   "ids": [
+    8166
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Purge",
+   "variant": null,
+   "ids": [
+    370,
+    8012
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Rage of the Farseer",
+   "variant": null,
+   "ids": [
+    425336
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Reincarnation",
+   "variant": "Passive",
+   "ids": [
+    20608
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Riptide",
+   "variant": null,
+   "ids": [
+    408521,
+    1239242,
+    1239243
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Rockbiter Weapon",
+   "variant": null,
+   "ids": [
+    8017,
+    8018,
+    8019,
+    10399,
+    16314,
+    16315,
+    16316
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Searing Totem",
+   "variant": null,
+   "ids": [
+    3599,
+    6363,
+    6364,
+    6365,
+    10437,
+    10438
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Sentry Totem",
+   "variant": null,
+   "ids": [
+    6495
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Stoneclaw Totem",
+   "variant": null,
+   "ids": [
+    5730,
+    6390,
+    6391,
+    6392,
+    10427,
+    10428
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Stoneskin Totem",
+   "variant": null,
+   "ids": [
+    8071,
+    8154,
+    8155,
+    10406,
+    10407,
+    10408
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Stormstrike",
+   "variant": null,
+   "ids": [
+    17364
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Strength of Earth Totem",
+   "variant": null,
+   "ids": [
+    8075,
+    8160,
+    8161,
+    10442,
+    25361
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Totemic Projection",
+   "variant": null,
+   "ids": [
+    437009
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Totemic Recall",
+   "variant": null,
+   "ids": [
+    36936
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Tremor Totem",
+   "variant": null,
+   "ids": [
+    8143
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Water Breathing",
+   "variant": null,
+   "ids": [
+    131
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Water Shield",
+   "variant": null,
+   "ids": [
+    408510
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Water Walking",
+   "variant": null,
+   "ids": [
+    546
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Windfury Totem",
+   "variant": null,
+   "ids": [
+    8512,
+    10613,
+    10614
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Windfury Weapon",
+   "variant": null,
+   "ids": [
+    8232,
+    8235,
+    10486,
+    16362
+   ]
+  },
+  {
+   "player_class": "SHAMAN",
+   "name": "Windwall Totem",
+   "variant": null,
+   "ids": [
+    15107,
+    15111,
+    15112
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Amplify Curse",
+   "variant": null,
+   "ids": [
+    18288
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Bane of Agony",
+   "variant": null,
+   "ids": [
+    980,
+    1014,
+    6217,
+    11711,
+    11712,
+    11713
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Bane of Doom",
+   "variant": null,
+   "ids": [
+    603
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Bane of Havoc",
+   "variant": null,
+   "ids": [
+    1225228
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Banish",
+   "variant": null,
+   "ids": [
+    710,
+    18647
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Blood Pact",
+   "variant": null,
+   "ids": [
+    6307,
+    7804,
+    7805,
+    11766,
+    11767
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Conflagrate",
+   "variant": null,
+   "ids": [
+    1293817,
+    1293818,
+    17962,
+    18930,
+    18931,
+    18932
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Consume Shadows",
+   "variant": null,
+   "ids": [
+    17767,
+    17850,
+    17851,
+    17852,
+    17853,
+    17854
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Corruption",
+   "variant": null,
+   "ids": [
+    172,
+    6222,
+    6223,
+    7648,
+    11671,
+    11672,
+    25311
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Create Firestone",
+   "variant": null,
+   "ids": [
+    6366,
+    17951,
+    17952,
+    17953
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Create Healthstone",
+   "variant": null,
+   "ids": [
+    6201,
+    6202,
+    5699,
+    11729,
+    11730
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Create Soulstone",
+   "variant": null,
+   "ids": [
+    693,
+    20752,
+    20755,
+    20756,
+    20757
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Create Spellstone",
+   "variant": null,
+   "ids": [
+    2362,
+    17727,
+    17728
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Curse of Exhaustion",
+   "variant": null,
+   "ids": [
+    18223
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Curse of Recklessness",
+   "variant": null,
+   "ids": [
+    704,
+    7658,
+    7659,
+    11717
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Curse of Tongues",
+   "variant": null,
+   "ids": [
+    1714,
+    11719
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Curse of Weakness",
+   "variant": null,
+   "ids": [
+    702,
+    1108,
+    6205,
+    7646,
+    11707,
+    11708
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Curse of the Elements",
+   "variant": null,
+   "ids": [
+    440892,
+    1311676,
+    1311677,
+    1311680
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Death Coil",
+   "variant": null,
+   "ids": [
+    6789,
+    17925,
+    17926
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Demon Armor",
+   "variant": null,
+   "ids": [
+    706,
+    1086,
+    11733,
+    11734,
+    11735
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Demon Skin",
+   "variant": null,
+   "ids": [
+    687,
+    696
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Demonic Sacrifice",
+   "variant": null,
+   "ids": [
+    18788
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Detect Invisibility",
+   "variant": null,
+   "ids": [
+    132,
+    2970,
+    11743
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Devour Magic",
+   "variant": null,
+   "ids": [
+    19505,
+    19731,
+    19734,
+    19736
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Drain Life",
+   "variant": null,
+   "ids": [
+    689,
+    699,
+    709,
+    7651,
+    11699,
+    11700
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Drain Mana",
+   "variant": null,
+   "ids": [
+    5138,
+    6226,
+    11703,
+    11704
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Drain Soul",
+   "variant": null,
+   "ids": [
+    1120,
+    8288,
+    8289,
+    11675
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Eye of Kilrogg",
+   "variant": "Summon",
+   "ids": [
+    126
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Fear",
+   "variant": null,
+   "ids": [
+    5782,
+    6213,
+    6215
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Fel Domination",
+   "variant": null,
+   "ids": [
+    18708
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Fire Shield",
+   "variant": null,
+   "ids": [
+    2947,
+    8316,
+    8317,
+    11770,
+    11771
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Firebolt",
+   "variant": null,
+   "ids": [
+    3110,
+    7799,
+    7800,
+    7801,
+    7802,
+    11762,
+    11763
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Health Funnel",
+   "variant": null,
+   "ids": [
+    755,
+    3698,
+    3699,
+    3700,
+    11693,
+    11694,
+    11695
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Hellfire",
+   "variant": null,
+   "ids": [
+    1949,
+    11683,
+    11684
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Howl of Terror",
+   "variant": null,
+   "ids": [
+    5484,
+    17928
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Immolate",
+   "variant": null,
+   "ids": [
+    348,
+    707,
+    1094,
+    2941,
+    11665,
+    11667,
+    11668,
+    25309
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Incinerate",
+   "variant": null,
+   "ids": [
+    412758,
+    1293812,
+    1293813
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Inferno",
+   "variant": "Summon",
+   "ids": [
+    1122
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Lash of Pain",
+   "variant": null,
+   "ids": [
+    7814,
+    7815,
+    7816,
+    11778,
+    11779,
+    11780
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Lesser Invisibility",
+   "variant": null,
+   "ids": [
+    7870
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Life Tap",
+   "variant": null,
+   "ids": [
+    1454,
+    1455,
+    1456,
+    11687,
+    11688,
+    11689
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Paranoia",
+   "variant": null,
+   "ids": [
+    19480
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Phase Shift",
+   "variant": null,
+   "ids": [
+    4511
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Rain of Fire",
+   "variant": null,
+   "ids": [
+    5740,
+    6219,
+    11677,
+    11678
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Ritual of Doom",
+   "variant": null,
+   "ids": [
+    18540
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Ritual of Summoning",
+   "variant": null,
+   "ids": [
+    698
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Sacrifice",
+   "variant": null,
+   "ids": [
+    7812,
+    19438,
+    19440,
+    19441,
+    19442,
+    19443
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Searing Pain",
+   "variant": null,
+   "ids": [
+    5676,
+    17919,
+    17920,
+    17921,
+    17922,
+    17923
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Seduction",
+   "variant": null,
+   "ids": [
+    6358
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Sense Demons",
+   "variant": null,
+   "ids": [
+    5500
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Shadow Bolt",
+   "variant": null,
+   "ids": [
+    686,
+    695,
+    705,
+    1088,
+    1106,
+    7641,
+    11659,
+    11660,
+    11661,
+    25307
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Shadow Ward",
+   "variant": null,
+   "ids": [
+    6229,
+    11739,
+    11740,
+    28610
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Shadowburn",
+   "variant": null,
+   "ids": [
+    17877,
+    18867,
+    18868,
+    18869,
+    18870,
+    18871
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Siphon Life",
+   "variant": null,
+   "ids": [
+    18265,
+    18879,
+    18880,
+    18881
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Soothing Kiss",
+   "variant": null,
+   "ids": [
+    6360,
+    7813,
+    11784,
+    11785
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Soul Fire",
+   "variant": null,
+   "ids": [
+    6353,
+    17924
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Soul Link",
+   "variant": null,
+   "ids": [
+    19028
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Spell Lock",
+   "variant": null,
+   "ids": [
+    19244,
+    19647
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Subjugate Demon",
+   "variant": null,
+   "ids": [
+    1098,
+    11725,
+    11726
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Suffering",
+   "variant": null,
+   "ids": [
+    17735,
+    17750,
+    17751,
+    17752
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Summon Felhunter",
+   "variant": "Summon",
+   "ids": [
+    691
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Summon Imp",
+   "variant": "Summon",
+   "ids": [
+    688
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Summon Incubus",
+   "variant": "Summon",
+   "ids": [
+    713
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Summon Succubus",
+   "variant": "Summon",
+   "ids": [
+    712
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Summon Voidwalker",
+   "variant": "Summon",
+   "ids": [
+    697
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Tainted Blood",
+   "variant": null,
+   "ids": [
+    19478,
+    19655,
+    19656,
+    19660
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Torment",
+   "variant": null,
+   "ids": [
+    3716,
+    7809,
+    7810,
+    7811,
+    11774,
+    11775
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Unending Breath",
+   "variant": null,
+   "ids": [
+    5697
+   ]
+  },
+  {
+   "player_class": "WARLOCK",
+   "name": "Wrack",
+   "variant": null,
+   "ids": [
+    1316697
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Battle Shout",
+   "variant": null,
+   "ids": [
+    6673,
+    5242,
+    6192,
+    11549,
+    11550,
+    11551,
+    25289
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Battle Stance",
+   "variant": null,
+   "ids": [
+    2457
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Berserker Rage",
+   "variant": null,
+   "ids": [
+    18499
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Berserker Stance",
+   "variant": null,
+   "ids": [
+    2458
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Bloodrage",
+   "variant": null,
+   "ids": [
+    2687
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Bloodthirst",
+   "variant": null,
+   "ids": [
+    23881,
+    23892,
+    23893,
+    23894
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Challenging Shout",
+   "variant": null,
+   "ids": [
+    1161
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Charge",
+   "variant": null,
+   "ids": [
+    100,
+    6178,
+    11578
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Cleave",
+   "variant": null,
+   "ids": [
+    845,
+    7369,
+    11608,
+    11609,
+    20569
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Concussion Blow",
+   "variant": null,
+   "ids": [
+    12809
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Death Wish",
+   "variant": null,
+   "ids": [
+    12328
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Defensive Stance",
+   "variant": null,
+   "ids": [
+    71
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Demoralizing Shout",
+   "variant": null,
+   "ids": [
+    1160,
+    6190,
+    11554,
+    11555,
+    11556
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Disarm",
+   "variant": null,
+   "ids": [
+    676
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Execute",
+   "variant": null,
+   "ids": [
+    5308,
+    20658,
+    20660,
+    20661,
+    20662
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Hamstring",
+   "variant": null,
+   "ids": [
+    1715,
+    7372,
+    7373
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Heroic Strike",
+   "variant": null,
+   "ids": [
+    78,
+    284,
+    285,
+    1608,
+    11564,
+    11565,
+    11566,
+    11567,
+    25286
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Intercept",
+   "variant": null,
+   "ids": [
+    20252,
+    20616,
+    20617
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Intimidating Shout",
+   "variant": null,
+   "ids": [
+    5246
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Last Stand",
+   "variant": null,
+   "ids": [
+    12975
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Mocking Blow",
+   "variant": null,
+   "ids": [
+    694,
+    7400,
+    7402,
+    20559,
+    20560
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Mortal Strike",
+   "variant": null,
+   "ids": [
+    12294,
+    21551,
+    21552,
+    21553
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Overpower",
+   "variant": null,
+   "ids": [
+    7384,
+    7887,
+    11584,
+    11585
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Piercing Howl",
+   "variant": null,
+   "ids": [
+    12323
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Pummel",
+   "variant": null,
+   "ids": [
+    6552,
+    6554
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Recklessness",
+   "variant": null,
+   "ids": [
+    1719
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Rend",
+   "variant": null,
+   "ids": [
+    772,
+    6546,
+    6547,
+    6548,
+    11572,
+    11573,
+    11574
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Retaliation",
+   "variant": null,
+   "ids": [
+    20230
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Revenge",
+   "variant": null,
+   "ids": [
+    6572,
+    6574,
+    7379,
+    11600,
+    11601,
+    25288
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Shield Bash",
+   "variant": null,
+   "ids": [
+    72,
+    1671,
+    1672
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Shield Block",
+   "variant": null,
+   "ids": [
+    2565
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Shield Slam",
+   "variant": null,
+   "ids": [
+    23922,
+    23923,
+    23924,
+    23925
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Shield Wall",
+   "variant": null,
+   "ids": [
+    871
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Slam",
+   "variant": null,
+   "ids": [
+    1240193,
+    1464,
+    8820,
+    11604,
+    11605
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Spearing Strike",
+   "variant": null,
+   "ids": [
+    1310222
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Sunder Armor",
+   "variant": null,
+   "ids": [
+    7386,
+    7405,
+    8380,
+    11596,
+    11597
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Sweeping Strikes",
+   "variant": null,
+   "ids": [
+    12292
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Tactical Mastery",
+   "variant": null,
+   "ids": [
+    1310185
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Taunt",
+   "variant": null,
+   "ids": [
+    355
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Thunder Clap",
+   "variant": null,
+   "ids": [
+    6343,
+    8198,
+    8204,
+    8205,
+    11580,
+    11581
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Victory Rush",
+   "variant": null,
+   "ids": [
+    402927
+   ]
+  },
+  {
+   "player_class": "WARRIOR",
+   "name": "Whirlwind",
+   "variant": null,
+   "ids": [
+    1680
+   ]
+  }
+ ],
+ "id": "spells-44104a43845b"
+}

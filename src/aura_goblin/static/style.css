@@ -408,7 +408,8 @@ aside {
   border: 0;
   min-width: 0;
 }
-#options label {
+#options label,
+#spellForm label {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -416,7 +417,9 @@ aside {
   margin: 16px 0;
 }
 #options select,
-#options input {
+#options input,
+#spellForm select,
+#spellForm input {
   font: inherit;
   color: var(--ink);
   background: #232330;
@@ -425,8 +428,12 @@ aside {
   padding: 8px;
   max-width: 62%;
 }
-#options input {
+#options input,
+#spellForm input {
   width: 90px;
+}
+#spellForm label[hidden] {
+  display: none;
 }
 #options p {
   font-size: 13px;

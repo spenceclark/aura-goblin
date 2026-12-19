@@ -34,6 +34,7 @@ from aura_goblin.history import History
 from aura_goblin.migrations import FLOOR, TARGET, migrate
 from aura_goblin.paladin import judgement_icon, seal_icon, seal_tracker
 from aura_goblin.serialization import AuraError, equal
+from aura_goblin.spells import by_key, spell_icon
 
 
 def check_export(path: Path) -> tuple[Document, str]:
@@ -291,6 +292,19 @@ def main() -> None:
     converted = convert(mixed, picks, review.review_id)
     if harness.check_conversion(harness.check_import(converted.paste), True) != 2:
         raise RuntimeError("Expected a kept and a rebuilt Modern icon")
+    for key, spell_id, target, mine in (
+        ("paladin/Blessing of Might", None, False, False),
+        ("warlock/Corruption", None, True, True),
+        ("paladin/Righteous Fury", None, False, True),
+        (None, 1234321, True, False),
+    ):
+        made = spell_icon(key, spell_id, target=target, own_only=mine)
+        ids = by_key()[key].ids if key else (spell_id,)
+        for paste in (made, harness.check_import(made)):
+            harness.check_spell(
+                paste, lua.table_from(list(ids)), "target" if target else "player", mine
+            )
+    print("Verified any-spell icons for ranked, single and exact IDs on both units")
     print("Verified a WeakAuras group converts with approved omissions and valid Modern icons")
     print("Verified a ForeverAuras group keeps, rebuilds and omits displays in one copy")
     for row in cases():

@@ -27,6 +27,7 @@ from .editing import (
     caster_label,
     effects,
     never_load,
+    recipe_of,
     timer_label,
     trigger_of,
     visibility,
@@ -35,6 +36,7 @@ from .groups import is_group, nodes, recipe_icon, resolve
 from .history import History, compare
 from .recipes import RECIPES
 from .serialization import AuraError, Table
+from .spells import MAX_SPELL_ID, family, spell_icon
 
 type Mode = Literal["create", "edit"]
 
@@ -47,6 +49,11 @@ class Start(Input):
     mode: Mode
     recipe: Recipe | None = None
     paste: str | None = Field(default=None, max_length=262144)
+    # Only for the any-spell recipe: a catalog key or one exact spell ID.
+    spell: str | None = Field(default=None, max_length=200)
+    spell_id: int | None = Field(default=None, ge=1, le=MAX_SPELL_ID)
+    unit: Literal["player", "target"] = "player"
+    caster: Literal["mine", "any"] = "any"
 
 
 class Revision(Input):
@@ -71,6 +78,9 @@ class Navigate(Revision):
 
 class Summary(BaseModel):
     recipe: Recipe
+    # From the recipe or the pinned spell catalog, never from the imported name.
+    spell: str
+    player_class: str | None
     width: float
     height: float
     x: float
@@ -243,8 +253,17 @@ class Workspace(BaseModel):
 
     @classmethod
     def start(cls, request: Start, *, separate: bool = False) -> Self:
+        if request.recipe != "spell" and (request.spell or request.spell_id):
+            raise AuraError("A spell can only be chosen for the any-spell icon.")
         if request.mode == "edit" and request.paste and request.recipe is None:
             paste = request.paste
+        elif request.mode == "create" and request.recipe == "spell" and request.paste is None:
+            paste = spell_icon(
+                request.spell,
+                request.spell_id,
+                target=request.unit == "target",
+                own_only=request.caster == "mine",
+            )
         elif request.mode == "create" and request.recipe and request.paste is None:
             paste = RECIPES[request.recipe]()
         else:
@@ -447,19 +466,40 @@ class Workspace(BaseModel):
         )
 
 
+def spell_label(icon: Table) -> str:
+    """Name a spell icon from the pinned catalog, never from the imported display name."""
+    stored = as_table(trigger_of(icon)["auraspellids"])
+    ids = tuple(int(str(v)) for v in stored.values())
+    known = family(ids)
+    if known:
+        return known.label
+    shown = ", ".join(str(i) for i in ids[:3])
+    return f"spell {shown}" + (" and more" if len(ids) > 3 else "")
+
+
 def summarize(icon: Table, addon: str | None) -> Summary:
-    druid = as_table(as_table(icon["load"])["class"])["single"] == "DRUID"
+    recipe = recipe_of(icon)
     target = trigger_of(icon)["unit"] == "target"
-    recipe: Recipe = (
-        ("moonfire" if druid else "judgement") if target else ("druid" if druid else "seal")
-    )
     spell = {
         "druid": "your own Rejuvenation on yourself",
         "seal": "your active Paladin seal",
         "moonfire": "Moonfire on your target",
         "judgement": "one matching Judgement on your target",
+        "spell": "",
     }[recipe]
-    if target:
+    label = {
+        "druid": "Rejuvenation",
+        "seal": "Active seal",
+        "moonfire": "Moonfire",
+        "judgement": "Judgement",
+        "spell": "",
+    }[recipe]
+    if recipe == "spell":
+        label = spell_label(icon)
+        spell = label + (" on your target" if target else " on yourself")
+    load = as_table(icon.get("load"))
+    single = as_table(load.get("class")).get("single") if load.get("use_class") else None
+    if target or recipe == "spell":
         spell += " (your casts only)" if caster_label(icon) == "Mine only" else " (any caster)"
 
     def numeric(key: str) -> float:
@@ -487,8 +527,10 @@ def summarize(icon: Table, addon: str | None) -> Summary:
         description += " Never load is on, so it stays hidden in game until switched off in /fa."
     return Summary(
         recipe=recipe,
+        spell=label[:1].upper() + label[1:],
+        player_class=str(single) if single else None,
         unit="Target" if target else "Player",
-        caster=caster_label(icon) if target or druid else "Self",
+        caster=caster_label(icon) if target or recipe in ("druid", "spell") else "Self",
         visibility=VISIBILITY[mode],
         countdown=timer,
         red_below=red,

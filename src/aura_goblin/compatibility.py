@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-type Recipe = Literal["druid", "seal", "moonfire", "judgement"]
+type Recipe = Literal["druid", "seal", "moonfire", "judgement", "spell"]
 
 
 class Record(BaseModel):

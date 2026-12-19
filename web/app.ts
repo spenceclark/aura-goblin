@@ -1,5 +1,7 @@
 type Summary = {
-  recipe: "druid" | "seal" | "moonfire" | "judgement";
+  recipe: "druid" | "seal" | "moonfire" | "judgement" | "spell";
+  spell: string;
+  player_class: string | null;
   visibility: string;
   unit: string;
   caster: string;
@@ -251,23 +253,20 @@ function display(d: Draft) {
       }),
     );
   }
-  const druid = a ? a.recipe === "druid" || a.recipe === "moonfire" : false;
+  const title = (c: string | null) =>
+    c ? c[0] + c.slice(1).toLowerCase() : "Any class";
   const missing = a ? a.visibility === "Only when missing" : false;
   if (a) {
-    el("spell").textContent = {
-      druid: "Rejuvenation",
-      seal: "Active seal",
-      moonfire: "Moonfire",
-      judgement: "Judgement",
-    }[a.recipe];
+    el("spell").textContent = a.spell;
     el("class").textContent =
-      (druid ? "Druid" : "Paladin") +
+      title(a.player_class) +
       (a.unit === "Target" ? " · Debuff icon" : " · Buff icon");
     (el("icon") as HTMLImageElement).src = {
       druid: "/leaf.svg",
       seal: "/seal.svg",
       moonfire: "/moon.svg",
       judgement: "/judgement.svg",
+      spell: a.unit === "Target" ? "/moon.svg" : "/leaf.svg",
     }[a.recipe];
     const rows = [
       ["Unit", a.unit],
@@ -286,10 +285,7 @@ function display(d: Draft) {
       ["Position", Math.round(a.x) + ", " + Math.round(a.y)],
       ["Glow", missing ? "Inactive" : a.glow ? "Below " + a.glow + "s" : "Off"],
       ["Sound", "Off"],
-      [
-        "Load",
-        a.never_load ? "Disabled (Never load)" : druid ? "Druid" : "Paladin",
-      ],
+      ["Load", a.never_load ? "Disabled (Never load)" : title(a.player_class)],
     ];
     el("summary").replaceChildren(
       ...rows.map(([label, value]) => {
@@ -355,7 +351,7 @@ function display(d: Draft) {
             : a.visibility === "While active"
               ? "Grey when missing"
               : "Missing only",
-          a.unit === "Target"
+          a.unit === "Target" || a.recipe === "spell"
             ? a.caster === "Mine only"
               ? "Any caster"
               : "Mine only"
@@ -431,7 +427,7 @@ const chosen = () =>
 el("settings").onclick = () => {
   if (busy) return;
   const a = chosen();
-  el("casterRow").hidden = a.unit !== "Target";
+  el("casterRow").hidden = a.unit !== "Target" && a.recipe !== "spell";
   field("caster").value = a.caster;
   field("visibility").value = a.visibility;
   el("defaultTimer").hidden = a.countdown !== "Client default";
@@ -447,7 +443,10 @@ el("options").onsubmit = (e) => {
     edits: string[] = [];
   const visibility = field("visibility").value;
   if (visibility !== a.visibility) edits.push(visibility);
-  if (a.unit === "Target" && field("caster").value !== a.caster)
+  if (
+    (a.unit === "Target" || a.recipe === "spell") &&
+    field("caster").value !== a.caster
+  )
     edits.push(field("caster").value);
   if (visibility !== "Only when missing") {
     const timer = field("timer").value,
@@ -519,6 +518,63 @@ modal.querySelector<HTMLButtonElement>(".close")!.onclick = () => modal.close();
 modal
   .querySelectorAll<HTMLButtonElement>("[data-recipe]")
   .forEach((b) => (b.onclick = () => run(() => create(b.dataset.recipe!))));
+type SpellOption = {
+  key: string;
+  label: string;
+  player_class: string;
+  ranks: number;
+};
+let spellOptions: SpellOption[] | null = null;
+// The catalog is pinned ForeverAuras rank data; spells are only ever picked here.
+async function loadSpells() {
+  if (!spellOptions)
+    spellOptions = await api<SpellOption[]>("", undefined, "GET", "/spells");
+  const classes = field("spellClass") as HTMLSelectElement;
+  if (classes.options.length > 1) return;
+  for (const c of [...new Set(spellOptions.map((s) => s.player_class))])
+    classes.append(new Option(c[0] + c.slice(1).toLowerCase(), c));
+  classes.onchange = fillSpells;
+  fillSpells();
+}
+function fillSpells() {
+  const chosenClass = field("spellClass").value,
+    list = field("spellName") as HTMLSelectElement,
+    byId = !chosenClass;
+  list.replaceChildren(
+    ...(spellOptions ?? [])
+      .filter((s) => s.player_class === chosenClass)
+      .map(
+        (s) =>
+          new Option(
+            s.label + (s.ranks > 1 ? " · " + s.ranks + " ranks" : ""),
+            s.key,
+          ),
+      ),
+  );
+  el("spellNameRow").hidden = byId;
+  el("spellIdRow").hidden = !byId;
+  (field("spellId") as HTMLInputElement).required = byId;
+}
+el("anySpell").onclick = () =>
+  run(async () => {
+    await loadSpells();
+    dialog("spellForm", "Any spell");
+  });
+el("spellForm").onsubmit = (e) => {
+  e.preventDefault();
+  const byId = !field("spellClass").value;
+  run(() =>
+    start({
+      mode: "create",
+      recipe: "spell",
+      unit: field("spellUnit").value,
+      caster: field("spellCaster").value,
+      ...(byId
+        ? { spell_id: Number(field("spellId").value) }
+        : { spell: field("spellName").value }),
+    }),
+  );
+};
 type Inspection = {
   pack_id: string;
   highest_schema: number;
@@ -745,6 +801,7 @@ function inspectPaste(open: boolean) {
           seal: "Seal",
           moonfire: "Moonfire",
           judgement: "Judgement",
+          spell: "spell",
         }[report.rebuild] +
         " icon with a new name and UID. Only factory settings are used. The original stays untouched.";
     el("proceed").hidden = !(report.editable || report.rebuild || choices);

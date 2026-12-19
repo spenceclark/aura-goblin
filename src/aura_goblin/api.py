@@ -25,6 +25,7 @@ from .diagnostics import MAX_FINDINGS, Report
 from .editing import Proposal
 from .imports import ImportRunner, WorkerBusy, WorkerUnavailable
 from .serialization import AuraError
+from .spells import catalog
 from .throttle import Admission
 from .workspace import Decision, Input, Message, Navigate, Revision, Start, Turn, View, Workspace
 
@@ -32,6 +33,13 @@ TTL = 86400
 TURN_TIMEOUT = 45
 COOKIE = "ag_owner"
 log = logging.getLogger("uvicorn.error")
+
+
+class SpellOption(BaseModel):
+    key: str
+    label: str
+    player_class: str
+    ranks: int
 
 
 class Inspection(Input):
@@ -279,6 +287,19 @@ def create_app(path: Path | None = None) -> FastAPI:
     @app.get("/compatibility")
     def compatibility() -> Pack:
         return PACK
+
+    @app.get("/spells")
+    def spell_list() -> list[SpellOption]:
+        # Pinned catalog data only. The player picks; the model never supplies spell IDs.
+        return [
+            SpellOption(
+                key=spell.key,
+                label=spell.label,
+                player_class=spell.player_class,
+                ranks=len(spell.ids),
+            )
+            for spell in catalog().spells
+        ]
 
     @app.post("/inspect")
     def inspection(data: Inspection) -> Report:

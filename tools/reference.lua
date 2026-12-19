@@ -167,6 +167,21 @@ local function check_candidate(paste)
     assert(data.subRegions[index].type == "subglow")
 end
 
+-- An any-spell icon validates, tracks exactly the chosen IDs and filters as asked.
+local function check_spell(paste, ids, unit, mine)
+    local data = prepare(paste).d
+    local display = private.BlizzardAuraDisplay
+    local problem = display.Validate(data)
+    assert(not problem, problem)
+    assert(display.Eligible(data), "not a Modern display")
+    local trigger = display.GetTrigger(data)
+    assert(trigger.unit == unit, "unit")
+    assert((trigger.nativeFilters and trigger.nativeFilters.PLAYER) == (mine or nil), "caster filter")
+    compareValues(ids, display.GetSpellIDs(trigger, false))
+    local seconds = display.LateGlowSpec(data, trigger)
+    assert(seconds == 5, "expiry glow")
+end
+
 -- A separate test import lets a Paladin export both a leaf and a nested tree.
 -- Start with a freshly generated tracker so it shares no UIDs with the example.
 local function nested_example(paste, subgroupUID)
@@ -347,5 +362,5 @@ local function check_modes(paste, mode, unit, mine)
     end
 end
 
-return { check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
+return { check_spell = check_spell, check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
     check_candidate = check_candidate, check_paladin = check_paladin, nested_example = nested_example }

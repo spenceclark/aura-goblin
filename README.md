@@ -226,6 +226,14 @@ From the CLI, pass the display with `--target`.
 uv run python -m aura_goblin paladin | uv run python -m aura_goblin edit --target node_3 --size 52 40
 ```
 
+## Any spell
+
+**New aura → Choose a spell…** builds a buff icon on yourself or a debuff icon
+on your target for any class spell in ForeverAuras' bundled rank list, or for
+one exact spell ID. The icon tracks every listed rank and uses the tested
+Modern layout, so every setting in **Customize** works. The aura a spell
+applies can have another ID, so check new icons in game.
+
 ## Make a separate copy
 
 **Make a separate copy** (or `make a copy` in chat) is a reviewable revision

@@ -154,7 +154,46 @@
         <button data-recipe="judgement">
           <img src="/judgement.svg" alt="" />Paladin · Judgement
         </button>
+        <p>Any spell · buff or debuff from the ForeverAuras rank list</p>
+        <button type="button" id="anySpell">
+          <img src="/goblin.svg" alt="" />Choose a spell…
+        </button>
       </section>
+      <form id="spellForm">
+        <p>
+          The icon tracks every listed rank of the spell. Check it in game: the
+          aura a spell applies can use another ID.
+        </p>
+        <label
+          >Class
+          <select id="spellClass">
+            <option value="">Exact spell ID instead</option>
+          </select></label
+        >
+        <label id="spellNameRow"
+          >Spell
+          <select id="spellName"></select
+        ></label>
+        <label id="spellIdRow" hidden
+          >Spell ID
+          <input id="spellId" type="number" min="1" max="2147483646" step="1"
+        /></label>
+        <label
+          >Track
+          <select id="spellUnit">
+            <option value="player">A buff on yourself</option>
+            <option value="target">A debuff on your target</option>
+          </select></label
+        >
+        <label
+          >Caster
+          <select id="spellCaster">
+            <option value="any">Any caster</option>
+            <option value="mine">Mine only</option>
+          </select></label
+        >
+        <button class="primary">Create icon</button>
+      </form>
       <form id="options">
         <label id="casterRow"
           >Caster<select id="caster">

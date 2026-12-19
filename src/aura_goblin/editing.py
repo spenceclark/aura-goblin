@@ -1,17 +1,18 @@
 """Typed, copy-on-write edits for the first two standalone Modern icon recipes."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from functools import cache
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .candidate import moonfire, rejuvenation
+from .candidate import expiry_icon, moonfire, rejuvenation
 from .codec import encode
-from .compatibility import PACK
+from .compatibility import PACK, Recipe
 from .document import Document, inspect
 from .paladin import countdown_text, judgement_icon, seal_icon
 from .serialization import AuraError, MutableTable, Table, Value, equal
+from .spells import CLASSES, check_ids
 
 
 class _Strict(BaseModel):
@@ -278,11 +279,47 @@ def effects(icon: Table) -> tuple[int | float | None, int | float | None]:
 
 
 @cache
-def _templates() -> tuple[Table, ...]:
-    return tuple(
-        as_table(inspect(make()).original["d"])
-        for make in (rejuvenation, seal_icon, moonfire, judgement_icon)
+def _templates() -> tuple[tuple[Recipe, Table], ...]:
+    makers: tuple[tuple[Recipe, Callable[[], str]], ...] = (
+        ("druid", rejuvenation),
+        ("seal", seal_icon),
+        ("moonfire", moonfire),
+        ("judgement", judgement_icon),
     )
+    return tuple((recipe, as_table(inspect(make()).original["d"])) for recipe, make in makers)
+
+
+def _spell_template(icon: Table) -> Table | None:
+    """The any-spell layout rebuilt from the icon's own spell IDs, unit, caster and class."""
+    trigger = trigger_of(icon)
+    stored = trigger.get("auraspellids")
+    if not isinstance(stored, Mapping):
+        return None
+    values = [stored.get(i) for i in range(1, len(stored) + 1)]
+    if not all(isinstance(v, str) and v.isdigit() and v == str(int(v)) for v in values):
+        return None
+    ids = tuple(int(str(v)) for v in values)
+    load = as_table(icon.get("load"))
+    player_class: str | None = None
+    if load.get("use_class") is True:
+        single = as_table(load.get("class")).get("single")
+        if single not in CLASSES:
+            return None
+        player_class = str(single)
+    elif load and set(load) != {"use_never"}:
+        return None
+    try:
+        check_ids(ids)
+        made = expiry_icon(
+            "spell",
+            player_class,
+            ids,
+            own_only="nativeFilters" in trigger,
+            target=trigger.get("unit") == "target",
+        )
+    except AuraError:
+        return None
+    return as_table(inspect(made).original["d"])
 
 
 def never_load(icon: Table) -> bool:
@@ -303,11 +340,16 @@ def validate_icon(doc: Document) -> Table:
 
 def check_icon(icon: Table) -> Table:
     """Match a recipe template. A group member may also carry its parent link."""
+    recipe_of(icon)
+    return icon
+
+
+def recipe_of(icon: Table) -> Recipe:
+    """The tested recipe this icon matches, or an error."""
     if "parent" in icon:
         if not isinstance(icon["parent"], str):
             raise AuraError("Invalid parent link.")
-        check_icon({key: value for key, value in icon.items() if key != "parent"})
-        return icon
+        return recipe_of({key: value for key, value in icon.items() if key != "parent"})
     regions = as_table(icon.get("subRegions"))
     conditions = as_table(icon.get("conditions"))
     if len(regions) > 5 or len(conditions) > 3:
@@ -323,7 +365,11 @@ def check_icon(icon: Table) -> Table:
             raise AuraError("Invalid icon dimensions or position.")
         if field in ("width", "height") and number <= 0:
             raise AuraError("Icon dimensions must be positive.")
-    for template in _templates():
+    candidates = list(_templates())
+    derived = _spell_template(icon)
+    if derived is not None:
+        candidates.append(("spell", derived))
+    for recipe, template in candidates:
         base = as_table(template["subRegions"])
         parts = [item for item in base.values() if as_table(item)["type"] != "subglow"]
         if timer is not None:
@@ -355,9 +401,9 @@ def check_icon(icon: Table) -> Table:
             expected["load"] = {**as_table(template["load"]), "use_never": never_load(icon)}
         expected["subRegions"] = dict(enumerate(parts, 1))
         if _matches(icon, expected, "icon"):
-            return icon
+            return recipe
     raise AuraError(
-        "Only known Rejuvenation, Seal, Moonfire and Judgement icons are editable. Custom or unknown settings require review."
+        "Only icons built from the tested buff and debuff layout are editable. Custom or unknown settings require review."
     )
 
 
@@ -445,7 +491,7 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
         elif isinstance(op, Visibility):
             trigger["secretShowOn"] = SHOW[op.mode]
         elif isinstance(op, Caster):
-            if trigger["unit"] != "target":
+            if trigger["unit"] != "target" and recipe_of(source) != "spell":
                 raise AuraError("Caster selection is only available on target debuffs.")
             if op.caster == "mine":
                 trigger["nativeFilters"] = {"PLAYER": True}

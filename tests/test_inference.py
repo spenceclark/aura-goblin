@@ -83,6 +83,7 @@ def test_followup_approval_and_accounting(tmp_path, fake):
         assert "offline-private" not in fake.calls[0] and original not in fake.calls[0]
         assert set(json.loads(fake.calls[0])["icon"]) == {
             "recipe",
+            "spell",
             "width",
             "height",
             "x",
