@@ -3,6 +3,7 @@ from pydantic import ValidationError
 
 from aura_goblin.codec import decode, encode
 from aura_goblin.editing import History, Proposal, effects, trigger_of
+from aura_goblin.paladin import judgement_icon
 from aura_goblin.serialization import AuraError, equal
 from aura_goblin.workspace import Decision, Navigate, Start, Turn, Workspace, interpret
 
@@ -100,3 +101,14 @@ def test_timer_changes_never_touch_paladin_labels_or_custom_code():
     propose(draft, "any caster and red off and grey when missing")
     assert draft.summary().red_below is None
     assert draft.summary().countdown == "30 px"
+
+
+def test_never_load_imports_edit_and_summary():
+    data = decode(judgement_icon())
+    paste = encode({**data, "d": {**data["d"], "load": {**data["d"]["load"], "use_never": True}}})
+    draft = Workspace.start(Start(mode="edit", paste=paste))
+    assert draft.summary().never_load and "Never load is on" in draft.summary().description
+    propose(draft, "size 60")
+    assert decode(draft.versions[-1])["d"]["load"]["use_never"] is True
+    assert draft.summary().never_load and draft.summary().width == 60
+    assert not Workspace.start(Start(mode="create", recipe="judgement")).summary().never_load

@@ -276,6 +276,14 @@ def _templates() -> tuple[Table, ...]:
     )
 
 
+def never_load(icon: Table) -> bool:
+    """FA's Never load toggle disables an icon in game without changing its settings."""
+    value = as_table(icon.get("load")).get("use_never", False)
+    if type(value) is not bool:
+        raise AuraError("Unsupported load settings.")
+    return value
+
+
 def validate_icon(doc: Document) -> Table:
     if len(doc.displays) != 1 or doc.displays[0].region != "icon" or not doc.displays[0].uid:
         raise AuraError("Select a standalone icon with a UID. Groups are inspection-only.")
@@ -289,6 +297,7 @@ def validate_icon(doc: Document) -> Table:
     index = _glow_index(regions)
     timer = _timer_index(regions)
     effects(icon)
+    never_load(icon)
     trigger = trigger_of(icon)
     for field in ("width", "height", "xOffset", "yOffset"):
         number = icon.get(field)
@@ -324,6 +333,8 @@ def validate_icon(doc: Document) -> Table:
         for key in ("uid", "id", "width", "height", "xOffset", "yOffset"):
             expected[key] = icon[key]
         expected["conditions"] = conditions
+        if "use_never" in as_table(icon.get("load")):
+            expected["load"] = {**as_table(template["load"]), "use_never": never_load(icon)}
         expected["subRegions"] = dict(enumerate(parts, 1))
         if _matches(icon, expected, "icon"):
             return icon
@@ -388,6 +399,8 @@ def review(before: Document, after: Document) -> tuple[str, ...]:
                 )
             else:
                 changes.append(f"{label} changed from {left} to {right}.")
+    if never_load(old) != never_load(new):
+        changes.append("Never load switched " + ("on." if never_load(new) else "off."))
     if changes and visibility(new) == "missing":
         changes.append("Countdown and expiry glow are inactive in missing-only mode.")
     return tuple(changes)

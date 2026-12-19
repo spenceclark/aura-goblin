@@ -25,6 +25,7 @@ from .editing import (
     as_table,
     caster_label,
     effects,
+    never_load,
     review,
     timer_label,
     trigger_of,
@@ -85,6 +86,7 @@ class Summary(BaseModel):
     countdown: str
     red_below: float | None
     glow: float | None
+    never_load: bool
     addon: str | None
     description: str
 
@@ -276,6 +278,11 @@ class Workspace(BaseModel):
             description += f" Countdown: {timer}."
             if red:
                 description += f" The countdown turns red below {red:g} seconds."
+        disabled = never_load(icon)
+        if disabled:
+            description += (
+                " Never load is on, so it stays hidden in game until switched off in /fa."
+            )
         return Summary(
             recipe=recipe,
             unit="Target" if target else "Player",
@@ -288,6 +295,7 @@ class Workspace(BaseModel):
             x=numeric("xOffset"),
             y=numeric("yOffset"),
             glow=glow,
+            never_load=disabled,
             addon=doc.addon_version,
             description=description,
         )

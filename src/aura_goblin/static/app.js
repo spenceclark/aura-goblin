@@ -139,6 +139,7 @@ function display(d) {
         ["Position", Math.round(a.x) + ", " + Math.round(a.y)],
         ["Glow", missing ? "Inactive" : a.glow ? "Below " + a.glow + "s" : "Off"],
         ["Sound", "Off"],
+        ["Load", a.never_load ? "Disabled (Never load)" : druid ? "Druid" : "Paladin"],
     ];
     el("summary").replaceChildren(...rows.map(([label, value]) => {
         const n = document.createElement("div");

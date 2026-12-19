@@ -4,7 +4,7 @@ from pydantic import ValidationError
 from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode, encode
 from aura_goblin.editing import Glow, History, Offset, Proposal, Resize, review, verify_reexport
-from aura_goblin.paladin import seal_icon, seal_tracker
+from aura_goblin.paladin import judgement_icon, seal_icon, seal_tracker
 from aura_goblin.serialization import AuraError, equal
 
 RESIZE = Resize(op="resize", width=64, height=64)
@@ -143,3 +143,19 @@ def test_invalid_batch_and_group_fail_without_commit() -> None:
     with pytest.raises(AuraError):
         start.apply(Proposal(base_revision=0, operations=(MOVE, RESIZE, RESIZE)))
     assert start.revision == 0 and len(start.documents) == 1
+
+
+def test_never_load_is_preserved_and_reported() -> None:
+    data = decode(judgement_icon())
+    disabled = {**data, "d": {**data["d"], "load": {**data["d"]["load"], "use_never": True}}}
+    start = History.start(encode(disabled))
+    changed = start.apply(Proposal(base_revision=0, operations=(RESIZE,)))
+    assert decode(changed.current.paste)["d"]["load"]["use_never"] is True
+    assert review(start.current, changed.current) == ("Size changed from (48, 48) to (64, 64).",)
+    enabled = History.start(encode(data)).current
+    assert review(enabled, start.current) == ("Never load switched on.",)
+    with pytest.raises(AuraError, match="Never load"):
+        verify_reexport(enabled, start.current)
+    broken = {**data, "d": {**data["d"], "load": {**data["d"]["load"], "use_never": 1}}}
+    with pytest.raises(AuraError, match="load settings"):
+        History.start(encode(broken))

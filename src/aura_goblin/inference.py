@@ -103,6 +103,7 @@ def context(state: Workspace, text: str) -> str:
             "caster",
             "countdown",
             "red_below",
+            "never_load",
         }
     )
     history = [message.model_dump() for message in state.ai_history[-4:]]

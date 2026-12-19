@@ -127,8 +127,13 @@ any-caster Judgement timer and missing-only Moonfire. Together they used
   so the editor rejected it as an unknown setting. The player switched it on
   after testing to disable the icon.
 - [x] Record the client build for the M1 re-exports: **1.60.1.71542**.
-- [ ] Decide how to handle `load.use_never` (Never load). It is a common
-  in-game toggle that currently blocks editing.
+- [x] Support **Never load** (`load.use_never`). Supported edits keep the
+  toggle unchanged. The workspace shows the icon as disabled and the model
+  receives `never_load`. Re-export review reports toggling it. The player's
+  Judgement re-export now opens, resizes and keeps its UID and Never load.
+  The comparison reports only the moved position and Never load. A live
+  A01–A03 rerun with the new context passed using 13,056 tokens for
+  $0.00094. That is about four times the earlier cost at similar token use.
 - [x] Run the budgeted DeepSeek qualification for A01–A03
   (`uv run pytest tests/test_qualification.py --m1-live -s`). On 2026-12-19 the
   pinned `deepseek/deepseek-v4.1-flash-1214` model, pack `fa-1.4.73-m1-cae22b143b80`

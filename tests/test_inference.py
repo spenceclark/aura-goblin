@@ -93,6 +93,7 @@ def test_followup_approval_and_accounting(tmp_path, fake):
             "caster",
             "countdown",
             "red_below",
+            "never_load",
         }
         applied = c.post(
             url + "/decisions",
