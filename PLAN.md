@@ -118,8 +118,31 @@ any-caster Judgement timer and missing-only Moonfire. Together they used
   streams, IPv4 and IPv6 grouping, refill and zero spend on throttled turns.
 - [ ] Compare fresh in-game re-exports of the three M1 icons with the
   examples and record the client build and addon version.
-- [ ] Complete release qualification with A01–A03 and A07–A10
-  and verify browser creation and editing with in-game re-exports.
+- [x] Run the budgeted DeepSeek qualification for A01–A03
+  (`uv run pytest tests/test_qualification.py --m1-live -s`). On 2026-12-19 the
+  pinned `deepseek/deepseek-v4.1-flash-1214` model, pack `fa-1.4.73-m1-cae22b143b80`
+  and prompt `93308825dc01` passed three consecutive runs. A01 completed in one draft
+  with no question and the explanation did not mutate it. A02 asked mine-or-any
+  before choosing a caster. A03 explained the unsupported sound and waited before
+  applying the glow. Every decoded result matched the approved changes.
+  No unnecessary questions, unsupported promises, silent losses or budget overruns.
+
+  | Run | Tokens | USD | Slowest turn (s) |
+  | --- | ---: | ---: | ---: |
+  | 1 | 12,985 | 0.000255188 | 1.01 |
+  | 2 | 12,999 | 0.000254972 | 0.95 |
+  | 3 | 12,979 | 0.000251356 | 1.27 |
+
+- [x] Map A07–A10 to deterministic tests that run in CI with a fake model.
+
+  | ID | Tests |
+  | --- | --- |
+  | A07 | `test_admission.py::test_bad_imports_leave_the_working_revision_and_meter_untouched` (malformed, oversized, 2 MiB, nesting, newer schema), `test_resource_and_input_limits`, `test_body_limits`, `test_codec.py` limits |
+  | A08 | `test_inference.py::test_a08_replay_after_failure` (timeout, invalid tool output, provider failure), `test_api.py` retry, stale revision and concurrent approval tests |
+  | A09 | `test_inference.py::test_a09_final_global_reservation`, `test_last_reservation_and_inflight` |
+  | A10 | `test_inference.py::test_a10_import_instructions_and_session_isolation`, `test_api.py::test_ownership_delete_and_expiry` |
+
+- [ ] Verify browser creation and editing with in-game re-exports.
 
 ## M2 • Groups and conversion
 
