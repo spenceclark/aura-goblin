@@ -1,4 +1,5 @@
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -118,3 +119,59 @@ def test_convert_endpoint_creates_a_new_copy_session(tmp_path):
         assert view["omitted"] == ["Display 2", "Display 5"] and len(view["nodes"]) == 3
         exported = client.post(f"/sessions/{view['id']}/export", json={"base_revision": 0})
         assert exported.json()["mode"] == "new"
+
+
+def test_omitting_the_only_subgroup_keeps_parent_links_valid():
+    nested = (Path(__file__).parents[1] / "examples" / "m0-nested.txt").read_text(encoding="ascii")
+    doc = inspect(nested)
+    conversion = assess(doc)
+    sub = next(f for f in conversion.findings[1:] if f.container)
+    choices = approve(conversion, **{sub.node: "omit"})
+    choices.update(dict.fromkeys(sub.forces, "omit"))
+    out = inspect(convert(doc, choices, conversion.review_id).paste)
+    assert out.transmission == 1421 and doc.transmission == 2000
+    assert len(out.displays) == len(doc.displays) - 1 - len(sub.forces)
+
+
+def _thaw(value):
+    if isinstance(value, Mapping):
+        return {k: _thaw(v) for k, v in value.items()}
+    return value
+
+
+def _variant(**trigger_or_row):
+    data = _thaw(decode(weakauras_group()))
+    icon = data["c"][4]
+    icon.pop("anchorFrameFrame")
+    icon["anchorFrameType"] = "SCREEN"
+    trigger = icon["triggers"][1]["trigger"]
+    for key, value in trigger_or_row.items():
+        if key.startswith("row_"):
+            icon[key[4:]] = value
+        else:
+            trigger[key] = value
+    return assess(inspect(encode(data))).findings[4]
+
+
+def test_a_clean_buff_icon_rebuilds_without_losses():
+    clean = _variant()
+    assert clean.verdict == "rebuild" and any("any caster" in r for r in clean.reasons)
+    assert _variant(ownOnly=True).verdict == "rebuild"
+
+
+@pytest.mark.parametrize(
+    ("change", "verdict", "reason"),
+    [
+        ({"useStacks": True}, "unknown", "useStacks"),
+        ({"ownOnly": False}, "unknown", "cast by others"),
+        ({"useName": True}, "unknown", "by name"),
+        ({"row_load": {"use_talent": False, "talent": {"multi": {48: True}}}}, "choose", "talent"),
+        ({"row_load": {"use_class": False, "class": {"multi": {"PALADIN": True}}}}, "rebuild", ""),
+        ({"row_selfPoint": "TOPLEFT"}, "choose", "position may differ"),
+        ({"row_actions": {"start": {"do_sound": True}}}, "choose", "sounds"),
+    ],
+)
+def test_unmapped_options_are_reported_not_dropped(change, verdict, reason):
+    finding = _variant(**change)
+    assert finding.verdict == verdict
+    assert any(reason in r for r in finding.reasons)

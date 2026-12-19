@@ -246,9 +246,11 @@ spells, in-combat load and flash when missing remain candidates only.
   glows and the members and dependents its omission forces. WeakAuras displays
   are never carried over as is, because their schema numbers overlap the
   ForeverAuras ones: a player buff or target debuff icon with exact spell IDs is
-  rebuilt from the tested Modern icon template at the same offset and size, and
-  dropped behaviour (player state triggers, conditions, other load options,
-  anchors) is listed. A plain WeakAuras group becomes a plain group. Dynamic
+  rebuilt from the tested Modern icon template at the same offset and size.
+  Dropped behaviour (player state triggers, conditions, other load options,
+  show and hide actions, anchors, non-default anchoring or scale) is listed and
+  makes the verdict **Rebuild with losses**; any other aura option, a name match
+  or an others-only caster filter makes it unknown. A plain WeakAuras group becomes a plain group. Dynamic
   groups, other displays and older ForeverAuras exports are unknown; displays
   with custom Lua are unsupported. ForeverAuras 1.4.73 displays without code
   are kept and the survivors copied with fresh identities. Conversion runs in
@@ -266,8 +268,10 @@ spells, in-combat load and flash when missing remain candidates only.
   dynamic groups and a 93-display WeakAuras 5.21 group were refused with reasons.
   Browser check on 2026-12-19: reviewed the synthetic group, saw the anchored
   icon forced to omit with its text, and created the converted copy. Open: the
-  converted Classic group in game, and rebuilt members still edit as size and
-  position only.
+  converted Classic group in game; one real group that shows a kept, a rebuilt
+  and an omitted display together (WeakAuras groups never keep a display and
+  ForeverAuras groups never rebuild one, so no sample shows all three yet); and
+  rebuilt members still edit as size and position only.
 
 ## M3 • Public demo
 

@@ -8,6 +8,7 @@ version is kept when it has no custom code at all.
 
 import hashlib
 import json
+import re
 import secrets
 from collections.abc import Mapping
 from typing import Literal
@@ -29,7 +30,7 @@ type Verdict = Literal["keep", "rebuild", "choose", "unsupported", "unknown"]
 type Choice = Literal["keep", "rebuild", "omit"]
 
 MAX_DISPLAYS = 128
-MAX_REASONS = 6
+MAX_REASONS = 10
 OPTIONS: dict[Verdict, tuple[Choice, ...]] = {
     "keep": ("keep", "omit"),
     "rebuild": ("rebuild", "omit"),
@@ -74,7 +75,7 @@ class Conversion(BaseModel):
 
 class Result(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid", strict=True)
-    paste: str = Field(min_length=1, max_length=65536)
+    paste: str = Field(min_length=1, max_length=262144)
     omitted: list[str] = Field(max_length=MAX_DISPLAYS)
     rebuilt: list[str] = Field(max_length=MAX_DISPLAYS)
 
@@ -136,33 +137,98 @@ def _int_ids(values: Value | None) -> tuple[int, ...] | None:
     return tuple(dict.fromkeys(ids))
 
 
-def _single_class(row: Table) -> tuple[str | None, list[str]]:
+# Fields of a WeakAuras aura2 trigger that the rebuilt icon honours, or that WeakAuras
+# ignores for this trigger type (leftovers from the generic trigger editor).
+_AURA_FIELDS = frozenset(
+    {
+        "type",
+        "unit",
+        "debuffType",
+        "matchesShowOn",
+        "useExactSpellId",
+        "auraspellids",
+        "ownOnly",
+        "useName",
+        "auranames",
+        "names",
+        "spellIds",
+        "event",
+        "subeventPrefix",
+        "subeventSuffix",
+        "spellName",
+        "realSpellName",
+        "use_spellName",
+        "genericShowOn",
+        "use_genericShowOn",
+        "use_unit",
+        "use_class",
+        "class",
+        "use_track",
+    }
+)
+_LOAD_IGNORED = frozenset({"use_class", "use_never"})
+_POSITION = {"anchorFrameType": "SCREEN", "anchorPoint": "CENTER", "selfPoint": "CENTER"}
+_FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,39}")
+
+
+def _field_list(keys: list[str]) -> str:
+    shown = [k for k in keys if _FIELD.fullmatch(k)][:4]
+    more = len(keys) - len(shown)
+    return ", ".join(shown) + (f" and {more} more" if more > 0 else "")
+
+
+def position_losses(row: Table) -> list[str]:
+    """Placement the rebuilt group or icon does not reproduce."""
+    moved = [key for key, value in _POSITION.items() if row.get(key, value) != value]
+    scale = row.get("scale", 1)
+    if moved or scale not in (1, 1.0):
+        return ["Its anchoring or scale differs from the template, so its position may differ."]
+    return []
+
+
+def _load(row: Table) -> tuple[str | None, list[str]]:
+    """The single class the icon loads for, and the load settings that are not carried over.
+
+    A WeakAuras multiselect is off when nil, single when true and multiple when false;
+    a tristate false means "not". Either way a present false still filters.
+    """
     load = as_table(row.get("load"))
-    dropped = sorted(
-        key
-        for key, value in load.items()
-        if isinstance(key, str) and key.startswith("use_") and value and key != "use_class"
+    # Lua tables hold no nil, so any present use_ key filters.
+    other = sorted(
+        key[4:]
+        for key in load
+        if isinstance(key, str) and key.startswith("use_") and key not in _LOAD_IGNORED
     )
-    reasons = ["Load settings other than class are not carried over."] if dropped else []
-    if not load.get("use_class"):
-        return None, reasons
+    losses = (
+        [f"Load settings other than class are not carried over: {_field_list(other)}."]
+        if other
+        else []
+    )
+    if load.get("use_never") is True:
+        losses.append("It is set to never load.")
+    mode = load.get("use_class")
+    if mode is None:
+        return None, losses
     chosen = as_table(load.get("class"))
     single = chosen.get("single")
-    if isinstance(single, str) and single.isupper():
-        return single, reasons
-    picked = [k for k, v in as_table(chosen.get("multi")).items() if v is True]
-    if len(picked) == 1 and isinstance(picked[0], str):
-        return picked[0], reasons
-    return None, [*reasons, "A multi-class load setting is not carried over."]
+    if mode is True and isinstance(single, str) and single.isupper():
+        return single, losses
+    picked = [k for k in as_table(chosen.get("multi")) if isinstance(k, str)]
+    if mode is False and len(picked) == 1 and picked[0].isupper():
+        return picked[0], losses
+    return None, [*losses, "Its class load setting is not carried over."]
 
 
-def _buff_rebuild(row: Table, stored_code: bool) -> tuple[_Rebuild | None, list[str]]:
-    """A WeakAuras buff or debuff icon that maps onto the tested Modern icon template."""
+def _buff_rebuild(row: Table, stored_code: bool) -> tuple[_Rebuild | None, list[str], list[str]]:
+    """A WeakAuras buff or debuff icon that maps onto the tested Modern icon template.
+
+    Returns the plan, what the rebuilt icon drops and plain notes about it.
+    """
     if row.get("regionType") != "icon":
-        return None, ["No tested ForeverAuras equivalent for this kind of display yet."]
+        return None, [], ["No tested ForeverAuras equivalent for this kind of display yet."]
     triggers = as_table(row.get("triggers"))
     auras: list[Table] = []
-    dropped: list[str] = []
+    losses: list[str] = []
     for key, entry in triggers.items():
         if not isinstance(key, int):
             continue
@@ -171,50 +237,73 @@ def _buff_rebuild(row: Table, stored_code: bool) -> tuple[_Rebuild | None, list[
         if trigger.get("type") == "aura2":
             auras.append(trigger)
         elif kind in _DROPPABLE:
-            dropped.append(_DROPPABLE[kind] + " are not carried over.")
+            losses.append(_DROPPABLE[kind] + " are not carried over.")
         else:
-            return None, ["One of its triggers has no tested ForeverAuras equivalent yet."]
+            return None, [], ["One of its triggers has no tested ForeverAuras equivalent yet."]
     if len(auras) != 1:
-        return None, ["Only an icon with exactly one buff or debuff trigger can be rebuilt."]
+        return None, [], ["Only an icon with exactly one buff or debuff trigger can be rebuilt."]
     aura = auras[0]
     unit, kind = aura.get("unit"), aura.get("debuffType")
     if (unit, kind) not in (("player", "HELPFUL"), ("target", "HARMFUL")):
-        return None, ["Only player buffs and target debuffs can be rebuilt."]
-    ids = _int_ids(aura.get("auraspellids")) if aura.get("useExactSpellId") else None
-    if ids is None:
-        return None, ["It matches spells by name. Rebuilding needs exact spell IDs."]
+        return None, [], ["Only player buffs and target debuffs can be rebuilt."]
+    ids = _int_ids(aura.get("auraspellids")) if aura.get("useExactSpellId") is True else None
+    if ids is None or aura.get("useName"):
+        return None, [], ["It matches spells by name. Rebuilding needs exact spell IDs only."]
+    unknown = sorted(
+        str(k)
+        for k, v in aura.items()
+        if k not in _AURA_FIELDS and v not in (None, False, "", 0) and v != {}
+    )
+    if unknown:
+        return (
+            None,
+            [],
+            [f"It uses aura options with no tested equivalent: {_field_list(unknown)}."],
+        )
+    owner = aura.get("ownOnly")
+    if owner is False:
+        return None, [], ["It tracks auras cast by others only, which has no tested equivalent."]
     show = _SHOW.get(str(aura.get("matchesShowOn", "showOnActive")))
     if show is None:
-        return None, ["Its show setting has no tested equivalent."]
+        return None, [], ["Its show setting has no tested equivalent."]
     if next(frame_targets(row), None) is not None:
-        dropped.append("Its anchor to or glow on another display is not carried over.")
-    player_class, load_reasons = _single_class(row)
-    reasons = [
+        losses.append("Its anchor to or glow on another display is not carried over.")
+    player_class, load_losses = _load(row)
+    losses.extend(load_losses)
+    if as_table(row.get("conditions")):
+        losses.append("Its conditions are not carried over.")
+    actions = as_table(row.get("actions"))
+    if any(
+        isinstance(k, str) and k.startswith("do_") and k != "do_custom" and v is True
+        for phase in ("start", "finish")
+        for k, v in as_table(actions.get(phase)).items()
+    ):
+        losses.append("Its sounds, messages or glows on show and hide are not carried over.")
+    losses.extend(position_losses(row))
+    notes = [
         "Rebuilt as a Modern aura icon for spell "
         + ", ".join(str(i) for i in ids[:4])
         + (" and more" if len(ids) > 4 else "")
         + {
-            "active": " shown while active.",
-            "missing": " shown while missing.",
-            "always": " always shown.",
-        }[show],
-        *dropped,
-        *load_reasons,
+            "active": " shown while active",
+            "missing": " shown while missing",
+            "always": " always shown",
+        }[show]
+        + (", cast by you." if owner else ", from any caster."),
+        "Uses the template's look, not the original styling.",
     ]
-    if as_table(row.get("conditions")):
-        reasons.append("Its conditions are not carried over.")
     if stored_code:
-        reasons.append("Unused stored code is not carried over.")
+        notes.append("Unused stored code is not carried over.")
     if show != "missing":
-        reasons.append("Adds a glow when under 5 seconds remain.")
+        notes.append("Adds a glow when under 5 seconds remain.")
     rebuild = _Rebuild(
         spell_ids=ids,
         target=unit == "target",
-        own_only=bool(aura.get("ownOnly")),
+        own_only=owner is True,
         show=show,
         player_class=player_class,
     )
-    return rebuild, reasons
+    return rebuild, losses, notes
 
 
 def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
@@ -266,8 +355,10 @@ def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
                 verdict = "unknown"
                 reasons.append("Dynamic group layouts are not rebuilt yet.")
             else:
-                verdict = "rebuild"
-                reasons.append("Rebuilt as a plain group at the same position.")
+                losses = position_losses(row)
+                verdict = "choose" if losses else "rebuild"
+                reasons.extend(losses)
+                reasons.append("Rebuilt as a plain group at the same offset.")
                 if node.position:
                     reasons.append("Its members move into the top group, keeping their positions.")
         elif active:
@@ -275,14 +366,15 @@ def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
             reasons.append("Custom Lua: it is not run, converted or sent to a model.")
             reasons.extend(dict.fromkeys(active))
         else:
-            rebuild, why = _buff_rebuild(row, bool(found))
-            reasons.extend(why)
+            rebuild, losses, notes = _buff_rebuild(row, bool(found))
+            # Losses first, so a capped list never hides one.
+            reasons[:0] = losses
+            reasons.extend(notes)
             if rebuild is None:
                 verdict = "unknown"
             else:
                 rebuilds[node.id] = rebuild
-                lossy = any(" not carried over" in reason for reason in why)
-                verdict = "choose" if lossy else "rebuild"
+                verdict = "choose" if losses else "rebuild"
         options: list[Choice] = [o for o in OPTIONS[verdict] if node.position or o != "omit"]
         result.append(
             ChildFinding(
@@ -500,7 +592,13 @@ def _strip_foreverauras(doc: Document, tree: tuple[Node, ...], omitted: set[str]
         if isinstance(hybrid, Mapping):
             updated["sortHybridTable"] = {k: v for k, v in hybrid.items() if k not in gone}
         kept.append(updated)
+    # A 2000 export needs a subgroup. Without one, write the flat 1421 shape, whose links
+    # ForeverAuras rebuilds on import (Transmission.lua).
     nested = any(row.get("regionType") in GROUPS for row in kept[1:])
+    if not nested:
+        kept[0].pop("controlledChildren", None)
+        for row in kept[1:]:
+            row.pop("parent", None)
     envelope: MutableTable = {
         "m": "d",
         "v": doc.transmission if nested else 1421,

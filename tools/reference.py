@@ -271,6 +271,13 @@ def main() -> None:
     converted = convert(group, *approved)
     if harness.check_conversion(harness.check_import(converted.paste)) != 2:
         raise RuntimeError("Expected two rebuilt buff icons")
+    nested = inspect(harness.nested_example(seal_tracker(), "AGnestfix01"))
+    review = assess(nested)
+    sub = next(f for f in review.findings[1:] if f.container)
+    choices: dict[str, Choice] = {f.node: "keep" for f in review.findings[1:]}
+    choices.update(dict.fromkeys([sub.node, *sub.forces], "omit"))
+    flat = convert(nested, choices, review.review_id)
+    harness.check_conversion(harness.check_import(flat.paste))
     print("Verified a WeakAuras group converts with approved omissions and valid Modern icons")
     for row in cases():
         envelope = {"m": "d", "v": 1421, "s": "5.19.0", "d": row}
