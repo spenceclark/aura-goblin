@@ -126,6 +126,8 @@ def diagnose_document(doc: Document) -> Report:
             conversion = assess(doc)
         except AuraError:
             conversion = None
+        if conversion and not conversion.blocked:
+            summary += " You can choose what to carry into a separate converted copy."
     if source == "foreverauras":
         summary = f"Exported by ForeverAuras {doc.addon_version}. No conversion needed. " + summary
     return Report(

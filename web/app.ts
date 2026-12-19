@@ -40,6 +40,9 @@ type Draft = {
   nodes: Member[];
   addon: string | null;
   separate: boolean;
+  converted: boolean;
+  omitted: string[];
+  rebuilt: string[];
   messages: { role: string; text: string }[];
   pending: { id: string } | null;
   changes: string[];
@@ -205,11 +208,13 @@ function display(d: Draft) {
     "ForeverAuras " +
     d.addon +
     " · " +
-    (d.separate
-      ? "Separate copy"
-      : d.mode === "edit"
-        ? "Update existing"
-        : "New icon");
+    (d.converted
+      ? "Converted copy"
+      : d.separate
+        ? "Separate copy"
+        : d.mode === "edit"
+          ? "Update existing"
+          : "New icon");
   (el("duplicate") as HTMLButtonElement).disabled = !!d.pending;
   if (!a) {
     const m = member!;
@@ -299,6 +304,12 @@ function display(d: Draft) {
     ...[
       ["Since start", d.changes],
       ["Latest edit", d.latest],
+      ...(d.converted
+        ? [
+            ["Rebuilt from WeakAuras", d.rebuilt],
+            ["Omitted with your approval", d.omitted],
+          ]
+        : []),
     ].flatMap(([label, values]) => [
       node("b", String(label)),
       ...(values.length ? (values as string[]) : ["No changes"]).map((t) =>
@@ -525,7 +536,84 @@ type Inspection = {
   }[];
   rebuild: Summary["recipe"] | null;
   review_id: string | null;
+  conversion: Conversion | null;
 };
+type Choice = "keep" | "rebuild" | "omit";
+type Conversion = {
+  provenance: string;
+  blocked: string | null;
+  review_id: string;
+  counts: Record<string, number>;
+  findings: {
+    node: string;
+    label: string;
+    region: string;
+    container: boolean;
+    verdict: string;
+    reasons: string[];
+    depends_on: string[];
+    options: Choice[];
+    forces: string[];
+  }[];
+};
+const VERDICTS: Record<string, string> = {
+  keep: "Keep",
+  rebuild: "Rebuild",
+  choose: "Rebuild with losses",
+  unsupported: "Unsupported",
+  unknown: "Unknown",
+};
+const CHOICES: Record<Choice, string> = {
+  keep: "Keep",
+  rebuild: "Rebuild",
+  omit: "Omit from the copy",
+};
+// One row per display. Omitting a display also omits what it contains or what depends on it.
+function conversionReport(c: Conversion, list: HTMLElement) {
+  const labels = new Map(c.findings.map((f) => [f.node, f.label]));
+  const pickers = new Map<string, HTMLSelectElement>();
+  const sync = () => {
+    const forced = new Set<string>();
+    for (const f of c.findings)
+      if (pickers.get(f.node)?.value === "omit")
+        f.forces.forEach((n) => forced.add(n));
+    for (const [id, picker] of pickers) {
+      if (forced.has(id)) picker.value = "omit";
+      picker.disabled = forced.has(id);
+    }
+  };
+  for (const f of c.findings) {
+    const row = document.createElement("article");
+    row.append(
+      node("b", f.label + " · " + f.region + " · " + VERDICTS[f.verdict]),
+      ...f.reasons.map((r) => node("p", r)),
+    );
+    if (f.depends_on.length)
+      row.append(
+        node(
+          "p",
+          "Depends on " + f.depends_on.map((n) => labels.get(n)).join(", "),
+        ),
+      );
+    if (f.node !== c.findings[0].node) {
+      const label = document.createElement("label"),
+        picker = document.createElement("select");
+      picker.name = f.node;
+      for (const option of f.options)
+        picker.append(new Option(CHOICES[option], option));
+      picker.onchange = sync;
+      pickers.set(f.node, picker);
+      label.append("Choice ", picker);
+      row.append(label);
+    }
+    list.append(row);
+  }
+  sync();
+  return () =>
+    Object.fromEntries(
+      Array.from(pickers, ([id, picker]) => [id, picker.value as Choice]),
+    );
+}
 type Pack = {
   id: string;
   addon: string;
@@ -593,7 +681,14 @@ function inspectPaste(open: boolean) {
     el("verdict").textContent = report.summary;
     const list = el("findings");
     list.replaceChildren();
-    for (const item of report.findings) {
+    const conversion =
+      !report.editable && !report.rebuild ? report.conversion : null;
+    const choices =
+      conversion && !conversion.blocked
+        ? conversionReport(conversion, list)
+        : null;
+    if (conversion?.blocked) list.append(node("p", conversion.blocked));
+    for (const item of choices ? [] : report.findings) {
       const row = document.createElement("article");
       const child = item.path.match(/^c\[(\d+)\]/);
       const scope = child ? "Child " + child[1] : "Root";
@@ -638,7 +733,10 @@ function inspectPaste(open: boolean) {
       " · Transmission " +
       report.transmission;
     el("caution").textContent = report.disclaimer;
-    el("copyNote").hidden = !report.rebuild;
+    el("copyNote").hidden = !report.rebuild && !choices;
+    if (choices)
+      el("copyNote").textContent =
+        "Creates a separate converted group with new names and UIDs. Omitted displays are left out. The original stays untouched.";
     if (report.rebuild)
       el("copyNote").textContent =
         "Start a separate " +
@@ -649,13 +747,22 @@ function inspectPaste(open: boolean) {
           judgement: "Judgement",
         }[report.rebuild] +
         " icon with a new name and UID. Only factory settings are used. The original stays untouched.";
-    el("proceed").hidden = !(report.editable || report.rebuild);
+    el("proceed").hidden = !(report.editable || report.rebuild || choices);
     el("proceed").textContent = report.editable
       ? "Import icon"
-      : "Create separate copy";
+      : choices
+        ? "Create converted copy"
+        : "Create separate copy";
     el("report").onsubmit = (e) => {
       e.preventDefault();
       if (report.editable) run(() => start({ mode: "edit", paste }));
+      else if (choices && conversion)
+        run(() =>
+          start(
+            { paste, review_id: conversion.review_id, choices: choices() },
+            "/convert",
+          ),
+        );
       else if (report.rebuild)
         run(() =>
           start(

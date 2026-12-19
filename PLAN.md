@@ -240,6 +240,34 @@ spells, in-combat load and flash when missing remain candidates only.
   schema is refused for. Schemas below 78, newer than 94, Modern triggers with
   an older schema and structures that Modernize would fail on are reported as
   unknown. The floor may move once a real WeakAuras sample arrives.
+- [ ] **A06 conversion findings.** [`conversion.py`](src/aura_goblin/conversion.py)
+  gives each display of a group a finding (keep, rebuild, rebuild with losses,
+  unsupported or unknown) with plain reasons, the displays it anchors to or
+  glows and the members and dependents its omission forces. WeakAuras displays
+  are never carried over as is, because their schema numbers overlap the
+  ForeverAuras ones: a player buff or target debuff icon with exact spell IDs is
+  rebuilt from the tested Modern icon template at the same offset and size, and
+  dropped behaviour (player state triggers, conditions, other load options,
+  anchors) is listed. A plain WeakAuras group becomes a plain group. Dynamic
+  groups, other displays and older ForeverAuras exports are unknown; displays
+  with custom Lua are unsupported. ForeverAuras 1.4.73 displays without code
+  are kept and the survivors copied with fresh identities. Conversion runs in
+  the isolated import worker, needs the review id of the exact paste and a choice
+  for every display, refuses survivors that depend on an omitted display or sit
+  in an omitted group, and opens a **Converted copy** session that lists what was
+  rebuilt and omitted. `test_conversion.py` covers a synthetic Classic-shaped
+  group (custom text, buff active, buff missing, an icon anchored to the text);
+  the Lua harness imports the converted group and runs the pinned
+  `BlizzardAuraDisplay.Validate` and `Eligible` on each rebuilt icon. Private
+  check on 2026-12-19: the WeakAuras 5.22.1 Classic Paladin group converted with
+  its custom-code text omitted and both Righteous Fury icons rebuilt and passing
+  the pinned validation; the 98-display ForeverAuras group kept 32 displays after
+  the code displays and everything anchored to them were omitted; two Classic
+  dynamic groups and a 93-display WeakAuras 5.21 group were refused with reasons.
+  Browser check on 2026-12-19: reviewed the synthetic group, saw the anchored
+  icon forced to omit with its text, and created the converted copy. Open: the
+  converted Classic group in game, and rebuilt members still edit as size and
+  position only.
 
 ## M3 • Public demo
 

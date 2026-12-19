@@ -242,6 +242,22 @@ ForeverAuras writes the same `!WA:2!` prefix as WeakAuras. The import check
 reads the exporting addon version and reports a ForeverAuras export as needing
 no conversion.
 
+## Convert a group
+
+When a group cannot be imported as is, the import check lists every display with
+a finding: **Keep**, **Rebuild**, **Rebuild with losses**, **Unsupported** or
+**Unknown**, with reasons and the displays it depends on. Choose keep, rebuild
+or omit for each one. Omitting a display also omits its members and anything
+anchored to it or glowing it. **Create converted copy** builds a separate group
+with new names and UIDs; the original stays untouched and the session lists
+what was rebuilt and omitted.
+
+WeakAuras displays are never imported directly. Player buff and target debuff
+icons that use exact spell IDs are rebuilt as Modern aura icons, which add a
+glow below 5 seconds. Displays with custom Lua must be omitted; the code is not
+run, converted or sent to a model. Dynamic groups and other display types are
+not converted yet.
+
 ## M1 game checks
 
 The player confirmed all three icons work in game. Fresh 1.4.74 re-exports
