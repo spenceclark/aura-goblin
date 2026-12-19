@@ -13,12 +13,12 @@ _REJUVENATION_RANKS = PACK.ranks["Rejuvenation"]
 
 
 def rejuvenation() -> str:
-    return _expiry_icon("Rejuvenation", "DRUID", _REJUVENATION_RANKS, own_only=True)
+    return expiry_icon("Rejuvenation", "DRUID", _REJUVENATION_RANKS, own_only=True)
 
 
 def moonfire() -> str:
     # SecretAuraRanks.lua, Druid / Moonfire
-    return _expiry_icon(
+    return expiry_icon(
         "Moonfire",
         "DRUID",
         PACK.ranks["Moonfire"],
@@ -28,12 +28,12 @@ def moonfire() -> str:
 
 
 def slice_and_dice() -> str:
-    return _expiry_icon("Slice and Dice", "ROGUE", (5171, 6774))
+    return expiry_icon("Slice and Dice", "ROGUE", (5171, 6774))
 
 
-def _expiry_icon(
+def expiry_icon(
     name: str,
-    player_class: str,
+    player_class: str | None,
     ranks: tuple[int, ...],
     *,
     own_only: bool = False,
@@ -72,7 +72,9 @@ def _expiry_icon(
         "selfPoint": "CENTER",
         "xOffset": 0,
         "yOffset": -80,
-        "load": {"use_class": True, "class": {"single": player_class, "multi": {}}},
+        "load": {"use_class": True, "class": {"single": player_class, "multi": {}}}
+        if player_class
+        else {},
         "triggers": {1: {"trigger": trigger, "untrigger": {}}, "activeTriggerMode": 1},
         "subRegions": regions,
         "conditions": {

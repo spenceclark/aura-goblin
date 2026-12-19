@@ -279,6 +279,26 @@ local function check_copy(original, copy)
     end
 end
 
+-- A converted group imports with its members inside it, and every rebuilt Modern icon passes
+-- the pinned display's own validation.
+local function check_conversion(paste)
+    db = {}
+    local imported = prepare(paste)
+    local rebuilt = 0
+    for _, row in ipairs(imported.c or {}) do
+        assert(row.parent ~= nil, "member outside the group")
+        local trigger = row.triggers and row.triggers[1] and row.triggers[1].trigger
+        if trigger and trigger.type == "secretAura" and row.id:find(" %(converted%)$") then
+            local display = private.BlizzardAuraDisplay
+            local problem = display.Validate(row)
+            assert(not problem, problem)
+            assert(display.Eligible(row), "rebuilt icon is not a Modern display")
+            rebuilt = rebuilt + 1
+        end
+    end
+    return rebuilt
+end
+
 -- One scoped edit per revision: the seal row glows below 3 s and the last row is 52 x 40.
 local function check_group_edit(paste)
     local group = prepare(paste)
@@ -325,5 +345,5 @@ local function check_modes(paste, mode, unit, mine)
     end
 end
 
-return { check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
+return { check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
     check_candidate = check_candidate, check_paladin = check_paladin, nested_example = nested_example }

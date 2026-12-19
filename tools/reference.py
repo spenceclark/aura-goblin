@@ -6,12 +6,14 @@ import secrets
 from pathlib import Path
 from typing import Any
 
+from conversion_cases import weakauras_group
 from lupa.lua51 import LuaRuntime
 from migration_cases import cases
 from pins import EXAMPLES, FIXTURES, HARNESS, MIGRATION, source
 
 from aura_goblin.candidate import moonfire, rejuvenation
 from aura_goblin.codec import ALPHABET, MAX_PASTE, decode, encode
+from aura_goblin.conversion import Choice, assess, convert
 from aura_goblin.custom_code import findings as code_findings
 from aura_goblin.document import GROUPS, Document, inspect
 from aura_goblin.editing import (
@@ -63,6 +65,35 @@ def summary(document: Document) -> str:
     return (
         f"{shape}, {len(document.displays)} display(s), addon {version}, "
         f"transmission {document.transmission}, highest schema {document.highest_schema}"
+    )
+
+
+def _approve_all(document: Document) -> tuple[dict[str, Choice], str] | None:
+    """Rebuild or keep what can be carried over and omit the rest, with every forced omission."""
+    conversion = assess(document)
+    if conversion.blocked:
+        return None
+    choices: dict[str, Choice] = {
+        f.node: f.options[0] if f.options != ["omit"] else "omit" for f in conversion.findings[1:]
+    }
+    for finding in conversion.findings[1:]:
+        if choices[finding.node] == "omit":
+            choices.update(dict.fromkeys(finding.forces, "omit"))
+    return choices, conversion.review_id
+
+
+def _verify_conversion(harness: Any, document: Document) -> str:
+    approved = _approve_all(document)
+    if approved is None or len(document.displays) < 2:
+        return "conversion not offered."
+    try:
+        result = convert(document, *approved)
+    except AuraError as exc:
+        return f"conversion refused ({exc})"
+    rebuilt = harness.check_conversion(harness.check_import(result.paste))
+    return (
+        f"converted with {len(result.omitted)} omitted and {rebuilt} rebuilt icon(s) "
+        "passing the pinned validation."
     )
 
 
@@ -147,6 +178,7 @@ def main() -> None:
             harness.compare(document.paste.strip(), generated)
             print(f"Export {index} passed Python and Lua round trips ({summary(document)}).")
             print(f"Export {index}: {_verify_edits(harness, document)}")
+            print(f"Export {index}: {_verify_conversion(harness, document)}")
         return
     for shape in ("icon", "flat", "nested"):
         path = FIXTURES / f"{shape}.txt"
@@ -232,6 +264,14 @@ def main() -> None:
         harness.check_copy(paste, copied.current.paste)
         harness.check_copy(paste, harness.check_import(copied.current.paste))
     print("Verified separate copies import beside the original without matching it")
+    group = inspect(weakauras_group())
+    approved = _approve_all(group)
+    if approved is None:
+        raise RuntimeError("Synthetic conversion was blocked")
+    converted = convert(group, *approved)
+    if harness.check_conversion(harness.check_import(converted.paste)) != 2:
+        raise RuntimeError("Expected two rebuilt buff icons")
+    print("Verified a WeakAuras group converts with approved omissions and valid Modern icons")
     for row in cases():
         envelope = {"m": "d", "v": 1421, "s": "5.19.0", "d": row}
         expected = {**envelope, "d": migrate(row)}

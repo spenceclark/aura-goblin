@@ -13,6 +13,9 @@ def main() -> None:
     from .document import inspect
     from .serialization import AuraError, serialize
 
+    if len(sys.argv) > 2 and sys.argv[2] == "convert":
+        _convert()
+        return
     try:
         paste = sys.stdin.buffer.read(MAX_PASTE + 1).decode("utf-8")
         doc = inspect(paste)
@@ -31,6 +34,24 @@ def main() -> None:
         payload = {"report": report.model_dump(), "normalized": normalized}
     except AuraError as exc:
         payload = {"error": str(exc)}
+    sys.stdout.buffer.write(json.dumps(payload, ensure_ascii=False).encode())
+
+
+def _convert() -> None:
+    """Build an approved partial copy. Input is one JSON request from the API process."""
+    from .codec import MAX_PASTE
+    from .conversion import ConvertRequest, convert
+    from .document import inspect
+    from .serialization import AuraError
+
+    try:
+        request = ConvertRequest.model_validate_json(sys.stdin.buffer.read(MAX_PASTE + 65536))
+        result = convert(inspect(request.paste), request.choices, request.review_id)
+        payload = result.model_dump()
+    except AuraError as exc:
+        payload = {"error": str(exc)}
+    except ValueError:
+        payload = {"error": "Invalid conversion request."}
     sys.stdout.buffer.write(json.dumps(payload, ensure_ascii=False).encode())
 
 

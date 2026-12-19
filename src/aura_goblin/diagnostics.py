@@ -1,18 +1,19 @@
 """Data-only inspection. Only fixed field names and numeric indices may leave this module."""
 
 import hashlib
-import re
 from collections.abc import Mapping
 from typing import Literal
 
 from pydantic import BaseModel
 
 from .compatibility import PACK, Recipe
+from .conversion import Conversion, assess
 from .custom_code import Finding
 from .custom_code import findings as code_findings
 from .document import Document, inspect
 from .editing import as_table, validate_icon
 from .groups import is_group, validate_group
+from .provenance import provenance
 from .recipes import RECIPES
 from .serialization import AuraError, Table, equal
 
@@ -33,22 +34,7 @@ class Report(BaseModel):
     rebuild: Recipe | None = None
     review_id: str | None = None
     provenance: Literal["foreverauras", "weakauras", "unknown"] = "unknown"
-
-
-# ForeverAuras numbers its own schema migrations from 88 (Modernize.lua). WeakAuras
-# releases use major versions 2 to 5. Both addons write the same !WA:2! prefix.
-FIRST_FA_SCHEMA = 88
-
-
-def provenance(doc: Document) -> Literal["foreverauras", "weakauras", "unknown"]:
-    version = doc.addon_version or ""
-    if version in PACK.accepted:
-        return "foreverauras"
-    if re.fullmatch(
-        r"[2-5]\.[0-9]{1,3}(?:\.[0-9]{1,3}){0,2}(?:-[0-9A-Za-z.-]{1,32})?", version
-    ) or (doc.highest_schema < FIRST_FA_SCHEMA):
-        return "weakauras"
-    return "unknown"
+    conversion: Conversion | None = None
 
 
 def _fresh_recipe(doc: Document) -> Recipe | None:
@@ -134,10 +120,17 @@ def diagnose_document(doc: Document) -> Report:
         else:
             editable = True
     source = provenance(doc)
+    conversion = None
+    if is_group(doc) and not editable:
+        try:
+            conversion = assess(doc)
+        except AuraError:
+            conversion = None
     if source == "foreverauras":
         summary = f"Exported by ForeverAuras {doc.addon_version}. No conversion needed. " + summary
     return Report(
         provenance=source,
+        conversion=conversion,
         transmission=doc.transmission,
         highest_schema=doc.highest_schema,
         displays=len(doc.displays),

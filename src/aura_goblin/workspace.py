@@ -123,6 +123,9 @@ class View(BaseModel):
     selected: str = "root"
     addon: str | None = None
     separate: bool = False
+    converted: bool = False
+    omitted: list[str] = Field(default_factory=list[str])
+    rebuilt: list[str] = Field(default_factory=list[str])
     nodes: list[NodeView] = Field(default_factory=list["NodeView"])
     messages: list[Message]
     pending: Pending | None
@@ -233,6 +236,10 @@ class Workspace(BaseModel):
     pending: Pending | None = None
     latest: tuple[str, ...] = ()
     selected: str = Field(default="root", pattern=NODE)
+    # A conversion is always a new copy. Labels only, never imported names.
+    omitted: list[str] = Field(default_factory=list[str])
+    rebuilt: list[str] = Field(default_factory=list[str])
+    converted: bool = False
 
     @classmethod
     def start(cls, request: Start, *, separate: bool = False) -> Self:
@@ -347,7 +354,10 @@ class Workspace(BaseModel):
             summary=self.summary() if recipe_icon(selected) else None,
             selected=selected.id,
             addon=self.document().addon_version,
-            separate=self.mode == "edit" and self.separate(),
+            separate=self.mode == "edit" and (self.converted or self.separate()),
+            converted=self.converted,
+            omitted=self.omitted,
+            rebuilt=self.rebuilt,
             nodes=self.node_views(),
             messages=self.messages,
             pending=self.pending,

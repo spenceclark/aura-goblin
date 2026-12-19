@@ -20,6 +20,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import budget, inference
 from .compatibility import PACK, Pack
+from .conversion import ConvertRequest
 from .diagnostics import MAX_FINDINGS, Report
 from .editing import Proposal
 from .imports import ImportRunner, WorkerBusy, WorkerUnavailable
@@ -298,6 +299,22 @@ def create_app(path: Path | None = None) -> FastAPI:
         draft = Workspace.start(Start(mode="create", recipe=report.rebuild), separate=True)
         return save(draft, request, response)
 
+    @app.post("/convert", status_code=201)
+    def conversion(data: ConvertRequest, request: Request, response: Response) -> View:
+        # The worker re-inspects this exact paste and checks the review id and every choice.
+        result = imports.convert(data)
+        checked = imports.check(result.paste)
+        if not checked.normalized:
+            raise AuraError("The converted group failed inspection. Nothing was created.")
+        draft = Workspace.start(Start(mode="edit", paste=checked.normalized))
+        draft.converted = True
+        draft.omitted, draft.rebuilt = list(result.omitted), list(result.rebuilt)
+        draft.say(
+            f"Converted copy: {len(result.rebuilt)} rebuilt and {len(result.omitted)} omitted"
+            " display(s). Your original stays unchanged."
+        )
+        return save(draft, request, response)
+
     @app.post("/sessions", status_code=201, response_model=View)
     def start(data: Start, request: Request, response: Response) -> View | JSONResponse:
         if data.mode == "edit":
@@ -346,7 +363,7 @@ def create_app(path: Path | None = None) -> FastAPI:
         with store.session(sid, request) as (_, state):
             if data.base_revision != state.revision:
                 raise HTTPException(409, "Reload before exporting this revision.")
-            update = state.mode == "edit" and not state.separate()
+            update = state.mode == "edit" and not state.converted and not state.separate()
             return Export(
                 paste=state.export_paste(),
                 revision=state.revision,
