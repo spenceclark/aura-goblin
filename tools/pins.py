@@ -62,8 +62,18 @@ for name, (folder, digest) in {
     SOURCES[name] = (ADDON if folder == "." else ADDON + "/" + folder, digest)
 
 
+# Schema migrations for the harness only. They are not runtime pack data.
+MIGRATION = {
+    "Modernize": (ADDON, "94e9d38770438fd3b7b0fbf45a0f482ffd7a9352533014c781a139b299453f6e"),
+    "CooldownViewerTrigger": (
+        ADDON,
+        "356ce42157bb391db51e2e63909c2d0bc69fbda45d35253049a75b438b56c06d",
+    ),
+}
+
+
 def source(name: str, fetch: bool) -> bytes:
-    repo, digest = SOURCES[name]
+    repo, digest = SOURCES[name] if name in SOURCES else MIGRATION[name]
     path = CACHE / f"{name}.lua"
     if fetch:
         with urllib.request.urlopen(f"{BASE}{repo}/{path.name}", timeout=30) as response:

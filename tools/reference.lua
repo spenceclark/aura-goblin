@@ -61,6 +61,7 @@ local private = {
     TraverseSubGroups = function(root) return descendants(root, true) end,
     non_transmissable_fields = { parent = true, controlledChildren = true },
     non_transmissable_fields_v2000 = {},
+    ExecEnv = {},
 }
 
 local function export(shape)
@@ -226,6 +227,18 @@ local function check_edit(paste, expectedIndex)
     assert(seconds == 4 and not above and not element.glow and index == expectedIndex)
 end
 
+-- Run the pinned Private.Modernize on every display of a synthetic export and compare
+-- the result with the Python migration of the same export.
+local function check_migration(paste, expected)
+    local before = private.StringToTable(paste, true)
+    local after = private.StringToTable(expected, true)
+    local rows, wanted = {before.d, unpack(before.c or {})}, {after.d, unpack(after.c or {})}
+    for i, row in ipairs(rows) do
+        private.Modernize(row)
+        compareValues(row, wanted[i])
+    end
+end
+
 -- Import a separate copy while the original is installed. Nothing may match an existing
 -- UID or name, and every parent link must resolve inside the copy (PrepareGroupImport).
 local function check_copy(original, copy)
@@ -296,5 +309,5 @@ local function check_modes(paste, mode, unit, mine)
     end
 end
 
-return { check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
+return { check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
     check_candidate = check_candidate, check_paladin = check_paladin, nested_example = nested_example }

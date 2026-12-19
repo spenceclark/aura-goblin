@@ -222,6 +222,16 @@ spells, in-combat load and flash when missing remain candidates only.
   and imports its copy, which matches no installed UID or name and resolves
   every parent inside itself. Browser check on 2026-12-19: copied the edited seal
   tracker and saw **Separate copy** and three renamed displays.
+- [x] **Schema migrations 78 to 94.** [`migrations.py`](src/aura_goblin/migrations.py)
+  ports the pinned `Modernize.lua` steps 79 to 93 and the Cooldown Manager alias
+  migration. It works on a copy and never changes names or UIDs. The Lua harness
+  now pins `Modernize.lua` and `CooldownViewerTrigger.lua` by digest outside the
+  runtime pack and runs `Private.Modernize` on synthetic displays for every step,
+  each feature alone and all together, comparing every field with the Python
+  result. Removing any step from the port makes the comparison fail except 88,
+  which step 89 repeats. Schemas below 78, newer than 94, Modern triggers with an
+  older schema and structures that Modernize would fail on are reported as
+  unknown. The floor may move once a real WeakAuras sample arrives.
 
 ## M3 • Public demo
 

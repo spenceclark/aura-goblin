@@ -6,7 +6,8 @@ import secrets
 from pathlib import Path
 
 from lupa.lua51 import LuaRuntime
-from pins import EXAMPLES, FIXTURES, HARNESS, source
+from migration_cases import cases
+from pins import EXAMPLES, FIXTURES, HARNESS, MIGRATION, source
 
 from aura_goblin.candidate import moonfire, rejuvenation
 from aura_goblin.codec import ALPHABET, MAX_PASTE, encode
@@ -24,6 +25,7 @@ from aura_goblin.editing import (
     verify_reexport,
 )
 from aura_goblin.history import History
+from aura_goblin.migrations import FLOOR, TARGET, migrate
 from aura_goblin.paladin import judgement_icon, seal_icon, seal_tracker
 from aura_goblin.serialization import AuraError, equal
 
@@ -81,6 +83,8 @@ def main() -> None:
     harness = lua.execute(Path(__file__).with_name("reference.lua").read_bytes(), libraries)
     for name, code in files.items():
         lua.execute(code, "ForeverAuras", harness.private, name=name)
+    for name in MIGRATION:
+        lua.execute(source(name, args.fetch), "ForeverAuras", harness.private, name=name)
     if args.verify:
         for index, path in enumerate(args.verify, 1):
             try:
@@ -176,6 +180,11 @@ def main() -> None:
         harness.check_copy(paste, copied.current.paste)
         harness.check_copy(paste, harness.check_import(copied.current.paste))
     print("Verified separate copies import beside the original without matching it")
+    for row in cases():
+        envelope = {"m": "d", "v": 1421, "s": "5.19.0", "d": row}
+        expected = {**envelope, "d": migrate(row)}
+        harness.check_migration(encode(envelope), encode(expected))
+    print(f"Verified schema migrations {FLOOR} to {TARGET} against the pinned Modernize.lua")
     for make in (rejuvenation, seal_icon, moonfire, judgement_icon):
         target = make in (moonfire, judgement_icon)
         for mode, show in (
