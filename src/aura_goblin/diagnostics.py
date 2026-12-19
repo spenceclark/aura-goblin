@@ -1,7 +1,9 @@
 """Data-only inspection. Only fixed field names and numeric indices may leave this module."""
 
 import hashlib
+import re
 from collections.abc import Mapping
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -30,6 +32,23 @@ class Report(BaseModel):
     disclaimer: str = DISCLAIMER
     rebuild: Recipe | None = None
     review_id: str | None = None
+    provenance: Literal["foreverauras", "weakauras", "unknown"] = "unknown"
+
+
+# ForeverAuras numbers its own schema migrations from 88 (Modernize.lua). WeakAuras
+# releases use major versions 2 to 5. Both addons write the same !WA:2! prefix.
+FIRST_FA_SCHEMA = 88
+
+
+def provenance(doc: Document) -> Literal["foreverauras", "weakauras", "unknown"]:
+    version = doc.addon_version or ""
+    if version in PACK.accepted:
+        return "foreverauras"
+    if re.fullmatch(
+        r"[2-5]\.[0-9]{1,3}(?:\.[0-9]{1,3}){0,2}(?:-[0-9A-Za-z.-]{1,32})?", version
+    ) or (doc.highest_schema < FIRST_FA_SCHEMA):
+        return "weakauras"
+    return "unknown"
 
 
 def _fresh_recipe(doc: Document) -> Recipe | None:
@@ -114,7 +133,11 @@ def diagnose_document(doc: Document) -> Report:
             summary = str(exc)
         else:
             editable = True
+    source = provenance(doc)
+    if source == "foreverauras":
+        summary = f"Exported by ForeverAuras {doc.addon_version}. No conversion needed. " + summary
     return Report(
+        provenance=source,
         transmission=doc.transmission,
         highest_schema=doc.highest_schema,
         displays=len(doc.displays),

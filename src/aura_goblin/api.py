@@ -346,11 +346,14 @@ def create_app(path: Path | None = None) -> FastAPI:
         with store.session(sid, request) as (_, state):
             if data.base_revision != state.revision:
                 raise HTTPException(409, "Reload before exporting this revision.")
+            update = state.mode == "edit" and not state.separate()
             return Export(
                 paste=state.export_paste(),
                 revision=state.revision,
-                mode="update" if state.mode == "edit" else "new",
+                mode="update" if update else "new",
                 warning="Back up your original before updating."
+                if update
+                else "This is a separate copy. Your original stays unchanged."
                 if state.mode == "edit"
                 else "Review the new icon before importing.",
                 instructions="Out of combat, open /fa, choose Import, paste and review the icon.",

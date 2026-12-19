@@ -226,6 +226,30 @@ local function check_edit(paste, expectedIndex)
     assert(seconds == 4 and not above and not element.glow and index == expectedIndex)
 end
 
+-- Import a separate copy while the original is installed. Nothing may match an existing
+-- UID or name, and every parent link must resolve inside the copy (PrepareGroupImport).
+local function check_copy(original, copy)
+    db = {}
+    local installed = prepare(original)
+    db[installed.d.id] = installed.d
+    for _, child in ipairs(installed.c or {}) do db[child.id] = child end
+    local copied = prepare(copy)
+    local inside = { [copied.d.id] = true }
+    for _, row in ipairs({copied.d, unpack(copied.c or {})}) do
+        assert(not db[row.id] and not private.GetDataByUID(row.uid), "copy matches the original")
+        inside[row.id] = true
+    end
+    for _, row in ipairs(copied.c or {}) do
+        assert(row.parent == nil or inside[row.parent], "parent outside the copy")
+        local frame = row.anchorFrameFrame
+        if row.anchorFrameType == "SELECTFRAME" and frame then
+            local target = private.AuraFrameTarget and private.AuraFrameTarget(frame)
+                or frame:match("^%a+:(.*)$")
+            assert(not db[target], "anchored to the original")
+        end
+    end
+end
+
 -- One scoped edit per revision: the seal row glows below 3 s and the last row is 52 x 40.
 local function check_group_edit(paste)
     local group = prepare(paste)
@@ -272,5 +296,5 @@ local function check_modes(paste, mode, unit, mine)
     end
 end
 
-return { check_modes = check_modes, check_group_edit = check_group_edit, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
+return { check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
     check_candidate = check_candidate, check_paladin = check_paladin, nested_example = nested_example }

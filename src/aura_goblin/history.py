@@ -3,8 +3,9 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from .copies import external_anchors, is_copy, make_copy, restore
 from .document import Document, inspect
-from .editing import Proposal, apply_icon, review, validate_icon
+from .editing import MakeCopy, Proposal, apply_icon, review, validate_icon
 from .groups import apply_group, compare_nodes, is_group, validate_group
 from .serialization import AuraError
 
@@ -17,15 +18,39 @@ def validate_document(doc: Document) -> None:
 
 
 def apply(doc: Document, proposal: Proposal) -> Document:
+    if any(isinstance(op, MakeCopy) for op in proposal.operations):
+        if len(proposal.operations) != 1:
+            raise AuraError("Make the copy first, then edit it in the next turn.")
+        validate_document(doc)
+        result = make_copy(doc)
+        validate_document(result)
+        return result
     if is_group(doc):
         return apply_group(doc, proposal.operations)
     return apply_icon(doc, proposal.operations)
 
 
 def compare(before: Document, after: Document) -> tuple[str, ...]:
+    """Differences in verified settings. A copy is compared by display position."""
+    prefix: tuple[str, ...] = ()
+    if before.displays != after.displays:
+        restored = restore(before, after) if is_copy(before, after) else None
+        if restored is None:
+            raise AuraError("Cannot compare different auras.")
+        count = len(after.displays)
+        prefix = (
+            f"Separate copy: new names and UIDs for {count} "
+            + ("display." if count == 1 else "displays.")
+            + " Importing it keeps the original unchanged.",
+        )
+        if external_anchors(after):
+            prefix += (
+                "Some displays stay anchored to displays outside this export. Check them in game.",
+            )
+        after = restored
     if is_group(before):
-        return compare_nodes(before, after)
-    return review(before, after)
+        return prefix + compare_nodes(before, after)
+    return prefix + review(before, after)
 
 
 @dataclass(frozen=True)

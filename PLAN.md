@@ -211,6 +211,17 @@ spells, in-combat load and flash when missing remain candidates only.
   resized it to 52 × 40, applied it and saw the Seal row keep its recipe summary.
   The model prompt and tool schema gained group targets, so the A01–A03
   qualification must run again before M2 closes.
+- [x] **A05 safe copies.** A [separate copy](README.md#make-a-separate-copy) is
+  an undoable revision with fresh UIDs and names. It rewrites `parent`,
+  `controlledChildren`, `sortHybridTable` keys and in-export anchors, the only
+  name references in the pinned `ForeverAuras.lua` (`Rename`, `AuraFrameTarget`).
+  Custom code blocks it. `test_copies.py` imports the `!WA:2!` nested FA
+  example, sees it reported as a ForeverAuras export needing no conversion,
+  copies it and checks distinct names and UIDs, matching parent links, undo,
+  copies of copies and anchor rewriting. The Lua harness installs each original
+  and imports its copy, which matches no installed UID or name and resolves
+  every parent inside itself. Browser check on 2026-12-19: copied the edited seal
+  tracker and saw **Separate copy** and three renamed displays.
 
 ## M3 • Public demo
 

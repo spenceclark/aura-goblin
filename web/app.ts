@@ -39,6 +39,7 @@ type Draft = {
   selected: string;
   nodes: Member[];
   addon: string | null;
+  separate: boolean;
   messages: { role: string; text: string }[];
   pending: { id: string } | null;
   changes: string[];
@@ -204,7 +205,12 @@ function display(d: Draft) {
     "ForeverAuras " +
     d.addon +
     " · " +
-    (d.mode === "edit" ? "Update existing" : "New icon");
+    (d.separate
+      ? "Separate copy"
+      : d.mode === "edit"
+        ? "Update existing"
+        : "New icon");
+  (el("duplicate") as HTMLButtonElement).disabled = !!d.pending;
   if (!a) {
     const m = member!;
     el("spell").textContent = m.name;
@@ -217,7 +223,9 @@ function display(d: Draft) {
       ["Size", m.width === null ? "Automatic" : m.width + " × " + m.height],
       [
         "Position",
-        m.x === null ? "Set by group" : Math.round(m.x) + ", " + Math.round(m.y!),
+        m.x === null
+          ? "Set by group"
+          : Math.round(m.x) + ", " + Math.round(m.y!),
       ],
       [
         "Edits",
@@ -241,43 +249,50 @@ function display(d: Draft) {
   const druid = a ? a.recipe === "druid" || a.recipe === "moonfire" : false;
   const missing = a ? a.visibility === "Only when missing" : false;
   if (a) {
-  el("spell").textContent = {
-    druid: "Rejuvenation",
-    seal: "Active seal",
-    moonfire: "Moonfire",
-    judgement: "Judgement",
-  }[a.recipe];
-  el("class").textContent =
-    (druid ? "Druid" : "Paladin") +
-    (a.unit === "Target" ? " · Debuff icon" : " · Buff icon");
-  (el("icon") as HTMLImageElement).src = {
-    druid: "/leaf.svg",
-    seal: "/seal.svg",
-    moonfire: "/moon.svg",
-    judgement: "/judgement.svg",
-  }[a.recipe];
-  const rows = [
-    ["Unit", a.unit],
-    ["Caster", a.caster],
-    ["Visibility", a.visibility],
-    ["Countdown", missing ? "Inactive" : a.countdown],
-    [
-      "Red warning",
-      missing ? "Inactive" : a.red_below ? "Below " + a.red_below + "s" : "Off",
-    ],
-    ["Size", a.width + " × " + a.height],
-    ["Position", Math.round(a.x) + ", " + Math.round(a.y)],
-    ["Glow", missing ? "Inactive" : a.glow ? "Below " + a.glow + "s" : "Off"],
-    ["Sound", "Off"],
-    ["Load", a.never_load ? "Disabled (Never load)" : druid ? "Druid" : "Paladin"],
-  ];
-  el("summary").replaceChildren(
-    ...rows.map(([label, value]) => {
-      const n = document.createElement("div");
-      n.append(node("dt", label), node("dd", value));
-      return n;
-    }),
-  );
+    el("spell").textContent = {
+      druid: "Rejuvenation",
+      seal: "Active seal",
+      moonfire: "Moonfire",
+      judgement: "Judgement",
+    }[a.recipe];
+    el("class").textContent =
+      (druid ? "Druid" : "Paladin") +
+      (a.unit === "Target" ? " · Debuff icon" : " · Buff icon");
+    (el("icon") as HTMLImageElement).src = {
+      druid: "/leaf.svg",
+      seal: "/seal.svg",
+      moonfire: "/moon.svg",
+      judgement: "/judgement.svg",
+    }[a.recipe];
+    const rows = [
+      ["Unit", a.unit],
+      ["Caster", a.caster],
+      ["Visibility", a.visibility],
+      ["Countdown", missing ? "Inactive" : a.countdown],
+      [
+        "Red warning",
+        missing
+          ? "Inactive"
+          : a.red_below
+            ? "Below " + a.red_below + "s"
+            : "Off",
+      ],
+      ["Size", a.width + " × " + a.height],
+      ["Position", Math.round(a.x) + ", " + Math.round(a.y)],
+      ["Glow", missing ? "Inactive" : a.glow ? "Below " + a.glow + "s" : "Off"],
+      ["Sound", "Off"],
+      [
+        "Load",
+        a.never_load ? "Disabled (Never load)" : druid ? "Druid" : "Paladin",
+      ],
+    ];
+    el("summary").replaceChildren(
+      ...rows.map(([label, value]) => {
+        const n = document.createElement("div");
+        n.append(node("dt", label), node("dd", value));
+        return n;
+      }),
+    );
   }
   el("count").textContent = String(d.changes.length);
   el("changes").replaceChildren(
@@ -323,19 +338,19 @@ function display(d: Draft) {
   el("suggestions").replaceChildren(
     ...(a
       ? [
-      a.width === 64 ? "Size 48" : "Size 64",
-      missing
-        ? "Active only"
-        : a.visibility === "While active"
-          ? "Grey when missing"
-          : "Missing only",
-      a.unit === "Target"
-        ? a.caster === "Mine only"
-          ? "Any caster"
-          : "Mine only"
-        : missing
-          ? "Grey when missing"
-          : "Red below 2s",
+          a.width === 64 ? "Size 48" : "Size 64",
+          missing
+            ? "Active only"
+            : a.visibility === "While active"
+              ? "Grey when missing"
+              : "Missing only",
+          a.unit === "Target"
+            ? a.caster === "Mine only"
+              ? "Any caster"
+              : "Mine only"
+            : missing
+              ? "Grey when missing"
+              : "Red below 2s",
         ]
       : width
         ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
@@ -469,6 +484,15 @@ for (const id of ["accept", "decline"])
         accept: id === "accept",
       }),
     );
+el("duplicate").onclick = () =>
+  run(() =>
+    change("turns", {
+      text: "make a copy",
+      turn_id: crypto.randomUUID(),
+      assisted: false,
+      selected_node: selected,
+    }),
+  );
 el("new").onclick = () => dialog("picker", "New aura");
 el("import").onclick = () => dialog("paste", "Import ForeverAura");
 el("help").onclick = () => dialog("guide", "Command guide");

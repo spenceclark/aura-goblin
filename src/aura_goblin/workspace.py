@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .codec import encode
 from .compatibility import PACK, Recipe
+from .copies import is_copy
 from .document import Document
 from .editing import (
     NODE,
@@ -15,6 +16,7 @@ from .editing import (
     Caster,
     Countdown,
     Glow,
+    MakeCopy,
     Offset,
     Operation,
     Proposal,
@@ -120,6 +122,7 @@ class View(BaseModel):
     summary: Summary | None
     selected: str = "root"
     addon: str | None = None
+    separate: bool = False
     nodes: list[NodeView] = Field(default_factory=list["NodeView"])
     messages: list[Message]
     pending: Pending | None
@@ -184,6 +187,8 @@ def interpret(text: str, target: str = "root") -> list[Operation]:
                     else "always",
                 )
             )
+        elif phrase in ("make a copy", "copy", "separate copy", "make a separate copy"):
+            operations.append(MakeCopy(op="make_copy", target=target))
         elif phrase in ("mine only", "any caster"):
             operations.append(
                 Caster(
@@ -264,6 +269,10 @@ class Workspace(BaseModel):
             )
         return History.start(self.versions[self.cursor])
 
+    def separate(self) -> bool:
+        """The working revision has fresh identities, so it imports beside the original."""
+        return is_copy(History.start(self.versions[0]).current, self.document())
+
     def export_paste(self) -> str:
         # Revalidate the working revision, never feed the raw import back into the API codec.
         checked = self.current().current.paste
@@ -338,6 +347,7 @@ class Workspace(BaseModel):
             summary=self.summary() if recipe_icon(selected) else None,
             selected=selected.id,
             addon=self.document().addon_version,
+            separate=self.mode == "edit" and self.separate(),
             nodes=self.node_views(),
             messages=self.messages,
             pending=self.pending,

@@ -226,6 +226,22 @@ From the CLI, pass the display with `--target`.
 uv run python -m aura_goblin paladin | uv run python -m aura_goblin edit --target node_3 --size 52 40
 ```
 
+## Make a separate copy
+
+**Make a separate copy** (or `make a copy` in chat) is a reviewable revision
+that gives every display a fresh UID and a distinct name ending in `(copy)`.
+It rewrites parent links, group member lists, dynamic group sort keys and
+`WeakAuras:` or `ForeverAuras:` anchors that point inside the export. Anchors to
+displays outside the export stay unchanged and the review asks you to check
+them in game. Custom code blocks copying, because code can refer to the
+original by name. Undo returns to the original identities. While a copy is
+current, the export says **Separate copy** and the game imports it beside the
+original instead of offering an update.
+
+ForeverAuras writes the same `!WA:2!` prefix as WeakAuras. The import check
+reads the exporting addon version and reports a ForeverAuras export as needing
+no conversion.
+
 ## M1 game checks
 
 The player confirmed all three icons work in game. Fresh 1.4.74 re-exports

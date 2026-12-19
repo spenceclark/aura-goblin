@@ -77,8 +77,14 @@ class WarningColor(_Operation):
     below_seconds: int = Field(ge=0, le=3600)
 
 
+class MakeCopy(_Operation):
+    """Fresh names and UIDs for every display, so the import sits beside the original."""
+
+    op: Literal["make_copy"]
+
+
 type Operation = Annotated[
-    Resize | Offset | Glow | Visibility | Caster | Countdown | WarningColor,
+    Resize | Offset | Glow | Visibility | Caster | Countdown | WarningColor | MakeCopy,
     Field(discriminator="op"),
 ]
 

@@ -1,0 +1,116 @@
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from aura_goblin.api import create_app
+from aura_goblin.candidate import rejuvenation
+from aura_goblin.codec import decode, encode
+from aura_goblin.copies import make_copy
+from aura_goblin.diagnostics import diagnose
+from aura_goblin.document import inspect
+from aura_goblin.editing import MakeCopy, Proposal, Resize
+from aura_goblin.history import History, compare
+from aura_goblin.paladin import seal_tracker
+from aura_goblin.serialization import AuraError, equal
+
+NESTED = (Path(__file__).parents[1] / "examples" / "m0-nested.txt").read_text(encoding="ascii")
+COPY = Proposal(base_revision=0, operations=(MakeCopy(op="make_copy"),))
+
+
+def identities(paste):
+    doc = inspect(paste)
+    return {d.name for d in doc.displays}, {d.uid for d in doc.displays}
+
+
+def test_a05_fa_export_with_wa_prefix_needs_no_conversion():
+    assert NESTED.strip().startswith("!WA:2!")
+    report = diagnose(NESTED)
+    assert report.provenance == "foreverauras" and report.editable
+    assert report.summary.startswith("Exported by ForeverAuras 1.4.73. No conversion needed.")
+    legacy = decode(NESTED)
+    old = encode({**legacy, "s": "5.19.2", "d": {**legacy["d"], "internalVersion": 85}})
+    assert diagnose(old).provenance == "weakauras"
+
+
+@pytest.mark.parametrize("paste", [NESTED, seal_tracker(), rejuvenation()])
+def test_a05_copy_has_distinct_ids_and_valid_references(paste):
+    start = History.start(paste)
+    copied = start.apply(COPY)
+    names, uids = identities(paste)
+    new_names, new_uids = identities(copied.current.paste)
+    assert not names & new_names and not uids & new_uids
+    assert len(new_uids) == len(uids) and len(new_names) == len(names)
+    assert all(name.endswith(" (copy)") for name in new_names)
+    before, after = start.current.displays, copied.current.displays
+    by_name = {old.name: new.name for old, new in zip(before, after, strict=True)}
+    for old, new in zip(before, after, strict=True):
+        assert new.region == old.region and new.parent == by_name.get(old.parent or "")
+    (summary, *rest) = compare(start.current, copied.current)
+    assert summary.startswith("Separate copy: new names and UIDs") and rest == []
+    assert copied.navigate("undo", 1).current.paste == paste
+    edited = copied.apply(
+        Proposal(
+            base_revision=1,
+            operations=(Resize(op="resize", target=f"node_{len(after)}", width=40, height=40),),
+        )
+    )
+    changes = compare(start.current, edited.current)
+    assert len(changes) == 2 and "Size changed from (48, 48) to (40, 40)." in changes[1]
+
+
+def test_copy_of_copy_and_references():
+    data = decode(seal_tracker())
+    root = {**data["d"], "regionType": "dynamicgroup", "sortHybridTable": {}}
+    seal, judgement = data["c"][1], data["c"][2]
+    root["sortHybridTable"] = {seal["id"]: True, "Elsewhere": True}
+    judgement = {
+        **judgement,
+        "anchorFrameType": "SELECTFRAME",
+        "anchorFrameFrame": "ForeverAuras:" + seal["id"],
+    }
+    seal = {**seal, "anchorFrameType": "SELECTFRAME", "anchorFrameFrame": "WeakAuras:Elsewhere"}
+    paste = encode({**data, "d": root, "c": {1: seal, 2: judgement}})
+    copied = make_copy(inspect(paste))
+    out = decode(copied.paste)
+    new_seal = out["c"][1]["id"]
+    assert new_seal == seal["id"] + " (copy)"
+    assert out["c"][2]["anchorFrameFrame"] == "ForeverAuras:" + new_seal
+    assert out["c"][1]["anchorFrameFrame"] == "WeakAuras:Elsewhere"
+    assert equal(out["d"]["sortHybridTable"], {new_seal: True, "Elsewhere": True})
+    changes = compare(inspect(paste), copied)
+    assert any("outside this export" in change for change in changes)
+    again = make_copy(copied)
+    assert decode(again.paste)["c"][1]["id"] == seal["id"] + " (copy 2)"
+
+
+def test_copy_rules():
+    start = History.start(seal_tracker())
+    with pytest.raises(AuraError, match="Make the copy first"):
+        start.apply(
+            Proposal(
+                base_revision=0,
+                operations=(MakeCopy(op="make_copy"), Resize(op="resize", width=9, height=9)),
+            )
+        )
+    data = decode(seal_tracker())
+    children = dict(data["c"])
+    children[1] = {**children[1], "customText": "function() return WeakAuras.GetRegion('x') end"}
+    with pytest.raises(AuraError, match="Copying is blocked"):
+        make_copy(inspect(encode({**data, "c": children})))
+
+
+def test_copy_in_the_workspace(tmp_path):
+    with TestClient(create_app(tmp_path / "copy.db")) as client:
+        view = client.post("/sessions", json={"mode": "edit", "paste": NESTED}).json()
+        url = "/sessions/" + view["id"]
+        assert client.post(url + "/export", json={"base_revision": 0}).json()["mode"] == "update"
+        turn = {"base_revision": 0, "turn_id": "c1", "text": "make a copy"}
+        pending = client.post(url + "/turns", json=turn).json()["pending"]
+        assert pending["changes"][0].startswith("Separate copy: new names and UIDs for 4")
+        decision = {"base_revision": 0, "proposal_id": pending["id"], "accept": True}
+        applied = client.post(url + "/decisions", json=decision).json()
+        assert all(node["name"].endswith(" (copy)") for node in applied["nodes"])
+        exported = client.post(url + "/export", json={"base_revision": 1}).json()
+        assert exported["mode"] == "new" and "original stays unchanged" in exported["warning"]
+        assert not identities(exported["paste"])[1] & identities(NESTED)[1]

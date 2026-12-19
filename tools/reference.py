@@ -15,6 +15,7 @@ from aura_goblin.editing import (
     Caster,
     Countdown,
     Glow,
+    MakeCopy,
     Offset,
     Proposal,
     Resize,
@@ -168,6 +169,13 @@ def main() -> None:
         if History.start(saved).current.displays != start.current.displays:
             raise RuntimeError("Group edit changed identities or hierarchy")
     print("Verified scoped group edits after import and re-export")
+    for paste in (rejuvenation(), seal_tracker(), nested_path.read_text(encoding="ascii").strip()):
+        copied = History.start(paste).apply(
+            Proposal(base_revision=0, operations=(MakeCopy(op="make_copy"),))
+        )
+        harness.check_copy(paste, copied.current.paste)
+        harness.check_copy(paste, harness.check_import(copied.current.paste))
+    print("Verified separate copies import beside the original without matching it")
     for make in (rejuvenation, seal_icon, moonfire, judgement_icon):
         target = make in (moonfire, judgement_icon)
         for mode, show in (

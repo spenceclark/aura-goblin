@@ -149,7 +149,12 @@ function display(d) {
         "ForeverAuras " +
             d.addon +
             " · " +
-            (d.mode === "edit" ? "Update existing" : "New icon");
+            (d.separate
+                ? "Separate copy"
+                : d.mode === "edit"
+                    ? "Update existing"
+                    : "New icon");
+    el("duplicate").disabled = !!d.pending;
     if (!a) {
         const m = member;
         el("spell").textContent = m.name;
@@ -162,7 +167,9 @@ function display(d) {
             ["Size", m.width === null ? "Automatic" : m.width + " × " + m.height],
             [
                 "Position",
-                m.x === null ? "Set by group" : Math.round(m.x) + ", " + Math.round(m.y),
+                m.x === null
+                    ? "Set by group"
+                    : Math.round(m.x) + ", " + Math.round(m.y),
             ],
             [
                 "Edits",
@@ -206,13 +213,20 @@ function display(d) {
             ["Countdown", missing ? "Inactive" : a.countdown],
             [
                 "Red warning",
-                missing ? "Inactive" : a.red_below ? "Below " + a.red_below + "s" : "Off",
+                missing
+                    ? "Inactive"
+                    : a.red_below
+                        ? "Below " + a.red_below + "s"
+                        : "Off",
             ],
             ["Size", a.width + " × " + a.height],
             ["Position", Math.round(a.x) + ", " + Math.round(a.y)],
             ["Glow", missing ? "Inactive" : a.glow ? "Below " + a.glow + "s" : "Off"],
             ["Sound", "Off"],
-            ["Load", a.never_load ? "Disabled (Never load)" : druid ? "Druid" : "Paladin"],
+            [
+                "Load",
+                a.never_load ? "Disabled (Never load)" : druid ? "Druid" : "Paladin",
+            ],
         ];
         el("summary").replaceChildren(...rows.map(([label, value]) => {
             const n = document.createElement("div");
@@ -400,6 +414,12 @@ for (const id of ["accept", "decline"])
         proposal_id: state.pending?.id,
         accept: id === "accept",
     }));
+el("duplicate").onclick = () => run(() => change("turns", {
+    text: "make a copy",
+    turn_id: crypto.randomUUID(),
+    assisted: false,
+    selected_node: selected,
+}));
 el("new").onclick = () => dialog("picker", "New aura");
 el("import").onclick = () => dialog("paste", "Import ForeverAura");
 el("help").onclick = () => dialog("guide", "Command guide");
