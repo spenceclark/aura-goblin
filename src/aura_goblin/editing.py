@@ -12,7 +12,8 @@ from .compatibility import PACK, Recipe
 from .document import Display, Document, inspect
 from .paladin import countdown_text, judgement_icon, seal_icon
 from .serialization import AuraError, MutableTable, Table, Value, equal
-from .spells import CLASSES, by_key, check_ids, family
+from .spells import CLASSES, check_ids, family
+from .spells import resolve as resolve_spell
 
 
 class _Strict(BaseModel):
@@ -79,7 +80,7 @@ class WarningColor(_Operation):
 
 
 class TrackSpell(_Operation):
-    """Point a new icon at a catalog spell. Only for drafts being created."""
+    """Point a new icon at a catalog spell, or "id/<ID>" the player typed. New drafts only."""
 
     op: Literal["track_spell"]
     spell: str = Field(min_length=3, max_length=120, pattern=r"^[a-z]+/[^/]+(?:/[^/]+)?$")
@@ -455,7 +456,7 @@ def same_displays(before: Document, after: Document) -> bool:
 
 def _generated(display: Display) -> Display:
     """Names this tool generates for new icons may change with the tracked spell."""
-    if display.name.endswith(" • AuraGoblin"):
+    if display.name.endswith(" • AuraGoblin") or display.name.startswith("AuraGoblin - "):
         return display.model_copy(update={"name": "• AuraGoblin"})
     return display
 
@@ -517,7 +518,8 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
     late, red = effects(icon)
     trigger = dict(trigger_of(icon))
     timer_op = next((op for op in operations if isinstance(op, Countdown)), None)
-    for op in operations:
+    # Switching the tracked spell comes first, so the other settings apply to the new icon.
+    for op in sorted(operations, key=lambda op: not isinstance(op, TrackSpell)):
         if isinstance(op, Resize):
             icon["width"], icon["height"] = op.width, op.height
         elif isinstance(op, Offset):
@@ -525,22 +527,23 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
         elif isinstance(op, Visibility):
             trigger["secretShowOn"] = SHOW[op.mode]
         elif isinstance(op, TrackSpell):
-            if recipe_of(source) not in ("druid", "moonfire", "spell"):
-                raise AuraError("Start a new aura to track another spell.")
-            chosen = by_key().get(op.spell)
-            if chosen is None:
-                raise AuraError("Unknown spell. Choose one from the list.")
+            label, player_class, ids = resolve_spell(op.spell)
             made = as_table(
                 inspect(
                     expiry_icon(
-                        chosen.label,
-                        chosen.player_class,
-                        chosen.ids,
+                        label,
+                        player_class,
+                        ids,
                         own_only=op.caster == "mine",
                         target=op.unit == "target",
                     )
                 ).original["d"]
             )
+            if recipe_of(source) not in EXPIRY_LAYOUT:
+                # Another template: start from the spell layout at the same size and place.
+                icon = {**made, **{k: source[k] for k in KEPT_ON_SWITCH}}
+                regions = dict(as_table(icon["subRegions"]))
+                late, red = effects(icon)
             fresh = dict(trigger_of(made))
             fresh["secretShowOn"] = trigger["secretShowOn"]
             trigger = fresh
@@ -549,7 +552,7 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
                 icon["load"] = {**as_table(icon["load"]), "use_never": never_load(source)}
             icon["id"] = made["id"]
         elif isinstance(op, Caster):
-            if trigger["unit"] != "target" and recipe_of(source) != "spell":
+            if trigger["unit"] != "target" and recipe_of(source) not in ("druid", "spell"):
                 raise AuraError("Caster selection is only available on target debuffs.")
             if op.caster == "mine":
                 trigger["nativeFilters"] = {"PLAYER": True}
@@ -606,6 +609,10 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
     return icon
 
 
+EXPIRY_LAYOUT: tuple[Recipe, ...] = ("druid", "moonfire", "spell")
+KEPT_ON_SWITCH = ("uid", "width", "height", "xOffset", "yOffset")
+
+
 def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation, ...]) -> None:
     """Only the keys each approved operation owns may differ. Existing elements stay intact."""
     check_icon(updated)
@@ -620,7 +627,9 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
                 "set_caster": ("triggers",),
                 "set_countdown": ("conditions", "subRegions", "cooldownTextDisabled"),
                 "set_red_countdown": ("conditions", "subRegions", "cooldownTextDisabled"),
-                "track_spell": ("triggers", "load", "id"),
+                "track_spell": ("triggers", "load", "id")
+                if recipe_of(original) in EXPIRY_LAYOUT
+                else tuple(str(k) for k in (set(original) | set(updated)) - set(KEPT_ON_SWITCH)),
             }[operation.op]
         )
     if not equal(
@@ -628,6 +637,10 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
         {key: value for key, value in updated.items() if key not in allowed},
     ):
         raise AuraError("Unexpected change outside the approved settings.")
+    if any(isinstance(op, TrackSpell) for op in operations) and (
+        recipe_of(original) not in EXPIRY_LAYOUT
+    ):
+        return  # A new draft switched to the spell layout; check_icon verified the result.
     previous = as_table(original["subRegions"])
     current = as_table(updated["subRegions"])
     editable_timer = (

@@ -14,7 +14,7 @@ from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from .editing import Operation
 from .serialization import AuraError
-from .spells import find
+from .spells import family, find, typed_ids
 from .workspace import Input, Workspace
 
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
@@ -30,14 +30,19 @@ Recipes druid and seal track the player's own Rejuvenation and active Paladin se
 respectively. Moonfire and judgement show one matching debuff on the current target.
 Recipe spell tracks the player-chosen spell named in icon.spell, on the player or
 target. Target recipes and spell icons allow set_caster (mine or any).
-In create mode, spells lists catalog spells named in the conversation (key, class,
-ranks). To build the aura the player describes, propose track_spell with one listed
-key, unit player for a buff on themselves or target for a debuff on their target,
-and caster, plus any other requested settings in the same proposal. Never invent a
-key or spell ID. If spells is empty, ask for the spell's exact in-game name. If
-several listed spells fit, Ask which one. Buffs other players cast on you, such as
-blessings, need caster any; ask when unclear. In edit mode direct the player to
-New aura to track another spell. Clarification takes priority over matching defaults:
+In create mode, whatever the draft currently tracks, spells lists catalog spells
+named in the conversation (key, class, ranks) and any spell IDs the player typed
+(key id/<number>). To build a buff or debuff icon the player describes, propose
+track_spell with one listed key, unit player for a buff on themselves or target for
+a debuff on their target, and caster, plus any other requested settings in the same
+proposal. Never invent a key or spell ID. Listed spells may only share a word with
+the request; if none is the spell the player named, treat spells as empty. If it is
+empty, ask for the exact
+in-game spell name; for an item, trinket or racial ask for its spell ID or point to
+New aura's exact spell ID option. If several listed spells fit, Ask which one.
+Buffs other players cast on you, such as blessings, need caster any; ask when
+unclear. Only buffs and debuffs are supported; cooldowns are not yet. In edit
+mode direct the player to New aura to track another spell. Clarification takes priority over matching defaults:
 when asked for a Judgement tracker without an explicit caster, ALWAYS use Ask
 to choose between your own and any Paladin's Judgements, even for an imported
 icon already configured as mine. This does not apply to unrelated edits.
@@ -134,6 +139,11 @@ def context(state: Workspace, text: str) -> str:
                 "class": spell.player_class,
                 "ranks": len(spell.ids),
             }
+            if entry not in candidates and len(candidates) < 6:
+                candidates.append(entry)
+        for number in typed_ids(words):
+            label = family((number,))
+            entry = {"key": f"id/{number}", "name": label.label if label else None}
             if entry not in candidates and len(candidates) < 6:
                 candidates.append(entry)
     while True:

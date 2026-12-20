@@ -190,6 +190,9 @@ _COMMON = frozenset(
         "hunter",
         "shaman",
         "warlock",
+        "trinket",
+        "proc",
+        "procs",
         "warrior",
         "missing",
         "active",
@@ -197,3 +200,28 @@ _COMMON = frozenset(
         "while",
     ]
 )
+
+
+def resolve(key: str) -> tuple[str, str | None, tuple[int, ...]]:
+    """Label, class and IDs for a catalog key or an exact "id/<spell ID>" key."""
+    if key.startswith("id/"):
+        number = key[3:]
+        if not number.isdigit() or number != str(int(number)):
+            raise AuraError("Unknown spell. Choose one from the list.")
+        ids = check_ids((int(number),))
+        known = family(ids)
+        return (known.label if known else f"Spell {ids[0]}"), None, ids
+    chosen = by_key().get(key)
+    if chosen is None:
+        raise AuraError("Unknown spell. Choose one from the list.")
+    return chosen.label, chosen.player_class, chosen.ids
+
+
+def typed_ids(text: str) -> list[int]:
+    """Spell IDs the player typed: whole numbers of 4 to 10 digits, so sizes and seconds never count."""
+    found: list[int] = []
+    for number in re.findall(r"(?<![\d.])\d{4,10}(?![\d.])", text):
+        value = int(number)
+        if 0 < value <= MAX_SPELL_ID and value not in found:
+            found.append(value)
+    return found[:3]

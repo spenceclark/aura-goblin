@@ -57,7 +57,6 @@ def test_compound_edits_and_reimport(recipe):
 @pytest.mark.parametrize(
     "instruction",
     [
-        "any caster",
         "missing only and red below 1s",
         "missing only and countdown 24",
         "countdown off and red below 1s",
@@ -113,3 +112,11 @@ def test_never_load_imports_edit_and_summary():
     assert decode(draft.versions[-1])["d"]["load"]["use_never"] is True
     assert draft.summary().never_load and draft.summary().width == 60
     assert not Workspace.start(Start(mode="create", recipe="judgement")).summary().never_load
+
+
+def test_own_rejuvenation_can_become_any_caster():
+    draft = Workspace.start(Start(mode="create", recipe="druid"))
+    propose(draft, "any caster")
+    assert draft.summary().caster == "Any caster" and draft.summary().recipe == "spell"
+    propose(draft, "mine only")
+    assert draft.summary().recipe == "druid"

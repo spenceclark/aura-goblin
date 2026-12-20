@@ -23,7 +23,7 @@ from aura_goblin.history import History
 from aura_goblin.paladin import judgement_icon, seal_tracker
 from aura_goblin.serialization import equal
 
-CAP = 120000
+CAP = 170000
 EXPECTED = [
     ai.Propose(
         base_revision=0,
@@ -78,10 +78,33 @@ EXPECTED = [
         ],
         rationale="Track Blessing of Might.",
     ),
+    ai.Ask(question="Power Word: Fortitude or Prayer of Fortitude?"),
+    ai.Propose(
+        base_revision=0,
+        operations=[
+            TrackSpell(
+                op="track_spell", spell="priest/Power Word: Fortitude", unit="player", caster="any"
+            )
+        ],
+        rationale="Track Power Word: Fortitude.",
+    ),
+    ai.Propose(
+        base_revision=0,
+        operations=[
+            TrackSpell(op="track_spell", spell="warlock/Corruption", unit="target", caster="mine")
+        ],
+        rationale="Track your Corruption.",
+    ),
+    ai.Propose(
+        base_revision=0,
+        operations=[TrackSpell(op="track_spell", spell="id/1234321", unit="player", caster="any")],
+        rationale="Track spell 1234321.",
+    ),
+    ai.Ask(question="What is the buff's spell ID?"),
 ]
 LABELS = ["A01.1", "A01.2", "A02.1", "A02.2", "A03.1", "A03.2", "EX.1", "EX.2", "EX.3"]
-LABELS += ["A04.1", "A05.1", "C01.1"]
-HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0]
+LABELS += ["A04.1", "A05.1", "C01.1", "C02.1", "C02.2", "C03.1", "C04.1", "C05.1"]
+HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0, 0, 2, 0, 0, 0]
 
 
 class Evaluation:
@@ -113,8 +136,8 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     live = pytestconfig.getoption("--m1-live")
     evaluation = Evaluation(live)
     monkeypatch.setattr(ai, "configured", lambda: evaluation)
-    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.12")
-    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "60000")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.17")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "85000")
     # The scripted conversations exceed the default request bursts on fast machines.
     for scope in ("NETWORK", "CLIENT", "TURN"):
         monkeypatch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
@@ -286,6 +309,47 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
         assert trigger["secretShowOn"] == "showOnActive"
         assert icon["conditions"][1]["check"]["value"] == 5
 
+        def accept(url, view):
+            """Approve whatever was proposed; the caller checks what matters."""
+            r = client.post(
+                url + "/decisions",
+                json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
+            )
+            assert r.status_code == 200 and r.json()["revision"] == 1
+            icon = decode(export(url, 1))["d"]
+            return icon, icon["triggers"][1]["trigger"]
+
+        def ids(trigger):
+            return sorted(int(v) for v in trigger["auraspellids"].values())
+
+        # C02: a word shared by several spells is asked about, then the answer is built.
+        url = start(mode="create", recipe="druid")
+        turn(url, "Make me an icon for the Fortitude buff on me, from any priest.")
+        view = turn(url, "Power Word: Fortitude. Disappear when it ends.")
+        icon, trigger = accept(url, view)
+        assert icon["load"]["class"]["single"] == "PRIEST" and "nativeFilters" not in trigger
+        assert 1243 in ids(trigger) and 21562 not in ids(trigger)
+        assert trigger["unit"] == "player" and trigger["secretShowOn"] == "showOnActive"
+
+        # C03: a seal draft switches to a target debuff for another class.
+        url = start(mode="create", recipe="seal")
+        view = turn(url, "Show my own Corruption on my target and hide it when it drops off.")
+        icon, trigger = accept(url, view)
+        assert icon["load"]["class"]["single"] == "WARLOCK" and trigger["unit"] == "target"
+        assert trigger["nativeFilters"] == {"PLAYER": True} and 172 in ids(trigger)
+        assert trigger["secretShowOn"] == "showOnActive"
+
+        # C04: a spell ID the player typed, e.g. a trinket, is tracked exactly.
+        url = start(mode="create", recipe="druid")
+        view = turn(url, "Track my trinket buff, spell ID 1234321, on me. Disappear when it ends.")
+        icon, trigger = accept(url, view)
+        assert ids(trigger) == [1234321] and trigger["unit"] == "player"
+        assert "class" not in icon["load"]
+
+        # C05: nothing in the catalog and no ID: ask instead of guessing.
+        url = start(mode="create", recipe="druid")
+        turn(url, "Show my Shadowfang Blade trinket proc on me.")
+
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
         assert not conn.execute("SELECT * FROM flights").fetchall()
@@ -293,7 +357,7 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
     assert sum(row[1] for row in rows) <= CAP
     print(
-        "A01-A05, C01 and example passed. Tokens",
+        "A01-A05, C01-C05 and example passed. Tokens",
         sum(row[0] for row in rows),
         "USD",
         sum(r.cost for r in evaluation.calls),

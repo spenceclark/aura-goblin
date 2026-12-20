@@ -168,6 +168,31 @@ def test_track_spell_is_refused_outside_new_drafts():
     state = Workspace.start(Start(mode="edit", paste=RECIPES["druid"]()))
     with pytest.raises(AuraError, match="New aura|new aura"):
         state.propose(Proposal(base_revision=0, operations=(op,)))
-    seal = Workspace.start(Start(mode="create", recipe="seal"))
-    with pytest.raises(AuraError, match="new aura"):
-        seal.propose(Proposal(base_revision=0, operations=(op,)))
+
+
+def test_any_new_draft_can_switch_to_a_spell_and_ids_typed_by_the_player():
+    from aura_goblin.editing import TrackSpell
+    from aura_goblin.spells import typed_ids
+
+    for recipe in ("seal", "judgement", "moonfire"):
+        draft = Workspace.start(Start(mode="create", recipe=recipe))
+        op = TrackSpell(op="track_spell", spell="warlock/Corruption", unit="target", caster="mine")
+        draft.propose(Proposal(base_revision=0, operations=(op,)))
+        icon = decode(draft.apply(draft.proposal))["d"]
+        assert summarize(icon, None).spell == "Corruption"
+        assert icon["width"] == 48 and icon["load"]["class"]["single"] == "WARLOCK"
+    assert typed_ids("track trinket 1234321 please, 30s and 2.5") == [1234321]
+    draft = Workspace.start(Start(mode="create", recipe="druid"))
+    op = TrackSpell(op="track_spell", spell="id/1234321", unit="player", caster="any")
+    draft.propose(Proposal(base_revision=0, operations=(op,)))
+    icon = decode(draft.apply(draft.proposal))["d"]
+    assert summarize(icon, None).spell == "Spell 1234321" and icon["load"].get("class") is None
+    with pytest.raises(AuraError):
+        TrackSpell(op="track_spell", spell="id/0012", unit="player", caster="any") and draft.apply(
+            Proposal(
+                base_revision=0,
+                operations=(
+                    TrackSpell(op="track_spell", spell="id/0012", unit="player", caster="any"),
+                ),
+            )
+        )

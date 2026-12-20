@@ -278,8 +278,8 @@ spells, in-combat load and flash when missing remain candidates only.
   group (a spell cooldown icon, an older Aura trigger icon and a custom text)
   converted with the cooldown icon kept, the Aura icon rebuilt and passing the
   pinned validation, and the text omitted. Game check on 2026-12-19: Spencer
-  imported that converted copy beside the original; the kept icon and the
-  rebuilt Modern icon worked and the text was gone. Rebuilt members still edit
+  reported that the converted copy imported fine, with the second display
+  converted to a Modern aura and the third excluded. Rebuilt members still edit
   as size and position only.
 
 - [x] **Model qualification for M2.** The prompt now says that group member
@@ -321,8 +321,17 @@ model never supplies spell IDs.
   match. Edit mode refuses `track_spell`. Qualification adds C01.1 (Blessing of
   Might from any Paladin, from a plain description). Live run on 2026-12-20:
   all 12 turns passed first time with prompt 3537129fa172, 36,833 tokens and
-  USD 0.00069. Game check on 2026-12-20: Spencer built Blessing of Might and
-  Righteous Fury icons in chat, imported them and saw them work.
+  USD 0.00069. Game check on 2026-12-20: asked to build Blessing of Might and
+  Righteous Fury icons in chat, import them and check they show while the buff
+  is up, Spencer reported "works".
+- [ ] **Chat creation gaps.** Any new draft (seal and Judgement included) can
+  switch to a spell layout, keeping its size and position. Spell IDs of 4 to 10
+  digits the player types are offered as `id/<number>` keys for items and
+  racials outside the catalog. The model treats word-only matches that are not
+  the named spell as no match. A Rejuvenation draft set to any caster becomes a
+  spell icon and keeps its caster control. Qualification adds C02 (several
+  Fortitude spells, ask then build), C03 (seal draft to own Corruption on the
+  target), C04 (typed ID) and C05 (no match, ask). Open: the live run.
 - [ ] **Cooldown icons** for your own spells.
 - [ ] **Bars and text.**
 
