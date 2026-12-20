@@ -14,7 +14,7 @@ from pydantic_ai.providers.openrouter import OpenRouterProvider
 
 from .editing import Operation
 from .serialization import AuraError
-from .spells import family, find, typed_ids
+from .spells import family, find, named, typed_ids
 from .workspace import Input, Workspace
 
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
@@ -32,12 +32,13 @@ Recipe spell tracks the player-chosen spell named in icon.spell, on the player o
 target. Target recipes and spell icons allow set_caster (mine or any).
 In create mode, whatever the draft currently tracks, spells lists catalog spells
 named in the conversation (key, class, ranks) and any spell IDs the player typed
-(key id/<number>). To build a buff or debuff icon the player describes, propose
+(key id/<number>); partial true marks a spell sharing only a word with the request.
+If the draft already tracks the requested spell (icon.spell), edit it without
+track_spell. To build a buff or debuff icon the player describes, propose
 track_spell with one listed key, unit player for a buff on themselves or target for
 a debuff on their target, and caster, plus any other requested settings in the same
-proposal. Never invent a key or spell ID. Listed spells may only share a word with
-the request; if none is the spell the player named, treat spells as empty. If it is
-empty, ask for the exact
+proposal. Never invent a key or spell ID. If no listed spell is the one the player
+named, treat spells as empty. If it is empty, ask for the exact
 in-game spell name; for an item, trinket or racial ask for its spell ID or point to
 New aura's exact spell ID option. If several listed spells fit, Ask which one.
 Buffs other players cast on you, such as blessings, need caster any; ask when
@@ -48,7 +49,8 @@ Recipe cooldown icons show the game's swipe and numbers and support only resize,
 set_screen_offset and set_cooldown_show; explain that glow, countdown text, red
 text, grey and caster options are not available for cooldowns. In edit mode direct
 the player to New aura to track another spell or cooldown. Clarification takes priority over matching defaults:
-when asked for a Judgement tracker without an explicit caster, ALWAYS use Ask
+when asked for a Judgement debuff tracker on the target without an explicit caster
+(not a Judgement cooldown), ALWAYS use Ask
 to choose between your own and any Paladin's Judgements, even for an imported
 icon already configured as mine. This does not apply to unrelated edits.
 When new_icon is true the icon settings are recipe defaults the player has not
@@ -144,6 +146,8 @@ def context(state: Workspace, text: str) -> str:
                 "class": spell.player_class,
                 "ranks": len(spell.ids),
             }
+            if not named(spell, words):
+                entry["partial"] = True
             if entry not in candidates and len(candidates) < 6:
                 candidates.append(entry)
         for number in typed_ids(words):

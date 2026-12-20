@@ -357,7 +357,10 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
 
         # C04: a spell ID the player typed, e.g. a trinket, is tracked exactly.
         url = start(mode="create", recipe="druid")
-        view = turn(url, "Track my trinket buff, spell ID 1234321, on me. Disappear when it ends.")
+        view = turn(
+            url,
+            "Track my trinket buff, spell ID 1234321, on me, from any caster. Disappear when it ends.",
+        )
         icon, trigger = accept(url, view)
         assert ids(trigger) == [1234321] and trigger["unit"] == "player"
         assert "class" not in icon["load"]
@@ -378,7 +381,8 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
 
         # C07: a spell with both a buff and a cooldown is asked about.
         url = start(mode="create", recipe="druid")
-        turn(url, "Make an icon for my Power Word: Shield.")
+        question = turn(url, "Make an icon for my Power Word: Shield.")["messages"][-1]["text"]
+        assert "cooldown" in question.lower()
 
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()

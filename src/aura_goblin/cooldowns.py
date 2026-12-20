@@ -132,6 +132,4 @@ def template(icon: Table) -> Table | None:
         if single not in CLASSES:
             return None
         player_class = str(single)
-    elif load and set(load) != {"use_never"}:
-        return None
     return inspect(cooldown_icon("spell", player_class, (number,), mode)).original["d"]  # type: ignore[return-value]

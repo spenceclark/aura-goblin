@@ -335,7 +335,8 @@ model never supplies spell IDs.
 - [ ] **Cooldown icons** for your own spells. Built on 2026-12-20:
   [`cooldowns.py`](src/aura_goblin/cooldowns.py) builds a Cooldown Progress
   (Spell) icon whose trigger fields match a cooldown icon Spencer exported from
-  ForeverAuras 1.4.74 and used in game; the spell is the lowest ID of its rank
+  the game with ForeverAuras 1.4.74 (it tracks 20421, Seal of Fury, so it shows
+  the shape only, not that the cooldown display works); the spell is the lowest ID of its rank
   family without exact matching, so the addon resolves the player's rank by
   name. Show modes: while on cooldown, when ready, always. Only size, position
   and the show mode are editable; timed glow and red text are left out because
@@ -343,7 +344,9 @@ model never supplies spell IDs.
   Created by **Its cooldown** in the spell picker or `track_cooldown` in chat
   (new drafts only); the Lua harness checks import, re-export and the reference
   trigger fields. Qualification adds C06 (Judgement cooldown when ready) and C07
-  (ask buff or cooldown). Open: the live run and an in-game check of a ranked
+  (ask buff or cooldown). Class-less icons accept the empty class choice the
+  game adds on export. The chat context marks word-only spell matches as
+  partial. Open: the live run and an in-game check of a ranked
   spell in combat, on cooldown and ready. Candidate: rebuild WeakAuras cooldown
   icons (classic-2) in conversion.
 - [ ] **Bars and text.**

@@ -238,6 +238,9 @@ Choose **Its cooldown** under Track for a cooldown icon instead. It uses the
 game's cooldown swipe and numbers and shows while on cooldown, when ready, or
 always; size and position are the only other settings. The spell is stored by
 one ID without exact matching, so ForeverAuras follows the rank you know.
+The rank list holds aura IDs: a cooldown icon only works when the aura shares
+its name with a spell you cast. A proc or debuff with a name of its own gives an
+icon that never changes, so check cooldown icons in game.
 
 In a new draft you can also describe the aura in chat, for example "show my
 Judgement cooldown when it is ready" or "show Blessing of Might on me from any

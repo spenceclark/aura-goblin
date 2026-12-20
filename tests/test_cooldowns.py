@@ -148,3 +148,38 @@ def test_local_commands_change_when_a_cooldown_shows():
         "Shows: When ready.",
         "Size changed from (48, 48) to (40, 40).",
     )
+
+
+def test_class_less_icons_accept_the_empty_choices_the_game_adds_on_export():
+    from aura_goblin.spells import spell_icon
+
+    game = {k: {"multi": {}} for k in ("talent", "spec", "class", "size")}
+    for paste in (
+        cooldown_icon("Spell 1234321", None, (1234321,)),
+        spell_icon(None, 1234321, target=False, own_only=False),
+    ):
+        icon = thaw(decode(paste)["d"])
+        assert icon["load"] == {}
+        exported = {**icon, "load": game}
+        assert recipe_of(exported) in ("cooldown", "spell")
+        with pytest.raises(AuraError):
+            recipe_of({**icon, "load": {**game, "class": {"multi": {"PRIEST": True}}}})
+        with pytest.raises(AuraError):
+            recipe_of({**icon, "load": {**game, "use_class": False}})
+
+
+def test_partial_matches_are_marked_for_the_model():
+    import json
+
+    from aura_goblin import inference
+
+    state = Workspace.start(Start(mode="create", recipe="druid"))
+    spells = json.loads(inference.context(state, "Show my Shadowfang Blade trinket proc on me."))[
+        "spells"
+    ]
+    assert spells == [{"key": "rogue/Blade Flurry", "class": "ROGUE", "ranks": 1, "partial": True}]
+    spells = json.loads(inference.context(state, "Track Fortitude, or spell 1234321"))["spells"]
+    assert all(s.get("partial") for s in spells[:2]) and spells[2] == {
+        "key": "id/1234321",
+        "name": None,
+    }

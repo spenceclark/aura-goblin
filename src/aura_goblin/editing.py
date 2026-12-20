@@ -160,7 +160,8 @@ _DEFAULTS: dict[str, Table] = {
         "keepAspectRatio": PACK.icon_defaults["keepAspectRatio"],
         "progressSource": {1: -1, 2: ""},
     },
-    "load": {k: {"multi": {}} for k in ("talent", "spec", "size")},
+    # The game adds empty choices on export, including class on class-less icons.
+    "load": {k: {"multi": {}} for k in ("talent", "spec", "size", "class")},
     "trigger": {
         "event": "Health",
         "subeventSuffix": "_CAST_START",
@@ -342,8 +343,6 @@ def _spell_template(icon: Table) -> Table | None:
         if single not in CLASSES:
             return None
         player_class = str(single)
-    elif load and set(load) != {"use_never"}:
-        return None
     try:
         check_ids(ids)
         made = expiry_icon(

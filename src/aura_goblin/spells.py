@@ -132,6 +132,11 @@ def _names() -> tuple[tuple[str, Spell], ...]:
     return tuple(sorted(((_words(s.name), s) for s in catalog().spells), key=lambda x: -len(x[0])))
 
 
+def named(spell: Spell, text: str) -> bool:
+    """Whether the spell's whole name appears in the text."""
+    return _words(spell.name) in _words(text)
+
+
 def find(text: str, limit: int = 6) -> list[Spell]:
     """Catalog spells whose whole name appears in the player's words, longest names first.
 
