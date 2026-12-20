@@ -414,7 +414,11 @@ model never supplies spell IDs.
   matching accepts either state, and the review says "Hid the text label."
   Locally: "hide/remove/show the name/label/text". The Lua harness imports an
   icon with both hidden. T01 is his request: all 24 live turns passed first
-  time, 119,469 tokens, USD 0.0022. Live run: 22 turns passed, 97,996
+  time, 119,469 tokens, USD 0.0022.
+  Game check by Spencer on 2026-12-20: the create, import, export, amend, import
+  loop worked well, including a HUD amended in game before export, which came
+  back into the app fine. Still open from the game: cooldown icons in all three
+  show modes, in and out of combat. Live run: 22 turns passed, 97,996
   tokens, USD 0.0017. A03.2 failed twice before that pass (a model proposal
   that differed from the approved edit), unrelated to clarify; watch it.
   Live run: all 22 turns, 98,758 tokens, USD 0.0019; about USD 0.006 today.
