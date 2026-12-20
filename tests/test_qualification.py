@@ -226,7 +226,10 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
             )
             assert r.status_code == 200 and r.json()["revision"] == 1
             actual = decode(export(url, 1))
-            assert equal(actual, wanted), "Decoded document differs from approved changes"
+            assert equal(actual, wanted), (
+                "Decoded document differs",
+                evaluation.calls[index].reply,
+            )
             return actual["d"]
 
         # A01: a fully specified request should produce only the one needed change.

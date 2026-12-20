@@ -388,8 +388,13 @@ model never supplies spell IDs.
   aura now builds the tested Judgement tracker (target only), and the prompt
   says so. His request was "add judgement icon next to it"; the model asked
   whose casts count and built a debuff. H03 now requires the aura-or-cooldown
-  question first. It passed on the 3rd prompt wording (the 2nd broke C01); the
-  example in the prompt names Judgement, so other spells may still skip it.
+  question first. A Judgement-only prompt sentence passed but would not cover
+  other spells, so `inference.clarify` now decides it in code for every spell:
+  in a new draft or group, when the player's words name neither aura nor
+  cooldown, a proposal or question about a catalog spell becomes the
+  aura-or-cooldown question, asked once. Live run: 22 turns passed, 97,996
+  tokens, USD 0.0017. A03.2 failed twice before that pass (a model proposal
+  that differed from the approved edit), unrelated to clarify; watch it.
   Live run: all 22 turns, 98,758 tokens, USD 0.0019; about USD 0.006 today.
 - [ ] **Bars and text.**
 

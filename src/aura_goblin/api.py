@@ -211,7 +211,7 @@ class Store:
             self.check_idle(db, sid)
             if state.revision != turn.base_revision or state.pending:
                 raise HTTPException(409, "The draft changed. Reload to continue.")
-            reply = result.reply
+            reply = inference.clarify(state, text, result.reply)
             state.messages.append(Message(role="user", text=text))
             if isinstance(reply, inference.Propose):
                 if reply.base_revision != state.revision:

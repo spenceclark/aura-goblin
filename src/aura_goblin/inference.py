@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal, Protocol
@@ -12,9 +13,9 @@ from pydantic_ai import Agent, UsageLimits
 from pydantic_ai.models.openrouter import OpenRouterModel, OpenRouterModelSettings
 from pydantic_ai.providers.openrouter import OpenRouterProvider
 
-from .editing import Operation
+from .editing import AddAura, Operation, TrackCooldown, TrackSpell
 from .serialization import AuraError
-from .spells import family, find, named, typed_ids
+from .spells import family, find, named, resolve, typed_ids
 from .workspace import Input, NodeView, Workspace
 
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
@@ -102,8 +103,7 @@ proposal: track_spell or track_cooldown for the first aura if it differs, then o
 add_aura per further aura (up to five), optionally ending with one arrange. arrange
 lines up the group's direct icons as a row, column or grid (columns) with spacing
 in px. Ask before adding when the spell, unit, caster or aura-versus-cooldown is
-unclear, as for a single aura. A bare "add a Judgement icon" names neither aura
-nor cooldown, so ask that first: its debuffs on your target, or its cooldown? Once the draft is a group, and in any imported group,
+unclear, as for a single aura. Once the draft is a group, and in any imported group,
 never use track_spell or track_cooldown: add another aura with add_aura instead.
 In a group add_aura and arrange target root and go in their own proposal, without
 edits to existing displays."""
@@ -275,3 +275,49 @@ def configured() -> Assistant | None:
     if os.getenv("OPENROUTER_MODEL", MODEL) != MODEL:
         return None
     return DeepSeek(key)
+
+
+# Many spells share a name with the aura they leave. Words that settle which one is meant.
+AURA_WORDS = re.compile(
+    r"\b(buffs?|debuffs?|auras?|procs?|on (me|myself|you|yourself|(my |the |your )?target)"
+    r"|expir\w*|ends?|ending|drops? off|falls? off|disappear\w*|duration|stacks?|uptime"
+    r"|missing|active|applied)\b"
+)
+COOLDOWN_WORDS = re.compile(
+    r"\b(cooldowns?|cds?|ready|recharg\w*|usable|available|cast (it )?again)\b"
+)
+
+
+def clarify(state: Workspace, text: str, reply: Reply) -> Reply:
+    """Ask aura or cooldown first when the player named a spell with neither.
+
+    The model often reads a bare "Judgement icon" as the aura and asks something else. This
+    holds whatever the spell, so it is decided here rather than by prompt wording.
+    """
+    if state.mode != "create" and not state.node_views():
+        return reply
+    said = " ".join([text, *(m.text for m in state.ai_history if m.role == "user")]).lower()
+    if AURA_WORDS.search(said) or COOLDOWN_WORDS.search(said):
+        return reply
+    asked = [m.text for m in state.ai_history if m.role == "assistant"]
+    if asked and "cooldown" in asked[-1].lower():
+        return reply  # The player has answered this question already, in their own words.
+    keys: list[str] = []
+    if isinstance(reply, Propose):
+        keys = [
+            op.spell
+            for op in reply.operations
+            if isinstance(op, AddAura | TrackSpell | TrackCooldown)
+            and not op.spell.startswith("id/")
+        ]
+    elif isinstance(reply, Ask) and "cooldown" not in reply.question.lower():
+        keys = [spell.key for spell in find(text) if named(spell, text)][:1]
+    if not keys:
+        return reply
+    if keys[0] == "paladin/Judgement":
+        return Ask(question="Track Judgement's debuffs on your target, or its cooldown?")
+    label = resolve(keys[0])[0]
+    return Ask(
+        question=f"Track {label} as an aura (a buff or debuff while it is up),"
+        " or its cooldown (when you can cast it again)?"
+    )
