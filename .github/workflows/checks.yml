@@ -38,3 +38,5 @@ jobs:
         run: uv run python tools/reference.py --fetch
       - name: Check versioned compatibility data against pinned sources
         run: uv run python tools/build_pack.py --fetch --check
+      - name: Verify generated native capability catalogue
+        run: uv run python tools/build_catalogue.py --fetch --check

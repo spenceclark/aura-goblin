@@ -17,7 +17,7 @@ def test_paladin_import_matches_recipe_with_fresh_uids() -> None:
         return [doc.original["d"], *doc.original["c"].values()]
 
     for a, b in zip(records(saved), records(fresh), strict=True):
-        assert equal(a, {**b, "uid": a["uid"]})
+        assert equal(a, {**b, "uid": a["uid"], "id": "AuraGoblin - " + b["id"]})
         assert a["load"]["use_class"] is True
         assert a["load"]["class"]["single"] == "PALADIN"
         assert not any(a["actions"].values())

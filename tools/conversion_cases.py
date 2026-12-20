@@ -54,6 +54,40 @@ def _triggers(*triggers):
     return {**table, "activeTriggerMode": -10, "disjunctive": "all"}
 
 
+def cooldown_group() -> str:
+    """Synthetic Classic-shaped 5.22.1 spell timers with all three visibility modes."""
+    group = _display("Spell timers", "group", xOffset=10, yOffset=-80)
+    children = {}
+    for index, (spell, mode) in enumerate(
+        ((20271, "showOnCooldown"), (20473, "showOnReady"), (853, "showAlways")), 1
+    ):
+        trigger = {
+            "type": "spell",
+            "event": "Cooldown Progress (Spell)",
+            "unit": "player",
+            "debuffType": "HELPFUL",
+            "names": {},
+            "spellIds": {},
+            "subeventPrefix": "SPELL",
+            "subeventSuffix": "_CAST_START",
+            "spellName": spell,
+            "use_spellName": True,
+            "use_track": True,
+            "use_genericShowOn": True,
+            "genericShowOn": mode,
+        }
+        children[index] = _display(
+            f"Timer {index}",
+            "icon",
+            triggers=_triggers(trigger),
+            cooldown=True,
+            inverse=True,
+            xOffset=44 * (index - 1),
+            yOffset=2,
+        )
+    return encode({"m": "d", "v": 1421, "s": "5.22.1", "d": group, "c": children})
+
+
 def weakauras_group() -> str:
     group = _display("Fury Pack", "group", xOffset=-200, yOffset=100)
     text = _display(

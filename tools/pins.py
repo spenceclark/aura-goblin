@@ -72,8 +72,29 @@ MIGRATION = {
 }
 
 
+# The builder has its own release ID. Adding inputs here must not repin the M1 pack.
+CATALOGUE = {
+    "DefaultOptions": (ADDON, "cf95d535fe8b20ac9391ed71d73fc3f941a9b586f74a2e4e0eb623a452e83436"),
+    "DurationText": (ADDON, "70c6a8e00dda2becda45f29d4624cff258b484a1729312303e896601c61e071e"),
+    "Prototypes": (ADDON, "13fe2cfb870f2ab6826b8d0c889b446db2229917252253407ab21313c4d620f6"),
+    "Types": (ADDON, "582eb30e8653e86e84b60440956a0c49c5d5798bd630c603b14bf637b1e3a128"),
+    "AuraBar": (
+        ADDON + "/RegionTypes",
+        "0ace05f0b5642bd53f638b49fe2b8a6c709f127b704a948b6b592277c2958950",
+    ),
+    "Glow": (
+        ADDON + "/SubRegionTypes",
+        "45c7697a360d33d353d468a837e507b4f722acd8a5148e2348337724ecaf122e",
+    ),
+    "TriggerSecretWarnings": (
+        ADDON + "Options",
+        "be7f4ba372d24bcccdc2d23956da0d9b580024237e3478e5e6c0b3b9922975c2",
+    ),
+}
+
+
 def source(name: str, fetch: bool) -> bytes:
-    repo, digest = SOURCES[name] if name in SOURCES else MIGRATION[name]
+    repo, digest = (SOURCES | MIGRATION | CATALOGUE)[name]
     path = CACHE / f"{name}.lua"
     if fetch:
         with urllib.request.urlopen(f"{BASE}{repo}/{path.name}", timeout=30) as response:

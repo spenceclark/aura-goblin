@@ -73,7 +73,7 @@ class Admission:
         if (
             path not in IMPORT_PATHS
             and not path.startswith("/sessions/")
-            and path != "/compatibility"
+            and path not in ("/compatibility", "/catalogue/icon")
         ):
             await self.app(scope, receive, send)
             return

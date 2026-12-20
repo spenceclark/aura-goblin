@@ -1,6 +1,5 @@
 """Compare full and incremental HUDs against the same decoded reference document."""
 
-from collections.abc import Mapping
 from time import monotonic
 
 import pytest
@@ -85,10 +84,14 @@ def reference(case):
     ).original
 
 
-def without_uids(value):
-    if isinstance(value, Mapping):
-        return {k: without_uids(v) for k, v in value.items() if k != "uid"}
-    return value
+def without_identities(hud):
+    def settings(row):
+        assert row["id"].strip() and "AuraGoblin" not in row["id"]
+        return {k: v for k, v in row.items() if k not in {"uid", "id"}}
+
+    assert hud["d"]["id"] != "HUD"
+    assert len({row["id"] for row in [hud["d"], *hud["c"].values()]}) == 5
+    return {**hud, "d": settings(hud["d"]), "c": {i: settings(row) for i, row in hud["c"].items()}}
 
 
 @pytest.mark.parametrize("case", LAST)
@@ -141,6 +144,11 @@ def test_live_hud(tmp_path, monkeypatch, pytestconfig, case, incremental):
             assert response.status_code == 200, response.json().get("detail")
             view = response.json()
             assert view["pending"], view["messages"][-1]["text"]
+            design = calls[-1].reply.design
+            assert all(icon.display_name for icon in design.icons)
+            if not incremental or rev == 1:
+                assert design.group_name
+            print("Reviewed names", view["pending"]["names"])
             decision = client.post(
                 url + "/decisions",
                 json=dict(
@@ -152,6 +160,12 @@ def test_live_hud(tmp_path, monkeypatch, pytestconfig, case, incremental):
             assert decision.status_code == 200 and decision.json()["revision"] == rev + 1
             export = client.post(url + "/export", json={"base_revision": rev + 1})
             hud = decode(export.json()["paste"])
+            if not incremental or rev == 1:
+                assert hud["d"]["id"] == design.group_name
+            rows = list(hud["c"].values()) if "c" in hud else [hud["d"]]
+            assert [r["id"] for r in rows[-len(design.icons) :]] == [
+                icon.display_name for icon in design.icons
+            ]
             assert len(hud.get("c", {1: hud["d"]})) == (rev + 1 if incremental else 4)
     assert len(calls) == len(turns)
     assert (hud["d"]["xOffset"], hud["d"]["yOffset"]) == (0, -120)
@@ -161,4 +175,4 @@ def test_live_hud(tmp_path, monkeypatch, pytestconfig, case, incremental):
         (112, 0),
         (168, 0),
     ]
-    assert equal(without_uids(hud), without_uids(reference(case)))
+    assert equal(without_identities(hud), without_identities(reference(case)))

@@ -162,8 +162,11 @@ def test_blank_tool_schema_allows_conversation_and_only_genuine_creation():
 
     asyncio.run(exercise())
     no_keys, with_keys = schemas
-    assert set(no_keys["$defs"]) == {"Ask", "Explain"}
-    assert "choices" not in no_keys["$defs"]["Ask"]["properties"]
+    # A player can still select equipment or an item without a spell match.
+    limited = no_keys["$defs"]
+    assert "Aura" not in limited and "Create" in limited
+    assert "spell" not in limited["Cooldown"]["properties"]
+    assert "source" in limited["Cooldown"]["required"]
     for owner in ("Choice", "Propose"):
         design = with_keys["$defs"][owner]["properties"]["design"]
         assert set(design["discriminator"]["mapping"]) == {"create"}

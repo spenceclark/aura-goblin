@@ -1,11 +1,10 @@
-"""Local compatibility spike commands."""
+"""Offline commands for creating, inspecting and editing ForeverAuras displays."""
 
 import argparse
 import sys
 
 from pydantic import ValidationError
 
-from .candidate import moonfire, rejuvenation
 from .codec import MAX_PASTE
 from .editing import (
     Caster,
@@ -20,14 +19,15 @@ from .editing import (
 )
 from .history import History, compare
 from .imports import ImportRunner, WorkerBusy, WorkerUnavailable
-from .paladin import judgement_icon, seal_icon, seal_tracker
+from .paladin import seal_tracker
+from .recipes import RECIPES
 from .serialization import AuraError
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="AuraGoblin offline engine")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in ("druid", "candidate", "paladin", "seal", "moonfire", "judgement", "inspect"):
+    for name in (*RECIPES, "candidate", "paladin", "inspect"):
         commands.add_parser(name)
     edit = commands.add_parser("edit", help="Read an icon or group from standard input")
     edit.add_argument(
@@ -42,17 +42,16 @@ def main() -> None:
     edit.add_argument("--red-below", type=int, metavar="SECONDS", help="0 removes red warning")
     args = parser.parse_args()
     try:
-        if args.command in ("druid", "candidate"):
-            print("Druid Rejuvenation. Review before importing.", file=sys.stderr)
-            print(rejuvenation())
-        elif args.command in ("moonfire", "judgement"):
-            print(moonfire() if args.command == "moonfire" else judgement_icon())
+        recipe = "druid" if args.command == "candidate" else args.command
+        if recipe in RECIPES:
+            if recipe == "druid":
+                print("Druid Rejuvenation. Review before importing.", file=sys.stderr)
+            elif recipe == "seal":
+                print("Standalone Paladin Seal. Review before importing.", file=sys.stderr)
+            print(RECIPES[recipe]())
         elif args.command == "paladin":
             print("Paladin seal tracker. Review before importing.", file=sys.stderr)
             print(seal_tracker())
-        elif args.command == "seal":
-            print("Standalone Paladin Seal. Review before importing.", file=sys.stderr)
-            print(seal_icon())
         elif args.command == "edit":
             operations: list[Operation] = []
             if args.size:

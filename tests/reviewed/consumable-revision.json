@@ -1,0 +1,128 @@
+{
+  "criteria": "Keep an always-visible row with the new item timers and each item's own bag quantity. Use the base Healthstone item for the fourth display.",
+  "expected": "propose",
+  "members": [
+    {
+      "source": {
+        "item_id": 3928,
+        "type": "item"
+      },
+      "summary": {
+        "inventory_count": 3928,
+        "show": "always"
+      }
+    },
+    {
+      "source": {
+        "item_id": 6149,
+        "type": "item"
+      },
+      "summary": {
+        "inventory_count": 6149,
+        "show": "always"
+      }
+    },
+    {
+      "source": {
+        "item_id": 8545,
+        "type": "item"
+      },
+      "summary": {
+        "inventory_count": 8545,
+        "show": "always"
+      }
+    },
+    {
+      "source": {
+        "item_id": 5509,
+        "type": "item"
+      },
+      "summary": {
+        "inventory_count": 5509,
+        "show": "always"
+      }
+    }
+  ],
+  "offline": {
+    "base_revision": 1,
+    "design": {
+      "add": [
+        {
+          "inventory_count": 5509,
+          "show": "always",
+          "source": {
+            "item_id": 5509,
+            "type": "item"
+          },
+          "type": "cooldown"
+        }
+      ],
+      "edits": [
+        {
+          "source": {
+            "item_id": 3928,
+            "type": "item"
+          },
+          "target": "node_2",
+          "type": "edit"
+        },
+        {
+          "source": {
+            "item_id": 6149,
+            "type": "item"
+          },
+          "target": "node_3",
+          "type": "edit"
+        },
+        {
+          "source": {
+            "item_id": 8545,
+            "type": "item"
+          },
+          "target": "node_4",
+          "type": "edit"
+        }
+      ],
+      "type": "revise"
+    },
+    "kind": "propose"
+  },
+  "offline_queries": [
+    "Superior Healing Potion"
+  ],
+  "request": "Switch those to superior health potion, greater mana potion and heavy mageweave bandage in order. Add a Healthstone in fourth place.",
+  "source": "synthetic:consumable-hud-revision",
+  "stage": "regression",
+  "starter": {
+    "icons": [
+      {
+        "inventory_count": 13446,
+        "show": "always",
+        "source": {
+          "item_id": 13446,
+          "type": "item"
+        },
+        "type": "cooldown"
+      },
+      {
+        "inventory_count": 13444,
+        "show": "always",
+        "source": {
+          "item_id": 13444,
+          "type": "item"
+        },
+        "type": "cooldown"
+      },
+      {
+        "inventory_count": 14530,
+        "show": "always",
+        "source": {
+          "item_id": 14530,
+          "type": "item"
+        },
+        "type": "cooldown"
+      }
+    ],
+    "type": "create"
+  }
+}

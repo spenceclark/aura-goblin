@@ -2,35 +2,36 @@
 
 Nothing here runs or sends imported code. A WeakAuras display is never carried over as is:
 its schema numbers overlap the ones ForeverAuras uses for its own migrations, so only a
-display rebuilt from a tested template survives. A ForeverAuras display of the pinned
-version is kept when it has no custom code at all.
+display rebuilt from a tested template survives. A ForeverAuras display with a supported
+schema is kept when it has no custom code at all.
 """
 
 import hashlib
 import json
-import secrets
 from collections.abc import Mapping
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import catalogue, cooldowns, layouts
 from .candidate import expiry_icon
-from .codec import ALPHABET, encode
+from .codec import encode
 from .compatibility import PACK
 from .copies import frame_targets, make_copy, records
 from .custom_code import findings as code_findings
 from .document import GROUPS, Document, inspect
 from .editing import Visibility, as_table, edit_icon
-from .groups import Node, nodes, validate_group
-from .provenance import provenance
+from .groups import Node, nodes, validate_group, validate_standalone
+from .provenance import envelope_issue, provenance, schema_issue
 from .serialization import AuraError, MutableTable, Table, Value
+from .spells import CLASSES
 from .validation import Digest
 
 type Verdict = Literal["keep", "rebuild", "choose", "unsupported", "unknown"]
 type Choice = Literal["keep", "rebuild", "omit"]
 
 MAX_DISPLAYS = 128
-MAX_REASONS = 10
+MAX_REASONS = 16
 OPTIONS: dict[Verdict, tuple[Choice, ...]] = {
     "keep": ("keep", "omit"),
     "rebuild": ("rebuild", "omit"),
@@ -87,13 +88,24 @@ class ConvertRequest(BaseModel):
     choices: dict[str, Choice] = Field(max_length=MAX_DISPLAYS)
 
 
-class _Rebuild(BaseModel):
+class _AuraRebuild(BaseModel):
     model_config = ConfigDict(frozen=True)
     spell_ids: tuple[int, ...]
     target: bool
     own_only: bool
     show: Show
     player_class: str | None
+
+
+class _SpellCooldown(BaseModel):
+    model_config = ConfigDict(frozen=True)
+    spell_id: int
+    show: cooldowns.Show
+    player_class: str | None
+    load: dict[str, bool]
+
+
+type _Rebuild = _AuraRebuild | _SpellCooldown
 
 
 def _parents(doc: Document, tree: tuple[Node, ...]) -> dict[str, str | None]:
@@ -191,7 +203,7 @@ def _load(row: Table) -> tuple[str | None, list[str]]:
     A WeakAuras multiselect is off when nil, single when true and multiple when false;
     a tristate false means "not". Either way a present false still filters.
     """
-    load = as_table(row.get("load"))
+    load = as_table(row.get("load", {}))
     # Lua tables hold no nil, so any present use_ key filters.
     other = sorted(
         key[4:]
@@ -212,7 +224,11 @@ def _load(row: Table) -> tuple[str | None, list[str]]:
     single = chosen.get("single")
     if mode is True and isinstance(single, str) and single.isupper():
         return single, losses
-    picked = [k for k in as_table(chosen.get("multi")) if isinstance(k, str)]
+    picked = [
+        k
+        for k, enabled in as_table(chosen.get("multi", {})).items()
+        if isinstance(k, str) and enabled is True
+    ]
     if mode is False and len(picked) == 1 and picked[0].isupper():
         return picked[0], losses
     return None, [*losses, "Its class load setting is not carried over."]
@@ -245,7 +261,169 @@ def _conditions(row: Table) -> str:
     return "Its conditions (" + ", ".join(effects[:5]) + " changes) are not carried over."
 
 
-def _buff_rebuild(row: Table, stored_code: bool) -> tuple[_Rebuild | None, list[str], list[str]]:
+def _icon_losses(row: Table, losses: list[str]) -> str | None:
+    """Collect shared template losses and return the preserved class restriction."""
+    if next(frame_targets(row), None) is not None:
+        losses.append("Its anchor to or glow on another display is not carried over.")
+    player_class, load_losses = _load(row)
+    losses.extend(load_losses)
+    if as_table(row.get("conditions", {})):
+        losses.append(_conditions(row))
+    actions = as_table(row.get("actions", {}))
+    if any(
+        isinstance(k, str) and k.startswith("do_") and k != "do_custom" and v is True
+        for phase in ("init", "start", "finish")
+        for k, v in as_table(actions.get(phase, {})).items()
+    ):
+        losses.append("Its sounds, messages or glows on show and hide are not carried over.")
+    losses.extend(position_losses(row))
+    return player_class
+
+
+# WeakAuras 5.22.1 Prototypes.lua, Cooldown Progress (Spell). These fields
+# are either shared with the native FA trigger or inactive editor metadata.
+_SPELL_FIELDS = frozenset(
+    {
+        "type",
+        "event",
+        "unit",
+        "debuffType",
+        "subeventPrefix",
+        "subeventSuffix",
+        "names",
+        "spellIds",
+        "spellName",
+        "realSpellName",
+        "use_spellName",
+        "genericShowOn",
+        "use_genericShowOn",
+        "use_track",
+        "track",
+        "use_alwaystrue",
+    }
+)
+_INACTIVE_FLAGS = frozenset(
+    {
+        "use_exact_spellName",
+        "use_ignoreoverride",
+        "use_ignoreSpellKnown",
+        "use_trackcharge",
+        "use_matchedRune",
+        "use_showgcd",
+        "use_showlossofcontrol",
+    }
+)
+
+
+def _spell_rebuild(
+    row: Table, trigger: Table, stored_code: bool
+) -> tuple[_SpellCooldown | None, list[str], list[str]]:
+    triggers = as_table(row["triggers"])
+    if (
+        set(triggers) - {1, "activeTriggerMode", "disjunctive"}
+        or 1 not in triggers
+        or triggers.get("disjunctive", "all") not in ("all", "any")
+        or triggers.get("activeTriggerMode", -10) not in (-10, 1)
+        or set(as_table(triggers[1])) - {"trigger", "untrigger"}
+        or as_table(triggers[1]).get("untrigger", {}) != {}
+    ):
+        return (
+            None,
+            [],
+            [
+                "Spell cooldowns require one trigger without additional activation or untrigger rules."
+            ],
+        )
+    try:
+        number = cooldowns.spell_id(row)
+    except AuraError:
+        return None, [], ["Rebuilding a spell cooldown requires a positive numeric spell ID."]
+    try:
+        mode = cooldowns.show(row)
+    except AuraError:
+        return None, [], ["Its cooldown visibility setting has no tested equivalent."]
+    if (
+        trigger.get("unit", "player") != "player"
+        or trigger.get("track", "auto") != "auto"
+        or any(
+            trigger.get(key, True) is not True
+            for key in ("use_spellName", "use_genericShowOn", "use_track", "use_alwaystrue")
+        )
+        or trigger.get("names", {}) != {}
+        or trigger.get("spellIds", {}) != {}
+    ):
+        return None, [], ["Only automatic player spell cooldowns with one spell ID can be rebuilt."]
+    unknown = sorted(
+        str(k)
+        for k, v in trigger.items()
+        if k not in _SPELL_FIELDS and not (k in _INACTIVE_FLAGS and v is False)
+    )
+    if unknown:
+        return None, [], [f"Unsupported cooldown settings include {_field_list(unknown)}."]
+    losses: list[str] = []
+    # Both pinned load prototypes use the same tristates. False actively
+    # excludes a state, so retain it alongside true and keep Never load.
+    remaining = dict(as_table(row.get("load", {})))
+    flags: dict[str, bool] = {}
+    for field in ("use_never", *(catalogue.load_field(key) for key in catalogue.LOAD_IDS)):
+        if field in remaining:
+            value = remaining.pop(field)
+            if type(value) is not bool:
+                return None, [], ["Its player load settings require boolean values."]
+            flags[field] = value
+    player_class = _icon_losses({**row, "load": remaining}, losses)
+    if player_class and player_class not in CLASSES:
+        return None, [], ["This class restriction is unavailable on the target client."]
+    if row.get("cooldown") is False or row.get("inverse") is False:
+        losses.append(
+            "The copy uses the standard countdown swipe in place of its previous swipe settings."
+        )
+    if as_table(row.get("subRegions", {})):
+        losses.append("Extra display elements such as custom labels and charge counts are omitted.")
+    if any(
+        as_table(phase).get("type", "none") != "none"
+        for phase in as_table(row.get("animation", {})).values()
+    ):
+        losses.append("Display animations are omitted.")
+    notes = [
+        f"Rebuild spell {number} as a player cooldown. {cooldowns.SHOW_LABEL[mode]}.",
+        "The copy uses the standard cooldown style and follows your learned rank and spell overrides.",
+        "Cast the spell in combat and check that the swipe and visibility follow its cooldown. The client can restrict timer data.",
+    ]
+    if mode == "always":
+        notes.append("When timer data is hidden, ForeverAuras can still display the spell icon.")
+    if flags.get("use_never"):
+        notes.append("Never load stays enabled. Disable it before testing the cooldown.")
+    if stored_code:
+        notes.append("Unused stored code is omitted.")
+    return (
+        _SpellCooldown(spell_id=number, show=mode, player_class=player_class, load=flags),
+        losses,
+        notes,
+    )
+
+
+def _wa_rebuild(
+    row: Table, stored_code: bool, version: str | None
+) -> tuple[_Rebuild | None, list[str], list[str]]:
+    if row.get("regionType") == "icon":
+        for key, entry in as_table(row.get("triggers", {})).items():
+            if type(key) is int:
+                trigger = as_table(as_table(entry).get("trigger"))
+                if trigger.get("type") == "spell" and trigger.get("event") == cooldowns.EVENT:
+                    if not version or not version.startswith("5."):
+                        return (
+                            None,
+                            [],
+                            ["Only WeakAuras 5.x spell cooldown layouts have been checked."],
+                        )
+                    return _spell_rebuild(row, trigger, stored_code)
+    return _buff_rebuild(row, stored_code)
+
+
+def _buff_rebuild(
+    row: Table, stored_code: bool
+) -> tuple[_AuraRebuild | None, list[str], list[str]]:
     """A WeakAuras buff or debuff icon that maps onto the tested Modern icon template.
 
     Returns the plan, what the rebuilt icon drops and plain notes about it.
@@ -296,20 +474,7 @@ def _buff_rebuild(row: Table, stored_code: bool) -> tuple[_Rebuild | None, list[
     show = _SHOW.get(str(aura.get("matchesShowOn", "showOnActive")))
     if show is None:
         return None, [], ["Its show setting has no tested equivalent."]
-    if next(frame_targets(row), None) is not None:
-        losses.append("Its anchor to or glow on another display is not carried over.")
-    player_class, load_losses = _load(row)
-    losses.extend(load_losses)
-    if as_table(row.get("conditions")):
-        losses.append(_conditions(row))
-    actions = as_table(row.get("actions"))
-    if any(
-        isinstance(k, str) and k.startswith("do_") and k != "do_custom" and v is True
-        for phase in ("start", "finish")
-        for k, v in as_table(actions.get(phase)).items()
-    ):
-        losses.append("Its sounds, messages or glows on show and hide are not carried over.")
-    losses.extend(position_losses(row))
+    player_class = _icon_losses(row, losses)
     notes = [
         "Rebuilt as a Modern aura icon for spell "
         + ", ".join(str(i) for i in ids[:4])
@@ -326,7 +491,7 @@ def _buff_rebuild(row: Table, stored_code: bool) -> tuple[_Rebuild | None, list[
         notes.append("Unused stored code is not carried over.")
     if show != "missing":
         notes.append("Adds a glow when under 5 seconds remain.")
-    rebuild = _Rebuild(
+    rebuild = _AuraRebuild(
         spell_ids=ids,
         target=unit == "target",
         own_only=owner is True,
@@ -361,7 +526,10 @@ def _old_aura_rebuild(row: Table) -> tuple[_Rebuild | None, list[str], list[str]
 
 
 def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
+    if doc.newer_schema:
+        raise AuraError("Conversion cannot rebuild displays from an unverified schema.")
     source = provenance(doc)
+    metadata_issue = envelope_issue(doc) if source == "foreverauras" else None
     tree = nodes(doc)
     if len(tree) > MAX_DISPLAYS:
         raise AuraError(f"Conversion supports up to {MAX_DISPLAYS} displays.")
@@ -390,10 +558,10 @@ def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
             if found:
                 verdict = "unsupported"
                 reasons.extend(dict.fromkeys(message for _, message in found))
-            elif (
-                doc.addon_version in PACK.accepted
-                and node.display.internal_version == PACK.schema_version
-            ):
+            elif issue := metadata_issue or schema_issue(node.display):
+                verdict = "unknown"
+                reasons.append(issue)
+            else:
                 rebuild, losses, notes = _old_aura_rebuild(row)
                 if rebuild is None:
                     verdict = "keep"
@@ -403,11 +571,6 @@ def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
                     verdict = "choose" if losses else "rebuild"
                     reasons[:0] = losses
                     reasons.extend(notes)
-            else:
-                verdict = "unknown"
-                reasons.append(
-                    "Exported by an older ForeverAuras version. Re-export it from 1.4.73."
-                )
         elif container:
             if active:
                 verdict = "unsupported"
@@ -427,7 +590,7 @@ def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
             reasons.append("Custom Lua: it is not run, converted or sent to a model.")
             reasons.extend(dict.fromkeys(active))
         else:
-            rebuild, losses, notes = _buff_rebuild(row, bool(found))
+            rebuild, losses, notes = _wa_rebuild(row, bool(found), doc.addon_version)
             # Losses first, so a capped list never hides one.
             reasons[:0] = losses
             reasons.extend(notes)
@@ -443,7 +606,7 @@ def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
         result.append(
             ChildFinding(
                 node=node.id,
-                label=node.label,
+                label=node.label if node.position or container else "Display 1",
                 region=node.display.region,
                 container=container,
                 verdict=verdict,
@@ -456,7 +619,12 @@ def _assess(doc: Document) -> tuple[Conversion, dict[str, _Rebuild]]:
     root = result[0]
     blocked = None
     if not root.container:
-        blocked = "Convert a group. Single displays use the rebuild offer on the inspection report."
+        if source != "weakauras" or not isinstance(rebuilds.get(root.node), _SpellCooldown):
+            blocked = (
+                root.reasons[0]
+                if not root.options and root.reasons
+                else "Only supported standalone spell cooldowns can be converted."
+            )
     elif not root.options:
         blocked = f"The top group cannot be carried over: {root.reasons[0] if root.reasons else root.verdict}"
     else:
@@ -513,7 +681,8 @@ def _check_choices(
     if conversion.blocked:
         raise AuraError(conversion.blocked)
     by_id = {f.node: f for f in conversion.findings}
-    expected = {f.node for f in conversion.findings[1:]}
+    members = conversion.findings[1:] if conversion.findings[0].container else conversion.findings
+    expected = {f.node for f in members}
     if set(choices) != expected:
         raise AuraError("Choose keep, rebuild or omit for every display before converting.")
     for node, choice in choices.items():
@@ -533,17 +702,10 @@ def _check_choices(
         raise AuraError(
             "Omit these too or keep what they depend on: " + " ".join(problems[:5]) + more
         )
-    survivors = [f for f in conversion.findings[1:] if f.node not in omitted and not f.container]
+    survivors = [f for f in members if f.node not in omitted and not f.container]
     if not survivors:
         raise AuraError("Every display would be omitted, so there is nothing to copy.")
     return omitted
-
-
-def _fresh_uid(taken: set[str]) -> str:
-    while (uid := "".join(secrets.choice(ALPHABET) for _ in range(11))) in taken:
-        pass
-    taken.add(uid)
-    return uid
 
 
 def _converted_name(name: str, taken: set[str]) -> str:
@@ -567,22 +729,30 @@ def _number(value: float) -> int | float:
 
 def _build_icon(node: Node, plan: _Rebuild) -> MutableTable:
     """A tested Modern icon at the source display's size."""
-    made = as_table(
-        inspect(
-            expiry_icon(
-                node.display.name,
-                plan.player_class,
-                plan.spell_ids,
-                own_only=plan.own_only,
-                target=plan.target,
-            )
-        ).original["d"]
-    )
-    if plan.show != "active":
+    if isinstance(plan, _SpellCooldown):
+        paste = cooldowns.cooldown_icon("Spell", plan.player_class, (plan.spell_id,), plan.show)
+    else:
+        paste = expiry_icon(
+            node.display.name,
+            plan.player_class,
+            plan.spell_ids,
+            own_only=plan.own_only,
+            target=plan.target,
+        )
+    made = as_table(inspect(paste).original["d"])
+    if isinstance(plan, _AuraRebuild) and plan.show != "active":
         made = edit_icon(made, (Visibility(op="set_visibility", mode=plan.show),))
     icon: MutableTable = dict(made)
+    if isinstance(plan, _SpellCooldown):
+        icon["load"] = {**as_table(icon["load"]), **plan.load}
     width, height = node.data.get("width"), node.data.get("height")
-    if isinstance(width, int | float) and isinstance(height, int | float) and width > 0 < height:
+    if (
+        isinstance(width, int | float)
+        and not isinstance(width, bool)
+        and isinstance(height, int | float)
+        and not isinstance(height, bool)
+        and width > 0 < height
+    ):
         icon["width"], icon["height"] = width, height
     return icon
 
@@ -599,24 +769,21 @@ def _rebuild_weakauras(
     by_id = {node.id: node for node in tree}
     root = tree[0]
     group_name = _converted_name(root.display.name, taken)
-    group: MutableTable = {
-        "id": group_name,
-        "uid": _fresh_uid(uids),
-        "internalVersion": PACK.schema_version,
-        "tocversion": PACK.interface,
-        "regionType": "group",
-        "anchorFrameType": "SCREEN",
-        "anchorPoint": "CENTER",
-        "selfPoint": "CENTER",
-        "xOffset": _number(_offset(root.data, "xOffset")),
-        "yOffset": _number(_offset(root.data, "yOffset")),
-        "load": {},
-        "triggers": {},
-        "conditions": {},
-        "actions": {"init": {}, "start": {}, "finish": {}},
-        "animation": {phase: {"type": "none"} for phase in ("start", "main", "finish")},
-        "information": {},
-    }
+    if root.display.region == "icon":
+        single = _build_icon(root, rebuilds[root.id])
+        single.update(
+            id=group_name,
+            uid=layouts.fresh_uid(uids),
+            xOffset=_number(_offset(root.data, "xOffset")),
+            yOffset=_number(_offset(root.data, "yOffset")),
+        )
+        return encode({"m": "d", "v": 1421, "s": PACK.addon, "d": single})
+    group = layouts.group(
+        group_name,
+        _number(_offset(root.data, "xOffset")),
+        _number(_offset(root.data, "yOffset")),
+        taken=uids,
+    )
     children: MutableTable = {}
     for node in tree[1:]:
         if node.id in omitted or node.id not in rebuilds:
@@ -632,7 +799,7 @@ def _rebuild_weakauras(
         icon.update(
             {
                 "id": _converted_name(node.display.name, taken),
-                "uid": _fresh_uid(uids),
+                "uid": layouts.fresh_uid(uids),
                 "xOffset": _number(x),
                 "yOffset": _number(y),
             }
@@ -676,7 +843,7 @@ def _strip_foreverauras(
     envelope: MutableTable = {
         "m": "d",
         "v": doc.transmission if nested else 1421,
-        "s": PACK.addon,
+        "s": doc.original["s"],
         "d": kept[0],
         "c": dict(enumerate(kept[1:], 1)),
     }
@@ -691,14 +858,17 @@ def convert(doc: Document, choices: Mapping[str, Choice], review_id: str) -> Res
     tree = nodes(doc)
     parents = _parents(doc, tree)
     omitted = _check_choices(conversion, parents, choices)
-    labels = {node.id: node.label for node in tree}
+    labels = {finding.node: finding.label for finding in conversion.findings}
     if conversion.provenance == "weakauras":
         paste = _rebuild_weakauras(doc, tree, parents, omitted, rebuilds)
         result = inspect(paste)
     else:
         chosen = {n: plan for n, plan in rebuilds.items() if choices.get(n) == "rebuild"}
         result = make_copy(inspect(_strip_foreverauras(doc, tree, omitted, chosen)))
-    validate_group(result)
+    if result.displays[0].region in GROUPS:
+        validate_group(result)
+    else:
+        validate_standalone(result)
     # Recheck references after omissions: nothing may point at an omitted display.
     names = {d.name for d in result.displays}
     for row in records(result.original):

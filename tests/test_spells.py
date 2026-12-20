@@ -63,7 +63,7 @@ def test_spell_icon_tracks_every_rank_and_is_editable():
 
 def test_exact_spell_id_icon_has_no_class_and_names_itself_safely():
     icon = icon_of(spell_icon(None, 1234321, target=True, own_only=True))
-    assert icon["id"] == "Spell 1234321 • AuraGoblin" and icon["load"] == {}
+    assert icon["id"] == "Spell 1234321" and icon["load"] == {}
     assert recipe_of(icon) == "spell"
     assert "spell 1234321 on your target (your casts only)" in summarize(icon, None).description
 
@@ -152,11 +152,8 @@ def test_chat_can_point_a_new_draft_at_a_catalog_spell():
     state.propose(Proposal(base_revision=0, operations=(op,)))
     assert state.empty and state.pending and "Blessing of Might" in state.pending.changes[0]
     icon = decode(state.apply(state.proposal))["d"]
-    assert (
-        icon["id"] == "Blessing of Might • AuraGoblin"
-        and icon["load"]["class"]["single"] == "PALADIN"
-    )
-    assert icon["width"] == 48 and icon["conditions"][1]["check"]["value"] == 5
+    assert icon["id"] == "Blessing of Might" and icon["load"]["class"]["single"] == "PALADIN"
+    assert icon["width"] == 48 and icon["conditions"] == {}
     assert summarize(icon, None).spell == "Blessing of Might"
 
 

@@ -37,7 +37,10 @@ def test_create_position_is_a_screen_default_and_can_be_overridden(icons, positi
     data = json.loads(ai.context(state, "Judgement"))
     default = data["capabilities"]["creation_defaults"]["position"]
     assert default == {"x": 0, "y": -120}
-    assert data["capabilities"]["creation_defaults"]["aura"]["countdown"]["red_below"] is None
+    assert data["capabilities"]["creation_defaults"]["aura"] == {
+        "countdown": None,
+        "glow_below": None,
+    }
     propose(state, type="create", icons=icons, **({"position": position} if position else {}))
     result = decide(state)
     root = result["d"]
@@ -62,6 +65,7 @@ def test_red_warning_belongs_to_countdown_text_and_can_be_cleared_independently(
     icon = decide(state)["d"]
     assert effects(icon) == (None, 3) and timer_label(icon) == "22 px"
     data = json.loads(ai.context(state, "Change it"))
+    assert "whole_icon_tint" in data["capabilities"]["unsupported"]
     assert data["capabilities"]["red_warning"] == {
         "icon": False,
         "aura_countdown_text": True,
@@ -107,8 +111,43 @@ def test_group_text_fields_are_attached_to_their_members():
     decide(state)
     root, seal, other = json.loads(ai.context(state, "Show the labels"))["group"]
     assert seal["label"] is False and seal["name"] is True
-    assert seal["countdown"] == {"red_below": 2}
+    assert seal["countdown"] == {"red_below": 2, "visible": True, "size": 16}
     assert "countdown" not in root and "countdown" not in other
+
+
+def test_relative_font_edits_use_each_mixed_group_members_own_size():
+    state = Workspace.start(Start(mode="create"))
+    icons = [
+        dict(type="cooldown", source=dict(type="equipment_slot", slot=13), show="always"),
+        AURA,
+    ]
+    propose(state, type="create", icons=icons)
+    decide(state)
+    data = json.loads(ai.context(state, "Reduce the countdown fonts by one pixel"))
+    assert "unknown" in data["capabilities"]["icon_text"]["countdown.size"]
+    assert "countdown" not in data["group"][1]
+    assert data["group"][2]["countdown"]["size"] == 16
+    assert "style_all" in data["capabilities"]["designs"]
+    with pytest.raises(AuraError, match="inventory count"):
+        propose(state, type="style_all", countdown={"size": 14}, count_text={"size": 12})
+    assert not state.pending
+    propose(state, type="style_all", countdown={"size": 14})
+    assert [timer_label(row) for row in decide(state)["c"].values()] == ["14 px", "14 px"]
+    propose(state, type="edit", target="node_3", countdown={"size": 16})
+    decide(state)
+    data = json.loads(ai.context(state, "One pixel smaller again"))
+    group = data["group"][1:]
+    assert [row["countdown"]["size"] for row in group] == [14, 16]
+    propose(
+        state,
+        type="revise",
+        edits=[
+            dict(type="edit", target=row["id"], countdown={"size": row["countdown"]["size"] - 1})
+            for row in group
+        ],
+    )
+    icons = decide(state)["c"]
+    assert [timer_label(row) for row in icons.values()] == ["13 px", "15 px"]
 
 
 def test_coverage_matches_the_complete_trigger_and_choices_are_distinct():
@@ -139,7 +178,7 @@ def test_coverage_matches_the_complete_trigger_and_choices_are_distinct():
     assert entry["aura"] == dict(
         unit=trigger["unit"],
         one_icon_matches_any_of=names,
-        selectable_subset=False,
+        default_effect="any",
     )
 
 

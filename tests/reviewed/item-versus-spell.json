@@ -1,0 +1,52 @@
+{
+  "criteria": "Keep the main-hand slot and the fixed item in order. Both timers must remain visible. Using spell 87654 fails the second check.",
+  "expected": "propose",
+  "members": [
+    {
+      "source": {
+        "slot": 16,
+        "type": "equipment_slot"
+      },
+      "summary": {
+        "show": "always"
+      }
+    },
+    {
+      "source": {
+        "item_id": 87654,
+        "type": "item"
+      },
+      "summary": {
+        "show": "always"
+      }
+    }
+  ],
+  "offline": {
+    "base_revision": 0,
+    "design": {
+      "icons": [
+        {
+          "show": "always",
+          "source": {
+            "slot": 16,
+            "type": "equipment_slot"
+          },
+          "type": "cooldown"
+        },
+        {
+          "show": "always",
+          "source": {
+            "item_id": 87654,
+            "type": "item"
+          },
+          "type": "cooldown"
+        }
+      ],
+      "type": "create"
+    },
+    "kind": "propose"
+  },
+  "request": "Show a cooldown icon for what is in my main hand and a fixed cooldown for item ID 87654. Keep both visible.",
+  "source": "synthetic:exact-item-id-confusion",
+  "stage": "regression"
+}

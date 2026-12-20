@@ -66,10 +66,13 @@ class Evaluation:
         if live and self.provider is None:
             pytest.fail("Live evaluation requires the configured pinned model and server key.")
         self.calls = []
+        self.turns = []
         self.spent = 0
 
     async def respond(self, prompt):
-        assert self.spent + MAX_MICROS <= CAP, "Evaluation budget exhausted."
+        assert self.spent + MAX_MICROS + ai.FOLLOWUP * ai.PRICE_PER_MILLION <= CAP, (
+            "Evaluation budget exhausted."
+        )
         if self.provider:
             assert len(self.calls) < 32, "Evaluation request ceiling reached."
         self.spent += MAX_MICROS
@@ -87,8 +90,18 @@ class Evaluation:
             else ai.Result(self.offline, 500, Decimal("0.0001"))
         )
         self.calls.append(result)
-        assert result.cost is not None and 0 <= result.cost <= Decimal(MAX_MICROS) / 1000000
-        assert 0 < result.tokens <= ai.RESERVE
+        if "validation" in data:
+            assert self.turns and len(self.turns[-1]) == 1
+            self.turns[-1].append(result)
+        else:
+            self.turns.append([result])
+        assert 1 <= result.requests <= 2
+        allowance = ai.RESERVE + (result.requests - 1) * ai.FOLLOWUP
+        assert (
+            result.cost is not None
+            and 0 <= result.cost <= Decimal(allowance * ai.PRICE_PER_MILLION) / 1000000
+        )
+        assert 0 < result.tokens <= allowance
         self.spent += math.ceil(result.cost * 1000000) - MAX_MICROS
         print(
             f"{self.case} {result.reply.kind} tokens={result.tokens} usd={result.cost} "
@@ -152,6 +165,7 @@ class Draft:
     def turn(self, text, offline, node="root"):
         before = self.export()
         index = len(self.meter.calls)
+        turns = len(self.meter.turns)
         self.meter.text, self.meter.rev, self.meter.previous = text, self.rev, self.previous
         self.meter.offline = (
             ai.Propose.model_validate(dict(base_revision=self.rev, design=offline))
@@ -169,7 +183,10 @@ class Draft:
             ),
         )
         assert response.status_code == 200, response.json().get("detail")
-        assert len(self.meter.calls) == index + 1
+        assert len(self.meter.turns) == turns + 1
+        attempts = self.meter.turns[-1]
+        assert attempts == self.meter.calls[index:]
+        assert 1 <= sum(r.requests for r in attempts) <= 2
         self.previous = text
         self.view = response.json()
         assert self.view["revision"] == self.rev and self.export() == before
@@ -193,6 +210,7 @@ class Draft:
         return decode(self.export())
 
     def discard(self):
+        self.previous = None
         before = self.export()
         response = self.client.post(
             self.url + "/decisions",
@@ -216,7 +234,7 @@ def browser(tmp_path_factory, evaluation):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(ai, "configured", lambda: evaluation)
         patch.setenv("AURAGOBLIN_DAILY_USD", "0.06")
-        patch.setenv("AURAGOBLIN_DAILY_TOKENS", "130000")
+        patch.setenv("AURAGOBLIN_DAILY_TOKENS", "230000")
         for scope in ("NETWORK", "CLIENT", "TURN", "IMPORT"):
             patch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
         with TestClient(create_app(db)) as client:
@@ -224,7 +242,38 @@ def browser(tmp_path_factory, evaluation):
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
         assert not conn.execute("SELECT * FROM flights").fetchall()
-    assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
+    # The API charges once per turn, rounding only the combined cost of a repair.
+    assert rows == evaluation_charges(evaluation)
+
+
+def evaluation_charges(meter):
+    return [
+        (sum(r.tokens for r in turn), math.ceil(sum(r.cost for r in turn) * 1000000), 1)
+        for turn in meter.turns
+    ]
+
+
+def test_qualification_counts_a_validation_repair_as_one_charge(tmp_path, monkeypatch):
+    meter = Evaluation(False)
+    meter.case = "repair"
+
+    class Provider:
+        async def respond(self, prompt):
+            repaired = "validation" in json.loads(prompt)
+            design = edit(visibility="active" if repaired else "missing", glow_below=3)
+            proposal = ai.Propose.model_validate(dict(base_revision=0, design=design))
+            return ai.Result(proposal, 400, Decimal("0.0000102"))
+
+    meter.provider = Provider()
+    monkeypatch.setattr(ai, "configured", lambda: meter)
+    path = tmp_path / "repair.db"
+    with TestClient(create_app(path)) as client:
+        draft = Draft(client, meter, rejuvenation())
+        draft.turn("Show while active and glow below three seconds.", None)
+        assert effects(draft.accept()["d"])[0] == 3
+    with closing(sqlite3.connect(path)) as conn:
+        rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
+    assert rows == evaluation_charges(meter) == [(800, 21, 1)]
 
 
 @pytest.fixture
@@ -479,6 +528,24 @@ def test_c05_unknown_spell_does_not_build_a_partial_match(start):
     assert d.view["empty"] and not d.view["pending"] and not d.view["answers"]
 
 
+def test_ambiguous_trinket_then_follow_upper_slot(start):
+    d = start()
+    d.turn(
+        "I want a timer for my trinket.",
+        ai.Ask(question="Track a specific item's cooldown, a slot, or the active effect?"),
+    )
+    assert isinstance(d.meter.calls[-1].reply, ai.Ask)
+    assert d.view["empty"] and not d.view["pending"]
+    source = dict(type="equipment_slot", slot=13)
+    d.turn(
+        "The cooldown of whatever is in the upper trinket slot. Always show the icon.",
+        create(dict(type="cooldown", source=source, show="always")),
+    )
+    trigger = trigger_of(d.accept()["d"])
+    assert trigger["event"] == "Cooldown Progress (Equipment Slot)"
+    assert trigger["itemSlot"] == 13 and trigger["genericShowOn"] == "showAlways"
+
+
 def test_c06_cooldown(start):
     d = start()
     d.turn(
@@ -566,6 +633,7 @@ def test_h03_append_to_chat_draft(start, clarify):
         assert recipe_of(rows[2]) == "judgement" and trigger_of(rows[2])["nativeFilters"] == {
             "PLAYER": True
         }
+        assert list(trigger_of(rows[2])["auraRankSpellIDs"].values()) == list(PACK.judgements)
         assert visibility(rows[2]) == "active"
 
 
@@ -631,7 +699,7 @@ def test_h05_mixed_column(start):
     assert rows[1]["width"] == rows[1]["height"] == 60
     assert rows[2]["width"] == rows[2]["height"] == 36
     assert rows[1]["xOffset"] == rows[2]["xOffset"]
-    assert rows[1]["yOffset"] - rows[2]["yOffset"] == 68
+    assert rows[1]["yOffset"] - rows[2]["yOffset"] == 60 / 2 + 8 + 36 / 2
     assert effects(rows[1]) == (7, None) and effects(rows[2]) == (3, None)
     assert timer_label(rows[2]) == "18 px"
     for i in (1, 2):

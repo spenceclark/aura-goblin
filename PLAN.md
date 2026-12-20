@@ -11,30 +11,91 @@ Use each class to check that the other class's auras stay unloaded.
 
 The 20 December 2026 review estimated **80–85% of the core product** and
 **65–70% of the public release** complete. These are engineering estimates.
-These estimates predate the builder and item work. The [remaining work](#remaining-work)
-lists seven priorities in delivery order. **Build the schema-driven
-ForeverAuras builder next.** Item, consumable and equipment-slot cooldowns
-are its first major feature, followed by bars and standalone text.
+These estimates predate the builder and item work. **Session memory, LangSmith
+threads and multi-turn regressions are implemented.** See the [verification
+notes](#conversation-memory-and-threaded-evaluation) and [remaining work](#remaining-work).
+The schema-driven ForeverAuras builder
+now covers icons, bars, standalone text, three cooldown sources, bag quantities
+and player-state load filters. Conversation continuity and one bounded validation
+repair are now in the editor. **Phase 5 is underway.** The builder now
+separates Judgement's cast from seven selectable effect names. The converter
+can rebuild Classic spell timers. Next, verify the mappings against client
+behaviour and extend coverage only where the relationship is established.
+The game database work continues separately. Use LangSmith to track regressions.
 
 | Area | Estimated completion | Remaining work |
 |---|---:|---|
 | Import/export codec | 100% | Maintain compatibility as the addon changes |
 | Document model, validation and history | 95% | Cover additional edge cases |
-| Conversational AI and typed designs | 85% | Improve clarification and recover from invalid proposals |
-| Schema-driven FA builder | Planned | Extract a versioned catalogue offline and let the agent discover and combine native capabilities |
+| Conversational AI and typed designs | Continuity and repair verified | Monitor unnecessary questions and failed repairs |
+| Schema-driven FA builder | First path working | Expand validated combinations and client-dependent choices |
 | Buff and debuff icons | 95% | Finish in-game verification |
 | Spell resolution | 80% | Expand cast-to-effect mappings |
 | Spell cooldown icons | 85% | Verify ranks and behaviour in combat |
-| Item, consumable and equipment-slot cooldowns | Planned | Build native item and slot trackers and verify combat behaviour |
+| Item, consumable and equipment-slot cooldowns | Offline and Lua checks | Verify swaps, shared timers, stock, lockouts and combat behaviour in game |
 | Groups and HUD creation | 90% | Check larger HUDs and make group editing more flexible |
 | WeakAura conversion | 80% | Support more conversion patterns |
-| Bars and standalone text | 10% | Create and edit both display types |
+| Bars and standalone text | Offline, Lua and live model checks | Verify layout and timers in game |
+| Monitoring and evaluations | LangSmith owns drafts, approved capabilities and regressions. Review and approve in the dataset UI. Eight promoted cases feed offline CI. | Set retention for public use and review real reports |
 | Browser workspace | 85% | Polish the interface and test usability |
 | Budget, privacy and isolation | 85% | Harden the production deployment |
 | Deployment and distribution | 25% | Package, document and review licensing |
 
 The milestone notes below preserve earlier test results and design decisions.
 The current checklist takes precedence where the implementation has changed.
+
+### ForeverAuras display names
+
+- [x] Require a concise `group_name` when the model forms a new HUD, including
+  from a standalone display. Require `display_name` on each new icon, bar and
+  text display, including additions in a revision. Validate proposals and
+  choices. Keep local defaults available without AI and omit AuraGoblin branding.
+- [x] Remember which names follow their sources by UID in each draft revision.
+  Refresh automatic names on spell, item and equipment slot changes and show
+  the results in review. Keep model-supplied group titles stable. Preserve names
+  chosen by the player in chat (`player_named`), review or the inspector,
+  along with names from imports and older sessions. Keep this information local
+  through reorder, reload, undo, redo and branching. Export only native FA data.
+- [x] Offer editable names before applying a proposal and a Rename field for
+  the selected group or display. Assisted chat uses the same checked edit.
+  Keep spell label visibility independent and imported names out of model context.
+- [x] Disambiguate generated names within the export, validate manual names and
+  preserve UIDs. Rewrite parent, child, hybrid sort, anchor and glow references
+  together. Support undo and redo. Keep newer-schema identity restrictions.
+- [x] Check the review and inspector at desktop and phone widths. Verify that
+  a group and its children reach the pinned Lua update dialog with the new
+  names, original UIDs and correct parent and child links.
+- [x] Compare model names against decoded exports in the eight live Paladin HUD
+  cases. All eight passed. In separate live conversations, the item swap refreshed
+  all three automatic names in Consumables, and the player-chosen Panic Button
+  name stayed fixed when both timer and bag count changed to item 3928.
+- [ ] In game, import a named Paladin group, rename the group and a child, then
+  reimport as an update. Check the listing, UID matching, anchors and reload.
+  Confirm how ForeverAuras handles collisions with unrelated installed names.
+
+### Live model regression checks
+
+- [x] Make `search_game` queries describe their intended use. Item cooldowns,
+  inventory counts and equipment checks search items. Auras, spell cooldowns
+  and spell durations search spells. Keep one bounded batch and only offer
+  IDs returned to that turn. Verify Forbearance alone and beside a Dark Rune
+  item timer, including the spell and item name collision.
+- [x] Share one set of eligible item IDs between the current tool schema and
+  validation. Keep the initial ID list out of model messages. Refresh item
+  examples after discovery and remove a stale single-item default. Check the
+  Superior Healing Potion swap and count against item 3928 in the export.
+- [x] Expose `effect: "any"` as the default for a reviewed cast with several
+  effects. Verify that one Judgement display matches all seven effects with
+  the requested caster filter. Replay the clarification directly as well as
+  the full conversation. Reject repeated identical model entries and allow
+  intentionally distinct displays with the same settings.
+- [x] Run the original 18 live cases plus the forced Judgement clarification.
+  All three original regressions passed. The run passed 18 of 19 overall.
+  A six-case recheck passed all six, including the mixed item and spell lookup,
+  both Judgement paths and the failed incremental HUD case.
+- [ ] Monitor malformed model output in the incremental HUD case. DeepSeek
+  returned a nested `result` wrapper once. Validation rejected it before any
+  draft change. The same case passed on retry with the schema unchanged.
 
 ## M0 • Prove compatibility first
 
@@ -107,6 +168,13 @@ pins `deepseek/deepseek-v4.1-flash-1214`. A single Pydantic AI tool result
 asks, explains or proposes a validated edit. SQLite reserves visitor tokens
 and shared spend before each call. Fake-agent tests cover competing turns,
 unknown charges, retries, stale proposals and projection of allowed fields.
+
+**Credit recovery.** Show **Out of credits** next to DeepSeek Flash when
+the visitor balance or shared budget cannot cover another reservation.
+Keep the user's choice and unsent text. Recheck the balance on demand,
+on return to a paused tab and at midnight UTC without extending draft
+expiry or sending a turn. Cover a positive but insufficient balance,
+shared reservations, daily rollover and offline mode in regression tests.
 
 Live synthetic checks on 2026-12-19 used the following four successful turns.
 The Druid run followed a fix to serializing prior messages. An earlier resize
@@ -213,11 +281,47 @@ any-caster Judgement timer and missing-only Moonfire. Together they used
 
 ### Reference pins
 
-The harness and pack remain pinned to ForeverAuras **1.4.73**
-(`226154c38d9f`), the newest upstream tag and `main` on 2026-12-19. Game exports
-report 1.4.74, but 1.4.74 is not yet published upstream. Move the pins when its
-source appears. Then rebuild the pack, review the Lua diff and repeat the
-affected game checks.
+The harness, generated templates and catalogue use ForeverAuras **1.4.73**
+(`226154c38d9f`) as the reference. We have also checked 1.4.74 game exports.
+When updating the reference, review the Lua diff, regenerate the pack and
+catalogue, then repeat the affected game checks. Compatible FA 1.x releases
+can be edited without changing these pins.
+
+### Schema-driven import compatibility
+
+- [x] Recognise numeric FA 1.x releases across minor and patch upgrades.
+  For example, 1.5 and 1.5.0 use the same admission checks as 1.4.73.
+  FA and WA share a prefix and overlapping schema numbers. Keep ambiguous
+  exports inspection-only and route recognised WA groups through reviewed
+  conversion.
+- [x] Use the supported transmission, envelope, graph and **each** display's
+  schema for admission. Apply the existing UID, custom-code and capability
+  checks on every release. Older or missing schemas block direct edits.
+  Only compatible members can survive an approved partial conversion.
+  Report metadata only for an unsupported transmission.
+- [x] **Newer FA schemas.** Use the known transmission and graph checks, then
+  validate the fields used by the requested edit. A matching layout retains
+  its recipe controls. Preserve extra display fields, the exporter version
+  and each original schema. If nested settings such as triggers no longer
+  match, check fixed dimensions and offsets independently. Reject a whole
+  proposal when any requested change is unsupported.
+- [x] Warn that structural compatibility is unverified in game. Keep unknown
+  data out of the model context. For an export containing newer schemas,
+  allow edits to existing displays only. Leave creation, copying, conversion,
+  reordering and bulk layout changes on the verified schema path.
+- [x] [Newer schema tests](tests/test_newer_schema.py) exercise synthetic
+  schema 95 icons, cooldowns, mixed nested groups, blocked code, incompatible
+  field types, review, round-trip preservation, export and undo.
+- [x] Show the exporter version separately from the reference pack. Warn on
+  unverified releases during inspection and in the editor. Retain the original
+  FA version when editing or carrying displays into a separate FA copy.
+- [x] [Regression coverage](tests/test_import_compatibility.py) includes a
+  synthetic five-display 1421 import, earlier and later 1.x minor releases,
+  nested 2000 groups, mixed schemas, malformed versions, unknown major
+  versions, code review, conversion, preservation of unrelated fields and undo.
+- [ ] On the next real unverified release, record the exporter and client build,
+  edit a group, check its behaviour in game and compare the re-export before
+  recording the release as tested.
 
 ## M2 • Groups and conversion
 
@@ -229,8 +333,8 @@ Bars, text and cooldown recipes from the spec's M2 row are deferred. Custom
 spells, in-combat load and flash when missing remain candidates only.
 
 - [x] **A04 scoped group edits.** The [group editor](README.md#edit-a-group)
-  opens flat and nested FA groups in the browser, API and CLI. One display
-  changes per revision. `test_groups.py` resizes one child carrying an unknown
+  opens flat and nested FA groups in the browser, API and CLI. Each edit
+  targets one display. `test_groups.py` resizes one child carrying an unknown
   data-only table and checks that only its width and height change, with UIDs,
   sibling order, load rules and the unknown value preserved. Undo returns the
   exact imported string. Recipe members accept the M1 settings and other sized
@@ -266,9 +370,9 @@ spells, in-combat load and flash when missing remain candidates only.
   result. Disabling each step or the alias migration in turn makes the Lua check
   fail, except 88, which step 89 repeats. The pinned file has no blocks for 91
   and 92, and its 93 and 94 blocks touch only Modern triggers, which an older
-  schema is refused for. Schemas below 78, newer than 94, Modern triggers with
-  an older schema and structures that Modernize would fail on are reported as
-  unknown. The floor may move once a real WeakAuras sample arrives.
+  schema is refused for. The migration harness rejects schemas below 78 or
+  above 94, Modern triggers with an older schema and malformed structures.
+  In-place edits to compatible newer FA displays never run migrations.
 - [x] **A06 conversion findings.** [`conversion.py`](src/aura_goblin/conversion.py)
   gives each display of a group a finding (keep, rebuild, rebuild with losses,
   unsupported or unknown) with plain reasons, the displays it anchors to or
@@ -556,6 +660,45 @@ Paladins on request. EX proposed a draft immediately and paused for the
 unsupported timed sound. The offline run passed 272 tests. Repeat with
 `uv run pytest tests/test_qualification.py tests/test_hud_live.py --m1-live --hud-live -s`.
 
+## Conversation memory and threaded evaluation
+
+- [x] Retain assisted exchanges across revisions, selection changes and reloads.
+  Keep current settings, open clarifications and approval checks authoritative.
+  Fit recent dialogue and an extractive summary of older exchanges into a
+  bounded prompt. Exclude imported text and local-only actions.
+- [x] Group root, model and tool runs by an anonymous workspace thread.
+  Preserve per-turn sharing consent. Never upload unshared history.
+- [x] Reconstruct reviewable, synthetic conversations from a flag and earlier
+  eligible turns in its thread. Replay each turn in order in one isolated
+  workspace. Check intermediate decisions and the final decoded export.
+  Keep approvals, promotion and offline CI tied to the entire case.
+
+The [six-turn live check](tests/test_followup_live.py) recalled a 57 px
+preference after creating a 42 px icon and answering three other questions.
+The decoded export measured 57 × 57 px. In a separate synthetic test,
+LangSmith grouped two turns and their model calls. Flagging the second
+produced a private two-turn draft with a recall check. The eight approved
+regressions still match the CI snapshot. See the [review workflow](docs/langsmith.md).
+
+Follow-up coverage from a consumables thread
+
+- [x] Search item categories separately from related aura names. Check
+  distinct catalogue examples in both the question and its choice buttons.
+- [x] Retain duration filter options through clarification and reload. Check
+  the exported total duration and absence of a spell filter.
+- [x] Expose countdown font sizes on mixed groups. Ask for a target when
+  the client controls the current size. Check all five timers after review.
+- [x] Support `style_all` on flat groups of icons. Expand the common size
+  or text settings into a single validated revision. Exclude inventory
+  styling unless every icon has a quantity.
+
+Each synthetic case passed ten consecutive local live attempts. The
+[combined conversation](tests/test_followup_live.py) verified the four
+item IDs, the separate duration matcher and the change from 16 to 15 px
+on all five countdowns. The three cases now sit in the LangSmith `draft`
+split for [review and approval](docs/langsmith.md#review-and-approve-in-langsmith).
+Hosted promotion still requires ten successful runs in a LangSmith experiment.
+
 ## Remaining work
 
 Priorities 1–5 cover product development. Priority 6 verifies the resulting
@@ -570,45 +713,65 @@ recipes as shortcuts and preserve the review and approval workflow.
 
 #### Extract a versioned pseudo-schema offline
 
-- [ ] Extend [the source pins](tools/pins.py) and [pack generator](tools/build_pack.py).
+- [x] Extend [the source pins](tools/pins.py) with a separate
+  [catalogue generator](tools/build_catalogue.py) alongside the M1 pack.
   Start with the existing 1.4.73 icon, region, trigger and condition sources.
   Add digest-checked `Prototypes.lua`, `Types.lua`, relevant options and
   restriction definitions from the same commit. Fetch explicitly once,
   then generate deterministically from the verified local cache.
-- [ ] Use a Lua syntax tree for literal declarations. Where registrations
-  or inherited defaults are computed, capture them with the isolated
-  [reference harness](tools/reference.lua) using trusted pinned code and
-  documented WoW stubs. Never evaluate imported or model-supplied code.
+- [x] Parse literal declarations with Tree-sitter. Run three inherited
+  property helpers in isolated Lua 5.1 with empty globals. Verify relevant
+  registrations in the [reference checks](tools/reference.py). Imported and
+  model-supplied code never enters this build step.
+- [x] Extract 57 trigger declarations, 52 load arguments, 35 literal choice
+  sets, three regions and two subregions. Track source hashes and locations.
+  Partial choice sets and computed values require separate verification.
 - [ ] Catalogue regions, subregions, trigger arguments, condition variables,
   operators, effects and load filters. Record stable IDs, types, ranges,
   units, enums, defaults, dependencies and source evidence. Distinguish
   stored fields from option labels, condition setters and UI suggestions.
   For example, `Icon.lua` defines zoom from 0 to 1, but computes valid
   icon and progress sources from the display's triggers.
-- [ ] Separate extracted facts from reviewed rules for dynamic choices,
+- [x] Separate extracted facts from reviewed rules for dynamic choices,
   cross-field constraints, client versions and combat restrictions. Report
   unresolved entries and coverage by component. Keep unsupported entries
   inspectable with reasons. Only expose writes with a known mapping and
   validator. Never infer combat support from the presence of a field.
-- [ ] Bundle the catalogue and rules with source hashes, fixtures and a pack
+- [x] Bundle the catalogue and rules with source hashes, fixtures and a pack
   ID. Check regeneration and review added, changed and removed capabilities
   in CI. Keep sessions bound to their pack. Runtime needs no FA checkout.
 
 #### Make native capabilities discoverable
 
-- [ ] Offer a compact index and bounded read-only lookup by component,
-  purpose and current selection. Let the agent search, then request field
-  definitions, compatible inputs, valid choices, restrictions and examples
-  on demand. Keep lookup available on blank drafts without spell matches.
-  Bound calls and returned data within the turn budget. Keep raw source,
-  imported code and the full catalogue out of the prompt.
-- [ ] Generate scoped JSON Schema for typed component references and values
-  from the same pack used by manual controls and server validation. Allow
-  compatible triggers, native all/any logic, conditions and effects to be
+- [x] Expose a read-only `get_capabilities` lookup for icons, triggers and
+  conditions, including on blank drafts. Limit results to 2,048 bytes and
+  allow one additional budgeted model request within the 45-second turn.
+  Keep raw source, imported code and the full catalogue out of the prompt.
+- [x] Extend discovery to subregions and load conditions. Show the selected
+  item's ID in a count example. Distinguish the count label from minimum
+  stock. Keep free text, direct subregion paths and unreviewed flags closed.
+- [ ] Extend discovery to more component types, dynamic choices and examples
+  derived from verified fixtures.
+- [x] Generate scoped JSON Schema for typed component references and values
+  from the same pack used by manual controls and server validation. The
+  initial writable icon properties are zoom, cooldown edge and swipe.
+- [x] Combine a spell, item or slot timer with up to two native item
+  requirements. Keep the cooldown as trigger 1 and progress source.
+  The [pinned activation checks](tools/activation_cases.py) cover 60
+  synthetic cases. They also demonstrate why `any` is unsafe for these
+  filters. An equipped item alone could display an inactive timer.
+- [x] Generate controls for combat, alive and mounted from the pinned load
+  prototype. Apply all specified restrictions per icon. Preserve omitted
+  settings, the class mask and Never load. All 27 combinations of required,
+  excluded and unrestricted passed across eight simulated player states
+  in FA's compiler. Its options pass ignores these optional filters, so
+  close FA options before in-game checks.
+- [ ] Expand the set of compatible triggers, conditions and effects that can be
   combined independently of recipes. Resolve document-specific choices
-  against the current revision. Explain missing capabilities and ask
+  against the current revision. Qualify `any` separately where the primary
+  source can be inactive. Explain missing capabilities and ask
   before substituting or dropping behaviour.
-- [ ] Compile validated references into a copy of the document. Use shared
+- [x] Compile validated references into a copy of the document. Use shared
   mappings for ordinary properties and tested adapters for special FA
   semantics, including trigger indices and subregion references. Reject
   arbitrary paths, unknown writes, custom Lua and stale references. Preserve
@@ -616,20 +779,33 @@ recipes as shortcuts and preserve the review and approval workflow.
 
 #### Prove the builder before expanding feature coverage
 
-- [ ] Start with a spell cooldown icon. Ask for 20% zoom and a visible
+- [x] Start with a spell cooldown icon. Ask for 20% zoom and a visible
   cooldown edge together. Discover both settings, review the change, and
   verify `zoom = 0.2` and `cooldownEdge = true` after export and re-import.
   Check that recognition and follow-up edits still work with non-default
   values. Repeat with an unseen combination and no new prompt or handler.
-- [ ] Test a trigger-dependent choice and a native condition with a
+- [x] Test a trigger-dependent choice and a native condition with a
   compatible effect. Reject invalid combinations, out-of-range values,
   stale lookups and code-bearing fields without changing the draft.
   Confirm existing aura, spell cooldown and HUD fixtures still round-trip.
-- [ ] Require reproducible pack output, offline fake-agent tests, pinned
+- [x] Require reproducible pack output, offline fake-agent tests, pinned
   Lua round trips and live discovery from unseen requests. Record gaps
   separately from verified behaviour. Carry client-dependent cases into
   in-game qualification. Expand coverage incrementally after this first
   working path.
+
+The current catalogue is `fa-1.4.73-catalogue-108a7dad6d49`. Earlier
+live runs surfaced an invalid reply to a sound request, an unwanted
+five-second text warning and a fixed item misidentified as a spell.
+Cooldowns now require an explicit source type in the model schema.
+The blank draft leaves the entire countdown unset and the general
+instructions tell the model to omit unrequested optional settings.
+With prompt `35dd1772f765`, all 48 tests in the live-enabled run passed,
+including 20 qualification scenarios, eight HUD comparisons, four new
+item scenarios and two existing reviewed cases. The qualification portion
+used 117,361 tokens and USD 0.002576660. Five additional Judgement probes
+omitted the unrequested warning. These results measure the tested requests.
+They do not establish reliability for arbitrary player input.
 
 ### 2. Build item, consumable and equipment-slot cooldowns
 
@@ -639,7 +815,7 @@ this pair to prove that the two sources survive creation, editing and export.
 
 #### Cooldown sources and controls
 
-- [ ] Use the builder's trigger catalogue to expose a typed
+- [x] Use the builder's trigger catalogue to expose a typed
   `source` on `cooldown`. Select exactly one of the following forms. Keep
   existing spell cooldowns, saved proposals and imports working.
 
@@ -649,19 +825,65 @@ this pair to prove that the two sources survive creation, editing and export.
   | `item` | Exact `item_id` | Follow a specific item regardless of slot |
   | `equipment_slot` | Validated `slot` | Follow the equipped item, including trinket slots 13 and 14 |
 
-- [ ] Verify the extracted trigger definitions against real exports.
-  Compile to `Cooldown Progress (Item)` or
+- [x] Compile to `Cooldown Progress (Item)` or
   `Cooldown Progress (Equipment Slot)`. Use `Item Count` and `Item Equipped`
-  where needed. Keep item IDs distinct from spell and effect IDs.
-- [ ] Add a versioned item catalog, exact ID entry and a slot picker. Offer
+  as optional visibility filters. Keep item IDs distinct from spell and
+  effect IDs. Verify native subscriptions and synthetic round trips in Lua.
+- [ ] Compare these triggers and combinations with real player exports.
+- [x] Use the [local client index](docs/items.md) for item search,
+  exact ID entry and a picker for the 18 supported slots. Offer
   validated sources and supported fields in the per-turn schema and manual
   controls. Let the model resolve intent without item-specific phrase rules.
-- [ ] Support ready, on-cooldown and always-visible modes, icon size and
-  position, swipe, countdown and optional inventory count. Qualify ready
+- [x] Support on-cooldown and always-visible modes, icon size and
+  position, swipe, edge, zoom and the client countdown.
+- [x] Add an optional visible bag quantity to any cooldown. Resolve the
+  subtext reference to the correct trigger after edits and reuse a matching
+  minimum-stock requirement. Pinned Lua checks cover positions 2–4, zero
+  stock and threshold crossing. The [stock and load import](examples/m2-stock.txt)
+  passed Python and Lua round trips. Follow the [client checks](README.md#items-and-load-conditions)
+  in the item section before qualifying actual rendering.
+- [x] Share a typed icon text style across `countdown` (aura and cooldown
+  timers) and `count_text` (inventory quantities). Support independent font,
+  size, colour, opacity, outline, shadow, anchor, offsets, alignment,
+  rotation and visibility. Keep the native tokens and formatters under
+  editor control and limit `red_below` to aura countdowns.
+- [x] Expose these styles in discovery, scoped design schemas and review.
+  Apply per-member edits together through `Revise`. Cover the four-icon
+  consumables case at 10 px, mixed groups, partial updates, count rebinding,
+  undo, redo and decoded re-imports in `tests/test_text_styles.py`.
+- [x] Give `style_all.text` a shared style for timers and existing quantities.
+  Keep explicit `countdown` and `count_text` overrides independent. Two live
+  DeepSeek runs of “change the text size on each icon to be 10” produced
+  all eight 10 px font sizes. Replay with
+  `pytest tests/test_text_styles.py -k each_icons --m1-live -s`.
+- [x] Replay the [two-turn font and colour regression](tests/test_text_styles.py)
+  on the same four-icon, 10 px HUD. First apply Arial Narrow and gold to all
+  eight text layers. Then change only the four countdowns to cyan. Check
+  the second turn sees the approved styles, compare both decoded exports
+  field by field and verify re-import, undo and redo. Run
+  `pytest tests/test_text_styles.py -k group_font_then_countdown_colour`
+  offline or add `--m1-live -s` to run both turns through DeepSeek.
+- [x] Verify both styled layers survive pinned ForeverAuras Lua import and
+  re-export on item and equipment slot icons. Include both styles in
+  automatically drafted regression checks.
+- [ ] In the client, verify both text layers with installed SharedMedia
+  fonts, zero stock, active and expired cooldowns and combat transitions.
+  Check that the custom timer replaces the default digits without duplication.
+- [ ] Verify readiness independently of stock and eligibility before
+  exposing item-ready mode. Qualify ready
   glow, remaining-time glow, colour changes and alerts independently.
-- [ ] Show the source and any restrictions in the summary and review. Cover
+- [x] Show the source and any restrictions in the summary and review. Cover
   standalone icons, mixed HUDs, scoped edits, layout retention, copy, undo,
   redo and re-import. Preserve unrelated displays and their identities.
+- [x] Change an item or slot timer in place with `Edit.source`. On item
+  swaps, rebind a matching bag count and preserve independent counts and
+  activation filters. Resolve whole item names before partial spell suggestions.
+- [x] Combine member edits and additions with `Revise`. Check each target
+  before committing a single reviewed revision. `test_revise.py` covers the
+  [four new items](examples/m2-consumables.txt) and
+  [append-only alternative](examples/m2-major-consumables.txt), including
+  the distinction between Healthstone and Create Healthstone. Verify all
+  four inventory quantities and shared cooldown behaviour in the client.
 
 #### Availability and active effects
 
@@ -691,9 +913,15 @@ make item timers promising. Combat support remains unverified. The
 [spell API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/SpellDocumentation.lua#L285-L300)
 has separate restrictions.
 
-- [ ] Add fixtures, compiler and rejection tests, decoded export comparisons,
-  pinned Lua checks and live chat cases for each source. Include an ambiguous
-  request that needs a choice between a fixed item, a slot and an effect.
+- [x] Add fixtures, compiler and rejection tests, decoded export comparisons,
+  pinned Lua checks and live chat cases for each source. In a separate
+  two-turn live check, the model asked for clarification on “a timer for
+  my trinket”, then exported slot 13 after the player chose the upper slot.
+  The [five-icon import](examples/m2-items.txt) passed Python and Lua
+  round trips. It shows Diamond Flask, the upper trinket slot with 20% zoom
+  and a cooldown edge, Major Healing Potion, Major Mana Potion and Heavy
+  Runecloth Bandage. Swap trinkets to compare the first two icons. Use a
+  potion to compare the next two. The last tracks only the item timer.
 - [ ] Test each source before, during and after combat on the target build.
   Record display, readable time, ready state, count and conditional alerts
   separately. Verify shared cooldowns and ignore global-cooldown-only changes.
@@ -703,19 +931,28 @@ has separate restrictions.
 
 ### 3. Expand the object model to bars and standalone text
 
-Existing controls resize some imported bars and toggle labels on icons.
-Players still need to create these displays and change their behaviour.
-
-- [ ] Extend the builder catalogue with progress bars, duration and expiry bars, and
-  standalone text. Support text formatting and positioning.
-- [ ] Extend the compiler, capability descriptions, validation, summaries and
+- [x] Extend the builder catalogue with native progress bars showing remaining
+  or elapsed time, four directions and colour. Let standalone text show
+  remaining time or the source name with size, colour and positioning.
+  Share the typed settings across active auras, spell, item and slot timers.
+- [x] Extend the compiler, capability descriptions, validation, summaries and
   change review for each type. Keep language interpretation with the model
   and compatibility rules in the engine.
-- [ ] Support mixed HUDs of icons, bars and text. Let players add, arrange
+- [x] Support mixed HUDs of icons, bars and text. Let players add, arrange
   and edit members while preserving unrelated settings and identities.
-- [ ] Prove the workflow with a mixed HUD fixture. Create it in one reviewed
+- [x] Prove the workflow with a [mixed HUD fixture](examples/m2-mixed.txt). Create it in one reviewed
   revision, edit a bar and a text display, undo and redo, then compare the
   decoded export with the approved changes.
+- [x] Keep edge gaps on rows and columns of unequal sizes and on reorder
+  with a remembered layout. Use uniform grid cells. Keep expiry glow off
+  on new designs unless requested. Keep existing recipe and imported effects.
+  The [mixed case](tests/reviewed/mixed-displays.json) passed 10/10 fresh
+  live turns with the stricter checks. All 74 tests in the live-enabled
+  discovery, qualification, HUD and reviewed-case run passed. Browser
+  checks covered creation, edits and reload at 375 and 1280 px.
+- [ ] In game, verify text bounds, refresh, expiry and direction with
+  readable and combat-restricted timers. Check the Druid example and
+  Paladin spell and item timers. Compare any re-export with the source.
 
 ### 4. Improve model reliability and add validation-driven repair
 
@@ -737,34 +974,316 @@ Players still need to create these displays and change their behaviour.
   comparisons passed. The 48 live responses used 132,625 tokens and
   USD 0.002980. Both the sound alternative and direct tint question described
   red countdown digits. The offline suite passed 285 tests.
-- [ ] Retain resolved choices, selected scope and outstanding requests across
+- [x] Keep clarification open-ended on a blank draft with only partial
+  spell matches. C05 previously offered Blade Flurry or unrelated trinket
+  buttons for an unknown proc. Keep all reviewed design options available
+  for a proposal. A model validation error now records an invalid outcome
+  separately from a provider outage. Allow an explanation of up to 1,200
+  characters. Eight live sound probes passed, including two explanations
+  above the former 550-character limit.
+- [x] Explicitly identify unsupported features in turn metadata and the
+  proposal schema. During qualification the model occasionally offered
+  just the glow in A03, or returned an unchanged edit in EX without
+  discussing the sound. Both scenarios asked for agreement in 10/10
+  additional live attempts each after the schema update. Keep both in
+  qualification. The standing instructions stayed at `35dd1772f765`.
+- [x] Retain resolved choices, selected scope and outstanding requests across
   longer conversations and reloads. Test follow-ups after earlier messages
-  have left the short conversation history.
-- [ ] On a correctable validation failure, give the model safe diagnostics
+  have left the short conversation history. Keep one open request, its
+  first and five newest clarification pairs and its current question,
+  bounded by the context limit. Keep previous review text out of the
+  model window. Scope answer buttons by question, revision and member.
+  Expire discarded edit permissions and track selected display identity through
+  reorder, undo and redo. See [continuity tests](tests/test_continuity.py).
+- [x] On a correctable validation failure, give the model safe diagnostics
   and allow at most one repair within the turn's time and spending limits.
   Revalidate the entire design. Ask the player about intent or compromises.
-- [ ] Test successful repair, repeated failure, stale revisions, timeouts
+  Discovery and repair share a single optional follow-up and the 45-second
+  deadline. Restrict correction proposals to the original action and target.
+  Keep clarification open-ended during repair and flag attempts in telemetry.
+- [x] Test successful repair, repeated failure, stale revisions, timeouts
   and exhausted allowance. Preserve the last valid export and prevent
-  duplicate charges or partial commits.
+  duplicate charges or partial commits. [Repair tests](tests/test_repair.py)
+  exercise a rejected model response and an incompatible typed design.
+  Settle known usage together and keep uncertain usage reserved.
+
+Live qualification exposed an accidental switch from Rejuvenation to a
+slot timer during a position edit. Identify a populated draft as an edit
+and describe creation on that draft as a replacement. An early repair
+also attributed the model's incompatible visibility choice to the player.
+Separate the rejected typed design from the request and expose the
+visibility rules in the tool schema. The general instructions stayed at
+`35dd1772f765`. The full offline run passed 530 tests with eight live-only
+skips. All 77 tests in the live-enabled run passed. The expiry follow-up
+and [three scripted follow-ups](tests/test_followup_live.py) passed three
+more live runs each. All six LangSmith cases passed without a repair.
+
+Repeat the paid suite with the configured provider key.
+
+```sh
+uv run pytest tests/test_discovery.py tests/test_qualification.py tests/test_hud_live.py tests/test_reviewed_cases.py tests/test_followup_live.py --m1-live --hud-live
+```
 
 ### 5. Expand spell and item knowledge and conversion coverage
 
-- [ ] Extend verified mappings between cast spells, resulting effects,
-  rank families and relevant Cooldown Manager entries. Cover cases where
-  identical names refer to different IDs.
+- [x] Replace the hand-maintained item list with FrameCraft format 1.
+  The local `wowf 1.60.1.71542` snapshot contains 24,589 item IDs and
+  32,104 spell IDs. Keep same-name variants separate. Preserve FA's
+  verified rank families and exact ID entry when the index is absent.
+- [x] Offer `search_game` for up to six terms per turn, sharing the
+  existing discovery allowance. Scope new item and spell keys to the
+  results actually returned. Test a mixed item and aura proposal with
+  overlapping names through review and decoded export. Use a small
+  synthetic client snapshot in CI and exclude real client data from Git.
+- [x] Provide a [patch refresh command](tools/refresh_game_data.py) using
+  pinned TACTTool and DBC2CSV releases. Check the installed build and
+  hotfix cache, validate a staged index and replace the snapshot atomically.
+  Re-extracted both tables on build 71542 and compared shared ID labels.
+- [x] Run the suite with the full FrameCraft snapshot. All 626 offline tests
+  passed and eight opt-in tests skipped. Shadowfang (item 1482) now has
+  explicit coverage for collisions with partial spell suggestions.
+  Checked item creation, source editing and separate stock counts in
+  headless Chrome at 375 and 1280 pixels.
+- [x] Give each `search_game` query an item or spell type. Interleave the
+  results in a single bounded call. Rank close spellings before partial
+  names and suggest the lowest item ID per name by default. Let the model
+  request variants and preserve exact IDs. Keep the existing spell ID in
+  cooldown edit context and offer verified rank families as single keys.
+- [x] Separate `aura_type` (buff or debuff) from `unit` (player or target)
+  in the schema, picker, review and exported FA trigger. Preserve both
+  through re-import and follow-up edits. Limit player debuffs by ID to
+  active visibility, block combat-only loads and explain client matching limits.
+  Verified the picker in headless Chrome at 375 and 1280 pixels.
+- [x] Extract `SpellMisc` on patch refresh. The local build marks 1,125
+  indexed spells as debuffs. Constrain flagged IDs in the model schema
+  and compiler. Keep both choices for unmarked spells. Support plain
+  FrameCraft snapshots and optional same-build enrichment.
+- [x] Qualify live searches against the hosted provider. Check returned
+  hits and decoded exports for Whipper Root Tuber, Mighty Rage, Forbearance
+  and a mixed Dark Rune and Forbearance HUD. Replay the four-consumable
+  revision with bag counts, including a spelling variation and the default
+  Healthstone. Cover unknown effects and explicit variants separately.
+  The offline run passed 691 tests with 12 opt-in skips. The combined
+  `--m1-live --hud-live` selection passed 109 tests. The four new live
+  cases verify that the model called `search_game` and used returned IDs.
+  The spell picker also passed structured append checks at both widths.
+- [x] Reproduce the five-icon Recently Bandaged troubleshooting case.
+  Project both exact IDs, actual load filters and caster. Distinguish
+  identity filtering from visibility and loading. Discard answer buttons
+  whose proposed operations would produce no reviewable change.
+  In `wowf 1.60.1.71542`, `Blizzard_AuraContainerUtil.lua` (8187494)
+  checks `CanApplyIdentityCandidateFilters` for harmful auras on friendly
+  units regardless of combat. `DoesAuraPassCandidateFilters` rejects
+  an include list when the check fails. `NeverSecret` spells are exempt.
+  Match this against `BlizzardAuraDisplay.lua` (`RawCandidateFilters`)
+  and `SecretAuraSingle.lua` (`ValidateSingle`) on client or FA updates.
+- [x] Compare three player debuff filters side by side in game for
+  Recently Bandaged. The tester saw the unfiltered icon and the icon
+  filtered by 60 seconds total duration. The exact ID icon (11196 or
+  1305047) stayed hidden. This result establishes which filters displayed
+  in this test. It does not establish either spell's secrecy classification.
+- [x] Expose the native Total Duration filter as `duration_aura` for
+  creation and `match_by_duration` for edits. Support positive seconds
+  with `=`, `<=` and `>=` on active buffs and debuffs. Keep remaining-time
+  effects independent. Surface the loss of identity and risk of unrelated
+  matches during review. Verify re-import, follow-up edits, undo and redo.
+  Live synthetic checks covered a 27-second buff and the five-icon
+  workaround. The model can discover the alternative without a spell lookup.
+- [x] Join client spell IDs to total durations during refresh and same-build
+  enrichment. Supply seconds to game search and the model's selected aura.
+  Offer one unambiguous timed value, keep indefinite variants separate
+  and leave unresolved or varying times to observation. Verify a proposal
+  from a synthetic HUD without the player supplying any seconds.
+- [x] Extract aura secrecy flags separately from cast and cooldown flags.
+  Supply them to spell search, exact IDs, rank families and the selected
+  aura. Offer a known duration alongside exact matching for player debuffs
+  without a unanimous `NeverSecret` flag. Preserve the user's choice.
+  In `wowf 1.60.1.71542` only diagnostic spells carry explicit aura bits.
+  Both Recently Bandaged IDs are unmarked.
+- [x] Expose the six native dispel types and 16 aura flags supported on
+  player and target units. Allow inclusion, exclusion, unrestricted flags
+  and clearing the property filters. Keep own casts separate. Combine
+  properties with exact spell or duration matching on creation and edits.
+  Check buff and debuff applicability and protect unrelated HUD members.
+- [x] Enrich spell search and duration suggestions with shared client
+  hints from `SpellCategories` and `SpellMisc`. In `wowf 1.60.1.71542`
+  2,747 searchable spell IDs have a known dispel type and 410 have flag hints.
+  Both Recently Bandaged IDs lack extra filter evidence. Leave missing
+  properties unrestricted. Keep the live Toxic Contagion case for
+  60-second Disease matching.
+- [x] Verify combined filters through the pinned Lua harness, including
+  Enrage's empty key, false flag values, native caster preservation
+  and the exact-ID marker normalized during FA migration.
+- [x] Add the read-only [competing aura lookup](docs/items.md#competing-auras)
+  within the existing one-lookup and 2,048-byte limits. Compare indexed
+  fixed durations using FA tolerances. Count other IDs by dispel type
+  and known flags, keep unknowns, and require confirmation of uncertain
+  properties before exclusion. Keep examples out of the spell allowlist.
+  On `wowf 1.60.1.71542` Recently Bandaged has 55 other explicitly
+  marked debuff IDs in range. Excluding 17 Curse and two Disease IDs
+  is conditional on checking the intended debuff in game.
+- [ ] Verify the [dispel and flag hints](docs/items.md#dispel-types-and-aura-flags)
+  against live auras, including typed and untyped effects, Bleed and
+  Enrage. Check a boss debuff and non-cancelable and non-stealable buffs.
+  Compare same-duration effects with and without the extra filters.
+- [ ] Compare the [aura secrecy flags](docs/items.md#aura-secrecy) with live
+  `C_Secrets.GetSpellAuraSecrecy` results on the supported client.
+  Recheck the two diagnostic bits when updating the client.
+- [ ] Verify simultaneous effects, unrelated matching debuffs, variable
+  durations, comparison boundaries and expiry in game. Check the actual
+  rendered icon, bar and text on the supported client.
+- [ ] Verify player debuff display and expiry in game before, during and
+  after combat. Check a friendly target buff and both caster settings.
+  Keep unmarked spells and item-to-effect links subject to verification.
+- [ ] On game patches, refresh the snapshot, compare ID and name changes
+  and repeat item, spell and in-game checks. Evaluate additional client
+  tables for item use effects, proc links and shared cooldown categories.
+  Verify the relationships before exposing them as model choices.
+- [x] Separate Judgement cast ID 20271 from its seven named target effects.
+  `Aura.effect` and the picker can narrow the single icon to one pinned
+  effect, or leave the full set in place. Verify all 14 effect and caster
+  combinations against the pinned Lua name tables. Keep explicit IDs exact.
+  The [Wisdom example](examples/m2-judgement-wisdom.txt) passed import,
+  resize and separate-copy checks. Check lasting effects in game.
+- [ ] Extend verified cast mappings beyond Judgement. Confirm learned ranks
+  and ambiguous IDs on the target build. Cooldown Manager supplies linked
+  spells, displayed state, categories and overrides at runtime. Verify
+  specific entries on the client before exposing them as static choices.
 - [ ] Expand item and effect coverage beyond the first verified set. Assess
   imported item and equipment-slot cooldowns for conversion while preserving
   the distinction between a fixed item and a slot.
-- [ ] Extend WeakAura conversion beyond the current supported patterns.
-  Evaluate Classic cooldown icons and add fixtures for each supported
-  conversion, including dependencies, explicit omissions and unknown cases.
-- [ ] Identify client-dependent behaviour in the compatibility report.
-  Give specific export warnings and short in-game checks for each dependency.
-  Keep known failures blocked.
-- [ ] Verify each addition against pinned sources, decoded output and the
-  Lua harness. Preserve the original and report every behavioural loss.
+- [x] Convert supported WeakAuras 5.x player spell timers, standalone or
+  grouped, with explicit rebuild approval. Preserve the numeric spell ID,
+  automatic tracking, three show modes, dimensions, offsets and supported
+  load flags. Check [synthetic input](examples/wa-classic-spell-timers.txt)
+  and [converted group](examples/m2-spell-timers.txt). Cover mixed groups,
+  dependent omissions, losses, missing IDs and unsupported trigger options.
+- [x] Include client checks in inspection and export for spell cooldowns,
+  the older Aura trigger, Judgement effects and Cooldown Manager entries.
+  Verify the converted copy through the worker and pinned Lua harness.
+  Desktop and narrow browser checks at 1280 and 375 px covered a single
+  conversion and a group conversion with one explicit omission.
+- [ ] Import the converted timers on Paladin. Check the learned rank,
+  global cooldown, ready state and visibility in and out of combat.
+  Confirm which named Judgements apply lasting target debuffs, and
+  compare own-only and any-caster behaviour on target swaps.
+
+The spell conversion checks use [WeakAuras 5.22.1 Prototypes.lua](https://github.com/WeakAuras/WeakAuras2/blob/5.22.1/WeakAuras/Prototypes.lua#L5293)
+(SHA-256 `96848395bf7b846d5110802218aeaa21ff95ede97afe07bc3f60458301e620d8`)
+and [pinned ForeverAuras Prototypes.lua](https://github.com/neroxrw/foreverauras/blob/226154c38d9f4e5452b743520041548a2255e620/ForeverAuras/Prototypes.lua#L4565).
+Each uses automatic tracking by default. ForeverAuras also handles restricted
+timer data and can show spell identity without an active countdown.
 
 ### 6. Run comprehensive live and in-game qualification
+
+#### Turn real traffic into reviewed regressions
+
+- [x] Retain “superior health potion” verbatim in the synthetic
+  [consumable edit](tests/reviewed/consumable-revision.json). Expect
+  Superior Healing Potion ID 3928 and its own count. Keep the strict
+  immediate proposal check even when a provider asks for clarification.
+- [x] Promote the [Judgement effect and cast case](tests/reviewed/judgement-effect-and-cast.json)
+  after ten correct live exports. In the eight-case LangSmith run
+  `AuraGoblin-regression-1a9ab640` both the Judgement and consumable cases
+  passed. The trinket load case asked for clarification, giving 7/8.
+  The offline run passed 681 tests with eight live-only skips. The pinned
+  Lua harness, TypeScript build, Ruff and strict Pyright passed.
+
+- [x] Implement [the review workflow](docs/traces.md) based on
+  [From production traffic to regression tests](https://spencerclark.dev/blog/real-traffic-to-regression-tests/).
+  Link turn metadata and optional issue reports. Export OTLP spans only
+  when configured. Keep text out of OTLP. Collect one message for
+  local review only with explicit consent. Expire the local copy with the draft.
+  Count reports from all active sessions with `uv run python -m aura_goblin.traces stats`,
+  including reports from players who kept their messages private.
+- [x] Prioritise reported and failed examples alongside random controls.
+  Collect an anonymised request and expected outcome before revealing the
+  result. Require human review and explicit checks on the approved export.
+- [x] Promote a capability after ten successful live attempts. Rejuvenation
+  and the zoom/edge example both passed 10/10 on the initial builder.
+  The [item versus spell case](tests/reviewed/item-versus-spell.json)
+  reproduced a failure from the live tests. Its two-member export passed
+  ten live attempts with the explicit source types and joined the suite.
+  Replay reviewed cases offline in CI and on demand against the live model.
+- [x] Check stock, visibility and load filters independently in decoded
+  exports. [Potion counts](tests/reviewed/potion-stock.json) passed 10/10.
+  The [slot and load case](tests/reviewed/trinket-load.json) initially
+  passed 8/10. The model twice added an unwanted minimum of one. Expose
+  the zero-inclusive display field before the optional visibility filter
+  and show both defaults in the blank workspace. The case passed 10/10
+  after the change. Both are synthetic regression cases.
+- [x] Trace assisted turns by default in the loopback development launcher
+  when a LangSmith key is present. Include model prompts, scoped tool schemas,
+  tool calls, responses, repairs and usage. Keep the shared server opt-in
+  per turn, including metadata and reports. Exclude earlier chat from shared
+  prompt copies and clear queued payloads after delivery.
+- [x] Use [LangSmith EU](docs/langsmith.md) for native runs, feedback,
+  datasets, splits and experiments. Browser verification confirmed automatic delivery
+  and a linked `player_report`. Separate verification traffic from live runs.
+  Allow reviewed cloud cases to be edited and evaluated independently
+  of the local files. Six synthetic examples passed 6/6 in the hosted experiment.
+  The full offline run passed 499 tests with eight live-only skips. Pinned
+  Lua checks, catalogue regeneration, type checks and browser builds passed.
+- [x] Support follow-up evaluations from a synthetic `starter` design. Bind
+  approval to the request and the starter, build the initial draft locally,
+  and score the decoded export after one assisted revision. The
+  [consumable case](tests/reviewed/consumable-revision.json) initially
+  reached 9/10 twice. An exact name now supplies the default item rank.
+  The case passed 10/10 and joined the LangSmith regression split. All
+  seven hosted cases passed without repair in `AuraGoblin-regression-8f22139b`.
+- [x] Describe how item cooldown visibility combines with activation filters
+  after a live mana potion case lost off-cooldown visibility. The stock
+  case passed 10/10 on retest. The consumable revision produced nine correct
+  drafts and one clarification in another ten runs. Keep the immediate
+  proposal assertion to detect that variation. All seven cases passed in
+  `AuraGoblin-regression-93817236`.
+- [x] Remove unreachable tool definitions after scoping each turn. Supply
+  typed examples from exact item names and a default source for a single
+  match. All seven hosted cases passed in `AuraGoblin-regression-b0c4fe16`.
+  A separate ten-run edit check still returned one question. Retain the
+  strict test and monitor how often users need a second turn.
+- [x] Mark whole-icon tint unsupported alongside sound and custom code.
+  A live qualification run proposed red countdown digits without agreement
+  to the substitution. The existing test checks that agreement comes first.
+- [x] Count an initial response and its validation repair as one billed turn
+  in qualification. Retain the two-request limit and compare the token sum
+  and rounded combined cost to the stored charge. A synthetic two-response
+  test checks that rounding occurs once. The hosted regression experiment
+  `AuraGoblin-regression-d88083eb` passed 7/7 without a repair.
+- [x] Make [AuraGoblin reviewed](docs/langsmith.md) the sole source of
+  approved cases. Keep synthetic replies and lookup terms in example
+  metadata. Migrated eight existing regressions after checking the inputs,
+  reference outputs and offline replays. Generate a one-way snapshot for
+  offline CI. Validate the digest and reject stale or unapproved examples.
+- [x] Scan LangSmith for `player_report` feedback in batches or with a
+  bounded watcher. Draft a synthetic request, starting design and scripted
+  response independently of the reported answer. Derive editable assertions
+  from isolated decoded exports. Write validated drafts directly to the
+  private LangSmith dataset under `draft`. Preserve edits across repeat scans.
+- [x] Move the item discovery, duration choice and countdown font cases to
+  LangSmith. Verify the three hosted replays and the unchanged CI snapshot.
+- [x] Let reviewers save edits in `draft` and approve by moving to `capability`
+  in the UI. Check the previous version and replay the approved case before
+  evaluation. Block later edits, mixed splits and direct promotion to
+  `regression`. Keep the operator CLI as an alternative.
+- [x] Bind approval to the entire case. Run ten fresh attempts in a hosted
+  experiment before promoting the same example. Reject missing or duplicate
+  results, failed checks and edits during the experiment. Reviewed edits
+  return to capability. The live consumable revision passed in
+  `AuraGoblin-regression-acbfc88a`.
+- [ ] Set project access and retention before public traffic. Review
+  real examples before adding anonymised scenarios to the synthetic suite.
+  Establish a repeated live baseline before setting release thresholds.
+
+#### Release checks
+
+After the inventory and load changes, the offline run passed 427 tests
+and skipped eight opt-in HUD cases. The live-enabled run passed 73 tests,
+including 21 qualification scenarios, eight HUD comparisons and all five
+promoted cases. The 29 qualification turns used 127,695 tokens and
+USD 0.002615724. Desktop and mobile browser checks covered creating,
+reloading and clearing a count and individual load conditions. These
+checks do not cover in-game rendering.
 
 - [ ] Run [A01–A10](auragoblin-spec.md#acceptance-tests), deterministic
   CI checks and the full budgeted DeepSeek suite after the refactor. Include

@@ -14,7 +14,11 @@ def test_druid_import_matches_current_candidate() -> None:
     assert saved.transmission == 1421
     assert len(saved.displays) == 1
     assert saved.displays[0].uid != fresh.displays[0].uid
-    assert equal(saved.original["d"], {**fresh.original["d"], "uid": saved.displays[0].uid})
+    assert fresh.displays[0].name == "Rejuvenation"
+    assert equal(
+        saved.original["d"],
+        {**fresh.original["d"], "uid": saved.displays[0].uid, "id": "Rejuvenation • AuraGoblin"},
+    )
 
 
 def test_nested_example_is_a_separate_copy_with_valid_links() -> None:

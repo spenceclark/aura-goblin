@@ -219,11 +219,6 @@ def _cooldown_manager(trigger: MutableTable) -> None:
         trigger.pop("cdmUseTotal", None)
 
 
-def needs_migration(row: Table) -> bool:
-    version = row.get("internalVersion", 0)
-    return isinstance(version, int) and version < TARGET
-
-
 def migrate(row: Table) -> MutableTable:
     """Return a migrated copy of one display. Raise for versions outside the tested range."""
     version = row.get("internalVersion", 0)

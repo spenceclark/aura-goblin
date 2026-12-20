@@ -1,7 +1,7 @@
 """Pinned spell rank families and the any-spell buff or debuff icon.
 
 The catalog comes from ForeverAuras' bundled SecretAuraRanks.lua (tools/build_spells.py).
-Spell IDs are chosen by the player from this list or typed exactly; never by the model.
+Only the pinned families define ranks. A client lookup supplies an exact ID.
 """
 
 import hashlib
@@ -12,8 +12,12 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import gamedata
 from .candidate import expiry_icon
+from .compatibility import PACK
+from .paladin import judgement_icon
 from .serialization import AuraError
+from .validation import AuraType, DesignError, catalogue_words
 
 MAX_IDS = 64
 MAX_SPELL_ID = 2147483646
@@ -96,48 +100,93 @@ def check_ids(ids: tuple[int, ...]) -> tuple[int, ...]:
     return ids
 
 
+def exact_label(number: int, *, fallback: str = "Spell") -> str:
+    hit = gamedata.current().spells.ids.get(number)
+    return f"{hit.name} (spell {number})" if hit else f"{fallback} {number}"
+
+
+def aura_label(ids: tuple[int, ...]) -> str:
+    """Describe just the IDs in the trigger. A shared name does not imply rank coverage."""
+    first_id, *others = check_ids(ids)
+    if known := family(ids):
+        return known.label
+    if not others:
+        return exact_label(first_id, fallback="spell")
+    shown = ", ".join(str(i) for i in ids[:3]) + (" and more" if len(ids) > 3 else "")
+    spells = gamedata.current().spells.ids
+    first = spells.get(first_id)
+    if first and all(i in spells and spells[i].name == first.name for i in others):
+        return f"{first.name} (spells {shown})"
+    return f"spell {shown}"
+
+
+def requires_debuff(ids: tuple[int, ...]) -> bool:
+    spells = gamedata.current().spells.ids
+    return bool(ids) and all(number in spells and spells[number].debuff for number in ids)
+
+
+def checked_aura_type(ids: tuple[int, ...], requested: AuraType | None) -> AuraType | None:
+    """Use positive client evidence only. Missing flags do not imply a buff."""
+    if requires_debuff(ids):
+        if requested == "buff":
+            raise DesignError("The client flags this aura as a debuff. Choose the debuff filter.")
+        return "debuff"
+    return requested
+
+
 def spell_icon(
     spell: str | None,
     spell_id: int | None,
     *,
     target: bool,
     own_only: bool,
+    aura_type: AuraType | None = None,
 ) -> str:
-    """A tested Modern buff (yourself) or debuff (your target) icon for a chosen spell."""
+    """A Modern aura icon for a chosen spell, unit and buff or debuff filter."""
     if (spell is None) == (spell_id is None):
         raise AuraError("Choose a spell from the list or type one spell ID.")
     if spell is not None:
+        if spell in AURA_RECIPES:
+            if not target or aura_type == "buff":
+                raise AuraError("Choose a target debuff or the spell cooldown for Judgement.")
+            return judgement_icon(own=own_only)
         chosen = by_key().get(spell)
         if chosen is None:
             raise AuraError("Unknown spell. Choose one from the list.")
         if len(chosen.ids) > MAX_IDS:
             raise AuraError("This spell has too many ranks to track in one icon.")
         return expiry_icon(
-            chosen.label, chosen.player_class, chosen.ids, own_only=own_only, target=target
+            chosen.label,
+            chosen.player_class,
+            chosen.ids,
+            own_only=own_only,
+            target=target,
+            aura_type=checked_aura_type(chosen.ids, aura_type),
         )
     assert spell_id is not None
     ids = check_ids((spell_id,))
     known = family(ids)
-    name = known.label if known else f"Spell {spell_id}"
-    return expiry_icon(name, None, ids, own_only=own_only, target=target)
-
-
-def _words(text: str) -> str:
-    normalized = "".join(
-        c if c.isascii() and (c.isalnum() or c == "'") else " "
-        for c in text.lower().replace(chr(8217), "'")
+    name = known.label if known else exact_label(spell_id)
+    return expiry_icon(
+        name,
+        None,
+        ids,
+        own_only=own_only,
+        target=target,
+        aura_type=checked_aura_type(ids, aura_type),
     )
-    return " " + " ".join(normalized.split()) + " "
 
 
 @cache
 def _names() -> tuple[tuple[str, Spell], ...]:
-    return tuple(sorted(((_words(s.name), s) for s in catalog().spells), key=lambda x: -len(x[0])))
+    return tuple(
+        sorted(((catalogue_words(s.name), s) for s in catalog().spells), key=lambda x: -len(x[0]))
+    )
 
 
 def named(spell: Spell, text: str) -> bool:
     """Whether the spell's whole name appears in the text."""
-    return _words(spell.name) in _words(text)
+    return catalogue_words(spell.name) in catalogue_words(text)
 
 
 def find(text: str, limit: int = 6) -> list[Spell]:
@@ -145,7 +194,7 @@ def find(text: str, limit: int = 6) -> list[Spell]:
 
     A name inside a longer matched name (Fortitude in Prayer of Fortitude) is dropped.
     """
-    words = _words(text)
+    words = catalogue_words(text)
     found: list[Spell] = []
     taken: list[str] = []
     for name, spell in _names():
@@ -170,6 +219,11 @@ def find(text: str, limit: int = 6) -> list[Spell]:
 AURA_RECIPES: dict[str, Literal["judgement"]] = {"paladin/Judgement": "judgement"}
 
 
+def effect_names(spell: str) -> tuple[str, ...]:
+    """Only reviewed aura filters linked to the cast, never arbitrary same-name IDs."""
+    return tuple(PACK.judgements) if AURA_RECIPES.get(spell) == "judgement" else ()
+
+
 def resolve(key: str) -> tuple[str, str | None, tuple[int, ...]]:
     """Label, class and IDs for a catalog key or an exact "id/<spell ID>" key."""
     if key.startswith("id/"):
@@ -178,7 +232,7 @@ def resolve(key: str) -> tuple[str, str | None, tuple[int, ...]]:
             raise AuraError("Unknown spell. Choose one from the list.")
         ids = check_ids((int(number),))
         known = family(ids)
-        return (known.label if known else f"Spell {ids[0]}"), None, ids
+        return (known.label if known else exact_label(ids[0])), None, ids
     chosen = by_key().get(key)
     if chosen is None:
         raise AuraError("Unknown spell. Choose one from the list.")

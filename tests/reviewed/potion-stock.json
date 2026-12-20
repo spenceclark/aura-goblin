@@ -1,0 +1,74 @@
+{
+  "criteria": "Use each potion's own bag count. The healing timer has no stock requirement. The mana timer requires at least two mana potions. Neither timer requires an active cooldown.",
+  "expected": "propose",
+  "members": [
+    {
+      "source": {
+        "item_id": 13446,
+        "type": "item"
+      },
+      "summary": {
+        "inventory_count": 13446,
+        "show": "always"
+      }
+    },
+    {
+      "activation": {
+        "filters": [
+          {
+            "item_id": 13444,
+            "minimum": 2,
+            "type": "item_count"
+          }
+        ]
+      },
+      "source": {
+        "item_id": 13444,
+        "type": "item"
+      },
+      "summary": {
+        "inventory_count": 13444,
+        "show": "always"
+      }
+    }
+  ],
+  "offline": {
+    "base_revision": 0,
+    "design": {
+      "icons": [
+        {
+          "inventory_count": 13446,
+          "show": "always",
+          "source": {
+            "item_id": 13446,
+            "type": "item"
+          },
+          "type": "cooldown"
+        },
+        {
+          "activation": {
+            "filters": [
+              {
+                "item_id": 13444,
+                "minimum": 2,
+                "type": "item_count"
+              }
+            ]
+          },
+          "inventory_count": 13444,
+          "show": "always",
+          "source": {
+            "item_id": 13444,
+            "type": "item"
+          },
+          "type": "cooldown"
+        }
+      ],
+      "type": "create"
+    },
+    "kind": "propose"
+  },
+  "request": "Make two cooldown icons, Major Healing Potion first and Major Mana Potion second. Put the number I have in my bags on each icon. Keep the healing one visible even at zero. Only show the mana one when I have at least two of those potions, even if they are off cooldown.",
+  "source": "synthetic:potion-stock-and-visibility",
+  "stage": "regression"
+}

@@ -57,22 +57,54 @@
           <img src="/goblin.svg" alt="" />
         </div>
         <div id="chat" role="log" aria-label="Conversation"></div>
-        <section id="pending" hidden>
+        <div id="feedback" hidden>
+          <button type="button" id="flag">Report a problem with the last AI turn</button>
+          <span role="status" id="reported" hidden>Thanks. Your report was recorded.</span>
+        </div>
+        <form id="pending" hidden>
+          <fieldset id="reviewNames" hidden>
+            <legend>ForeverAuras names</legend>
+          </fieldset>
           <strong>Apply this change?</strong>
           <div>
-            <button id="decline">Discard</button
-            ><button class="primary" id="accept">Apply changes</button>
+            <button type="button" id="decline">Discard</button
+            ><button type="submit" class="primary" id="accept">Apply changes</button>
           </div>
-        </section>
+        </form>
         <form id="composer" hidden>
           <div id="assistant" hidden>
             <div>
               <label
-                ><input type="checkbox" id="assisted" /> DeepSeek Flash</label
+                ><input type="checkbox" id="assisted" aria-describedby="allowance creditReason" /> DeepSeek Flash</label
               >
               <span id="allowance"></span>
             </div>
+            <section id="creditNotice" hidden>
+              <p role="status">
+                <strong>Out of credits</strong>
+                <span id="creditReason"></span>
+              </p>
+              <button type="button" id="checkCredits">Check credits</button>
+            </section>
             <p id="privacy" role="status"></p>
+            <label id="shareRow" hidden>
+              <input type="checkbox" id="share" autocomplete="off" />
+              Share this next message with the developer for review and regression tests
+            </label>
+            <p id="shareInfo" hidden>
+              Leave out names and private details. The review copy expires with the draft.
+              A reviewed, anonymised test may be kept.
+            </p>
+            <label id="cloudRow" hidden>
+              <input type="checkbox" id="cloudShare" autocomplete="off" />
+              Also send this turn to LangSmith for evaluation, including the message, display settings,
+              tool calls, model replies and any issue report. Replies may quote earlier chat.
+              Shared turns in this workspace are linked. DeepSeek may use them together to draft a test.
+              The trace can outlast the draft.
+            </label>
+            <p id="cloudInfo" hidden>Local development tracing is on. LangSmith groups AI prompts
+              including session memory and display settings, tool calls, replies and reports by workspace.
+              Traces can outlast the draft. Leave out private details.</p>
           </div>
           <div id="suggestions"></div>
           <div class="input" id="chatInput">
@@ -95,6 +127,7 @@
         <div id="shortcuts" hidden>
           <button id="recipes">Browse recipes</button>
           <button id="pickSpell">Choose a spell</button>
+          <button id="pickItem">Item or equipment slot</button>
           <button id="restore" hidden>Redo creation</button>
         </div>
       </article>
@@ -103,9 +136,15 @@
           <h2>Current aura</h2>
           <span id="revision"></span>
         </div>
+        <p id="compatibilityWarning" role="status" hidden></p>
         <fieldset id="members" hidden>
           <legend>Displays in this group</legend>
         </fieldset>
+        <form id="rename" hidden>
+          <label for="displayName">ForeverAuras name</label>
+          <input id="displayName" maxlength="80" required autocomplete="off" />
+          <button type="submit">Rename</button>
+        </form>
         <div class="identity">
           <img id="icon" alt="" />
           <div>
@@ -164,10 +203,47 @@
           <img src="/goblin.svg" alt="" />Choose a spell…
         </button>
       </section>
+      <form id="itemForm">
+        <label>Display<select id="itemDisplay"></select></label>
+        <fieldset id="itemAppearance"></fieldset>
+        <label>Track
+          <select id="itemKind">
+            <option value="item">A specific item</option>
+            <option value="equipment_slot">An equipment slot</option>
+            <option value="exact">An exact item ID</option>
+          </select>
+        </label>
+        <div id="itemChoiceRow">
+          <label>Search items<input id="itemQuery" type="search" maxlength="80" placeholder="Name or item ID" autocomplete="off" /></label>
+          <label>Item<select id="itemChoice" required></select></label>
+        </div>
+        <label id="slotRow" hidden>Slot<select id="slotChoice"></select></label>
+        <label id="exactRow" hidden>Item ID<input type="number" id="exactItem" min="1" max="2147483647" step="1" required disabled /></label>
+        <label>Show
+          <select id="itemShow">
+            <option value="always">Always</option>
+            <option value="cooldown">While on cooldown</option>
+          </select>
+        </label>
+        <p id="itemHelp"></p>
+        <label id="itemCountRow">Show quantity in bags
+          <input type="checkbox" id="itemCount" />
+        </label>
+        <label id="itemRequireRow">Also require
+          <select id="itemRequire">
+            <option value="">No extra checks</option>
+            <option value="item_count">At least one in bags</option>
+            <option value="item_equipped">This item equipped</option>
+          </select>
+        </label>
+        <p>A timer alone cannot confirm stock or usability. Check it in game before relying on it in combat.</p>
+        <button class="primary">Review changes</button>
+      </form>
       <form id="spellForm">
-        <p>
-          The icon tracks every listed rank of the spell. Check it in game: the
-          aura a spell applies can use another ID.
+        <label>Display<select id="spellDisplay"></select></label>
+        <fieldset id="spellAppearance"></fieldset>
+        <p id="spellHelp">
+          The aura can use a different ID from the spell you cast. Check it in game.
         </p>
         <label
           >Class
@@ -186,11 +262,16 @@
         <label
           >Track
           <select id="spellUnit">
-            <option value="player">A buff on yourself</option>
-            <option value="target">A debuff on your target</option>
+            <option value="player" data-unit="player" data-aura-type="buff">A buff on yourself</option>
+            <option value="playerDebuff" data-unit="player" data-aura-type="debuff">A debuff on yourself</option>
+            <option value="target" data-unit="target" data-aura-type="debuff">A debuff on your target</option>
+            <option value="targetBuff" data-unit="target" data-aura-type="buff">A buff on your target</option>
             <option value="cooldown">Its cooldown</option>
           </select></label
         >
+        <label id="spellEffectRow" hidden>Target effect
+          <select id="spellEffect"></select>
+        </label>
         <label id="spellCasterRow"
           >Caster
           <select id="spellCaster">
@@ -202,9 +283,18 @@
           ><input type="checkbox" id="spellAdd" /> Add to the current aura (they
           become a group)</label
         >
-        <button class="primary">Create icon</button>
+        <button class="primary">Create display</button>
       </form>
       <form id="options">
+        <fieldset id="editSource" hidden disabled>
+          <label>Search items<input id="sourceQuery" type="search" maxlength="80" placeholder="Name or item ID" autocomplete="off" /></label>
+          <label>Track<select id="sourceChoice"></select></label>
+          <label id="sourceExactRow" hidden>Item ID
+            <input type="number" id="sourceExact" min="1" max="2147483647" step="1" required disabled />
+          </label>
+          <p id="sourceHint"></p>
+        </fieldset>
+        <fieldset id="editAppearance"></fieldset>
         <label id="casterRow"
           >Caster<select id="caster">
             <option>Mine only</option>
@@ -213,9 +303,9 @@
         >
         <label id="cooldownRow"
           >Shows<select id="cooldownShow">
-            <option>While on cooldown</option>
-            <option>When ready</option>
-            <option>Always shown</option>
+            <option value="cooldown">While on cooldown</option>
+            <option value="ready">When ready</option>
+            <option value="always">Always</option>
           </select></label
         >
         <label id="visibilityRow"
@@ -255,7 +345,41 @@
           /></label>
           <p>Set the warning to 0 to keep the text white.</p>
         </fieldset>
+        <fieldset id="stock">
+          <label>Search items<input id="stockQuery" type="search" maxlength="80" placeholder="Name or item ID" autocomplete="off" /></label>
+          <label>Show bag count<select id="stockItem"></select></label>
+          <label id="stockExactRow" hidden>Count item ID
+            <input type="number" id="stockExact" min="1" max="2147483647" step="1" required disabled />
+          </label>
+          <p id="stockHelp">Counts this item outside the bank, excluding charges. Set a minimum under Item requirements to hide the timer when stock is low.</p>
+        </fieldset>
+        <details id="activation">
+          <summary>Item requirements</summary>
+          <p>Show this timer only when every selected requirement is met. Use a specific item ID for each check.</p>
+          <div id="requirements"></div>
+        </details>
+        <details id="loadDetails">
+          <summary>Load conditions</summary>
+          <p>All selected conditions must match. These apply alongside class restrictions and Never load.</p>
+          <fieldset id="loadFilters"></fieldset>
+        </details>
+        <fieldset id="native"></fieldset>
         <button class="primary">Review changes</button>
+      </form>
+      <form id="reportTurn">
+        <p>What went wrong with the last AI turn?</p>
+        <label>Reason
+          <select id="reason" required>
+            <option value="">Choose a reason</option>
+            <option value="misunderstood">It misunderstood my request</option>
+            <option value="wrong_result">The result was wrong</option>
+            <option value="missing_feature">A feature was missing</option>
+            <option value="error">Something failed</option>
+            <option value="other">Something else</option>
+          </select>
+        </label>
+        <p>This adds a reason to the turn's diagnostic record. Reporting never shares extra chat text or your import.</p>
+        <button class="primary">Send report</button>
       </form>
       <form id="paste">
         <p>

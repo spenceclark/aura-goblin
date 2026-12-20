@@ -7,39 +7,120 @@ let selected = "root";
 let busy = false;
 let notice = 0;
 const key = "auragoblin.session";
+const selectionKey = key + ".selection";
 const assisted = el("assisted");
+const share = el("share");
+const cloudShare = el("cloudShare");
+const checkCredits = el("checkCredits");
+let creditTimer = 0;
+function showAllowance() {
+    const limited = !!state.model && !state.available;
+    el("assistant").hidden = !state.model;
+    el("allowance").textContent = limited
+        ? "Resets at 00:00 UTC"
+        : state.remaining.toLocaleString() + " tokens left · resets 00:00 UTC";
+    el("creditNotice").hidden = !limited;
+    el("creditReason").textContent = !limited ? "" : state.credit_limit === "shared"
+        ? "The server’s shared daily budget can’t cover another DeepSeek request."
+        : state.required_tokens
+            ? "You have " + state.remaining.toLocaleString() + " tokens left. DeepSeek needs " +
+                state.required_tokens.toLocaleString() + " available to start a request."
+            : "The daily budget can’t cover another DeepSeek request.";
+    window.clearTimeout(creditTimer);
+    if (state.model && state.resets_at) {
+        const untilReset = state.resets_at * 1000 - Date.now();
+        const delay = untilReset > 0 ? untilReset + 1000 : 60000;
+        creditTimer = window.setTimeout(() => refreshCredits(), delay);
+    }
+}
+async function refreshCredits(manual = false) {
+    if (!state?.model || checkCredits.disabled)
+        return;
+    const draft = state;
+    checkCredits.disabled = true;
+    checkCredits.textContent = "Checking…";
+    try {
+        const allowance = await api("/" + draft.id + "/allowance");
+        if (draft !== state)
+            return;
+        Object.assign(draft, allowance);
+        if (!draft.model)
+            assisted.checked = false;
+        showAllowance();
+        if (!assisted.disabled)
+            describeMode();
+        if (manual && !draft.available && draft.model)
+            el("creditReason").textContent += " Balance checked just now.";
+    }
+    catch (e) {
+        if (manual && draft === state)
+            showError(e instanceof Error ? e.message : "Could not check credits.");
+    }
+    finally {
+        checkCredits.disabled = false;
+        checkCredits.textContent = "Check credits";
+    }
+}
+checkCredits.onclick = () => void refreshCredits(true);
+window.addEventListener("focus", () => {
+    if (state?.model && !state.available)
+        void refreshCredits();
+});
+function sharing() {
+    el("shareInfo").hidden = !share.checked;
+    el("cloudInfo").hidden = !assisted.checked || !state.available || !state.langsmith_auto;
+    el("cloudRow").hidden = !share.checked || !state.langsmith || state.langsmith_auto;
+    if (el("cloudRow").hidden)
+        cloudShare.checked = false;
+}
+share.onchange = sharing;
 const examples = [
     ["One icon", "Show my Judgement cooldown only when it's ready."],
     ["A row of icons", "Make a row with my Judgement cooldown always visible and a Blessing of Might buff on me from any Paladin. Hide the buff when it expires."],
 ];
 function describeMode() {
+    const paused = assisted.checked && !state.available;
+    const active = assisted.checked && state.available;
+    if (!active)
+        share.checked = false;
+    el("shareRow").hidden = !active;
+    el("submit").disabled = paused;
+    el("hint").hidden = state.empty || paused;
+    el("suggestions").hidden = (paused || (state.empty && !active)) &&
+        !(state.answers.length && (!state.nodes.length || selected === state.selected));
+    el("privacy").textContent = paused
+        ? state.empty
+            ? "DeepSeek is paused. You can still start with a recipe, spell or item."
+            : "DeepSeek is paused. Untick it to use local commands or edit with Customize."
+        : active
+            ? "OpenRouter sends your message, relevant earlier chat in this workspace and display settings to DeepSeek. Imports stay local."
+            : "Local mode. Nothing is sent to DeepSeek.";
+    sharing();
     if (state.empty) {
         el("intro").textContent = state.pending
             ? "Check the settings below before applying your first design."
-            : assisted.checked
+            : active
                 ? "Describe your first icon or a whole HUD. You can add more as you go."
                 : state.available
                     ? "Enable DeepSeek to chat, or choose a recipe or spell to start locally."
-                    : "Free chat is offline. Start locally with a recipe or a spell.";
+                    : "Start locally with a recipe, spell or item.";
         box("prompt").placeholder = "What should appear on your screen, and when?";
-        el("privacy").textContent = assisted.checked
-            ? "Your messages go to DeepSeek through OpenRouter. Review the design before applying it."
-            : state.available ? "Local mode. Nothing is sent to DeepSeek." : "Your allowance resets at 00:00 UTC.";
         el("chatInput").hidden = !assisted.checked;
-        el("suggestions").hidden = !assisted.checked && !state.answers.length;
         return;
     }
-    el("chatInput").hidden = el("suggestions").hidden = false;
-    el("intro").textContent = state.nodes.length
-        ? "Select a display in the group, then describe one change."
-        : assisted.checked
-            ? "Describe what you want your icon to do."
-            : "Edit a single icon with local commands.";
-    el("privacy").textContent = assisted.checked
-        ? "OpenRouter sends your chat and icon settings to DeepSeek. Imports stay local."
-        : state.available
-            ? "Local commands only. Nothing is sent to DeepSeek."
-            : "Insufficient allowance for another request. Local commands still work.";
+    el("chatInput").hidden = false;
+    const question = state.answers.length && selected !== state.selected
+        ? state.nodes.find((m) => m.id === state.selected)
+        : undefined;
+    el("intro").textContent = question
+        ? "Select " + question.name + " to answer the previous question."
+        : paused
+            ? "You can still customize and export this draft."
+            : state.nodes.length > 1
+                ? "Select a display in the group, then describe one change."
+                : assisted.checked
+                    ? "Describe what you want your icon to do."
+                    : "Edit a single icon with local commands.";
     box("prompt").placeholder = assisted.checked
         ? "Try “Make it a little bigger and move it 20 pixels lower”"
         : "Try “size 64 and glow below 4 seconds”";
@@ -47,6 +128,8 @@ function describeMode() {
 assisted.onchange = () => {
     sessionStorage.setItem("auragoblin.ai", String(assisted.checked));
     describeMode();
+    if (assisted.checked && !state.available)
+        void refreshCredits();
 };
 const node = (name, text) => {
     const n = document.createElement(name);
@@ -76,6 +159,8 @@ async function run(fn) {
     if (busy)
         return;
     busy = true;
+    const displays = el("members");
+    displays.disabled = true;
     document.body.setAttribute("aria-busy", "true");
     el("alert").hidden = true;
     try {
@@ -86,6 +171,7 @@ async function run(fn) {
     }
     finally {
         busy = false;
+        displays.disabled = false;
         document.body.removeAttribute("aria-busy");
     }
 }
@@ -131,7 +217,7 @@ const regionNames = {
 };
 function members(d) {
     const list = el("members");
-    list.hidden = !d.nodes.length;
+    list.hidden = d.nodes.length < 2;
     list.replaceChildren(node("legend", "Displays in this group"), ...d.nodes.map((m, index) => {
         const label = document.createElement("label"), radio = document.createElement("input");
         radio.type = "radio";
@@ -139,19 +225,37 @@ function members(d) {
         radio.value = m.id;
         radio.checked = m.id === selected;
         radio.disabled = !!d.pending;
-        radio.onchange = () => {
-            selected = m.id;
-            display(state);
-        };
+        radio.onchange = () => display(d, m.id);
         label.style.paddingLeft = 0.5 + m.depth * 1.1 + "rem";
+        label.title = m.summary?.source ? m.name + " · " + m.summary.spell : m.name;
         label.append(radio, node("span", index + 1 + ". " + m.name), node("small", regionNames[m.region] ?? m.region));
         return label;
     }));
 }
-function display(d) {
-    if (!state || state.id !== d.id || !d.nodes.some((m) => m.id === selected))
-        selected = d.nodes.length ? d.selected : "root";
+// Member IDs are positional. Reuse an unsubmitted selection only in this tab
+// on the exact same revision. Decisions and history return the remapped ID.
+function restoreSelection(d) {
+    const saved = sessionStorage.getItem(selectionKey);
+    const local = d.nodes.find((m) => saved === [d.id, d.revision, m.id].join(":"));
+    display(d, local?.id);
+}
+function display(d, preferred = d.selected) {
+    if (!state || state.id !== d.id) {
+        share.checked = false;
+        box("prompt").value = "";
+    }
+    if (d.nodes.length) {
+        selected = d.pending ? d.selected : preferred;
+        sessionStorage.setItem(selectionKey, [d.id, d.revision, selected].join(":"));
+    }
+    else {
+        selected = "root";
+        sessionStorage.removeItem(selectionKey);
+    }
     state = d;
+    el("feedback").hidden = !d.feedback_turn;
+    el("flag").hidden = d.flagged;
+    el("reported").hidden = !d.flagged;
     el("workshop").classList.toggle("empty", d.empty);
     el("inspector").hidden = d.empty;
     el("headline").textContent = d.empty
@@ -162,21 +266,24 @@ function display(d) {
     el("shortcuts").hidden = !!d.pending || (!d.empty && !canAdd());
     el("recipes").hidden = !d.empty;
     el("pickSpell").textContent = d.empty ? "Choose a spell" : "Add a spell";
+    el("pickItem").textContent = d.empty ? "Item or equipment slot" : "Add item or slot";
     el("restore").hidden = !d.empty || !d.can_redo;
     members(d);
     const member = d.nodes.find((m) => m.id === selected);
-    el("assistant").hidden = !d.model;
-    assisted.disabled = !d.available;
+    el("rename").hidden = d.empty || d.newer_schema || !!d.pending;
+    displayName.value = member?.name ?? d.root_name ?? "";
+    displayName.setCustomValidity("");
     assisted.checked =
-        d.available && sessionStorage.getItem("auragoblin.ai") !== "false";
-    el("allowance").textContent =
-        d.remaining.toLocaleString() + " tokens left · resets 00:00 UTC";
+        !!d.model && sessionStorage.getItem("auragoblin.ai") !== "false";
+    showAllowance();
     describeMode();
     sessionStorage.setItem(key, d.id);
     localStorage.setItem(key, d.id);
     const a = member ? member.summary : d.summary;
     el("settings").disabled = !!d.pending || !a;
     el("revision").textContent = "Revision " + d.revision;
+    el("compatibilityWarning").hidden = !d.compatibility_warning;
+    el("compatibilityWarning").textContent = d.compatibility_warning ?? "";
     el("version").textContent =
         "ForeverAuras " +
             d.addon +
@@ -188,13 +295,13 @@ function display(d) {
                     : d.mode === "edit"
                         ? "Update existing"
                         : d.nodes.length ? "New HUD" : "New icon");
-    el("duplicate").disabled = !!d.pending || d.empty;
+    el("duplicate").disabled = !!d.pending || d.empty || d.newer_schema;
     if (!a && member) {
         const m = member;
         el("spell").textContent = m.name;
         el("class").textContent =
             (regionNames[m.region] ?? m.region) +
-                (m.depth ? " in this group" : " · " + (d.nodes.length - 1) + " displays");
+                (m.depth ? " in this group" : d.nodes.length > 1 ? " · " + (d.nodes.length - 1) + " displays" : "");
         el("icon").src = "/goblin.svg";
         const geometry = [
             ["Type", regionNames[m.region] ?? m.region],
@@ -202,7 +309,7 @@ function display(d) {
             [
                 "Position",
                 m.x === null
-                    ? "Set by group"
+                    ? "Unavailable"
                     : Math.round(m.x) + ", " + Math.round(m.y),
             ],
             [
@@ -228,23 +335,25 @@ function display(d) {
         el("spell").textContent = a.spell;
         el("class").textContent =
             title(a.player_class) +
-                (a.recipe === "cooldown"
-                    ? " · Cooldown icon"
-                    : a.unit === "Target"
-                        ? " · Debuff icon"
-                        : " · Buff icon");
+                (a.display ? a.display.type === "text" ? " · Standalone text" : " · Progress bar"
+                    : a.recipe === "cooldown"
+                        ? " · Cooldown icon"
+                        : a.aura_type === "debuff"
+                            ? " · Debuff icon"
+                            : " · Buff icon");
         el("icon").src = {
             druid: "/leaf.svg",
             seal: "/seal.svg",
             moonfire: "/moon.svg",
             judgement: "/judgement.svg",
-            spell: a.unit === "Target" ? "/moon.svg" : "/leaf.svg",
+            spell: a.aura_type === "debuff" ? "/moon.svg" : "/leaf.svg",
             cooldown: "/seal.svg",
         }[a.recipe];
         const rows = [
             ["Unit", a.unit],
-            ["Caster", a.caster],
+            a.source ? ["Tracks", a.source.type === "item" ? "Fixed item" : "Equipped slot"] : ["Caster", a.caster],
             ["Visibility", a.visibility],
+            ...(a.match_by_duration ? [["Match", "Duration only · other effects can match"]] : []),
             ["Countdown", missing ? "Inactive" : a.countdown],
             [
                 "Red warning",
@@ -260,6 +369,33 @@ function display(d) {
             ["Sound", "Off"],
             ["Load", a.never_load ? "Disabled (Never load)" : title(a.player_class)],
         ];
+        if (a.display) {
+            for (const key of ["Countdown", "Glow", "Red warning"])
+                rows.splice(rows.findIndex(([label]) => label === key), 1);
+            for (const [key, value] of Object.entries(a.display))
+                if (key !== "type")
+                    rows.push([fieldLabel(key), fieldLabel(String(value))]);
+        }
+        if (a.source)
+            rows.push(["Availability", "Timer only · verify in game"]);
+        for (const [key, value] of Object.entries(a.load)) {
+            const label = key.charAt(0).toUpperCase() + key.slice(1);
+            rows.push([label, value ? "Required" : "Excluded"]);
+        }
+        if (a.inventory_count !== null)
+            rows.push(["Bag count", "Item " + a.inventory_count]);
+        for (const check of a.activation?.filters ?? []) {
+            const condition = check.type === "item_count"
+                ? "At least " + check.minimum + " in bags"
+                : check.slot ? "Equipped in slot " + check.slot : "Equipped";
+            rows.push(["Item " + check.item_id, condition]);
+        }
+        if (a.properties.zoom)
+            rows.push(["Zoom", Math.round(Number(a.properties.zoom) * 100) + "%"]);
+        if (a.properties.cooldownSwipe === false)
+            rows.push(["Cooldown swipe", "Off"]);
+        if (a.properties.cooldownEdge)
+            rows.push(["Cooldown edge", "On"]);
         el("summary").replaceChildren(...rows.map(([label, value]) => {
             const n = document.createElement("div");
             n.append(node("dt", label), node("dd", value));
@@ -298,6 +434,26 @@ function display(d) {
         return wrap;
     }));
     el("pending").hidden = !d.pending;
+    const names = Object.entries(d.pending?.names ?? {});
+    const review = el("reviewNames");
+    review.hidden = !names.length;
+    review.replaceChildren(node("legend", "ForeverAuras names"));
+    for (const [target, name] of names) {
+        const index = target.slice(5);
+        const root = names.length > 1 || d.nodes.length > 1 ? "Group" : "Display";
+        // The initial review numbers children from 1. Later edits use the group list's IDs.
+        const child = d.empty ? "Child " + (Number(index) - 1) : "Display " + index;
+        const label = node("label", index === "1" ? root : child);
+        const input = document.createElement("input");
+        input.name = target;
+        input.value = name;
+        input.required = true;
+        input.autocomplete = "off";
+        input.maxLength = 80;
+        input.oninput = () => validateName(input);
+        label.append(input);
+        review.append(label);
+    }
     el("composer").hidden = !!d.pending;
     const last = chat.lastElementChild;
     chat.scrollTop = d.empty && d.pending && last
@@ -324,49 +480,56 @@ function display(d) {
         return;
     }
     const width = a ? a.width : member?.width;
-    el("suggestions").replaceChildren(...(d.answers.length
-        ? d.answers.map((answer) => answer.label)
-        : a && a.recipe === "cooldown"
-            ? [
-                a.width === 64 ? "Size 48" : "Size 64",
-                a.visibility === "While on cooldown"
-                    ? "When ready"
-                    : "While on cooldown",
-                a.visibility === "Always shown"
-                    ? "What does it do?"
-                    : "Always shown",
-            ]
-            : a
+    const answers = !d.nodes.length || selected === d.selected ? d.answers : [];
+    el("suggestions").replaceChildren(...(answers.length
+        ? answers.map((answer) => answer.label)
+        : a?.display ? ["What does it do?"]
+            : a && a.recipe === "cooldown"
                 ? [
                     a.width === 64 ? "Size 48" : "Size 64",
-                    missing
-                        ? "Active only"
-                        : a.visibility === "While active"
-                            ? "Grey when missing"
-                            : "Missing only",
-                    a.unit === "Target" || a.recipe === "spell"
-                        ? a.caster === "Mine only"
-                            ? "Any caster"
-                            : "Mine only"
-                        : missing
-                            ? "Grey when missing"
-                            : "Red below 2s",
+                    a.show === "cooldown"
+                        ? a.source ? "What does it do?" : "When ready"
+                        : "While on cooldown",
+                    a.show === "always"
+                        ? "What does it do?"
+                        : "Always shown",
                 ]
-                : width
-                    ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
-                    : d.nodes.length > 2 && d.nodes[0].region === "group"
-                        ? ["Arrange in a row", "Arrange in a column", "What does it do?"]
-                        : ["What does it do?"]).map((t) => {
+                : a
+                    ? [
+                        a.width === 64 ? "Size 48" : "Size 64",
+                        a.match_by_duration || (a.unit === "Player" && a.aura_type === "debuff")
+                            ? "What does it do?"
+                            : missing
+                                ? "Active only"
+                                : a.visibility === "While active"
+                                    ? "Grey when missing"
+                                    : "Missing only",
+                        a.unit === "Target" || a.recipe === "spell"
+                            ? a.caster === "Mine only"
+                                ? "Any caster"
+                                : "Mine only"
+                            : missing
+                                ? "Grey when missing"
+                                : "Red below 2s",
+                    ]
+                    : width
+                        ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
+                        : !d.newer_schema && d.nodes.length > 2 && d.nodes[0].region === "group"
+                            ? ["Arrange in a row", "Arrange in a column", "What does it do?"]
+                            : ["What does it do?"]).map((t) => {
         const button = document.createElement("button");
         button.type = "button";
         button.textContent = t;
-        button.onclick = () => send(t);
+        button.onclick = () => {
+            if (button.isConnected)
+                send(t, answers.length ? d.answer_id : null);
+        };
         return button;
     }));
 }
 async function start(body, root = "/sessions") {
     display(await api("", body, "POST", root));
-    box("source").value = box("prompt").value = "";
+    box("source").value = "";
     modal.close();
 }
 const create = (recipe) => start({ mode: "create", recipe });
@@ -376,32 +539,46 @@ async function change(route, body) {
         ...body,
     }));
 }
-function send(text) {
+function send(text, answerId = null) {
     if (!text.trim())
         return;
+    if (assisted.checked && !state.available && !answerId) {
+        void refreshCredits(true);
+        return;
+    }
     run(async () => {
-        const ai = assisted.checked;
+        const ai = assisted.checked && !answerId;
         const prompt = box("prompt");
         if (ai)
             el("privacy").textContent = "DeepSeek is reviewing your request…";
         assisted.disabled = true;
         prompt.readOnly = true;
+        const shareThisTurn = ai && share.checked;
+        const cloudThisTurn = shareThisTurn && state.langsmith && cloudShare.checked;
+        share.checked = false;
+        sharing();
+        share.disabled = true;
+        el("shareInfo").hidden = true;
         try {
             await change("turns", {
                 text: text.trim(),
                 turn_id: crypto.randomUUID(),
+                answer_id: answerId ?? undefined,
                 assisted: ai,
+                share: shareThisTurn,
+                share_langsmith: cloudThisTurn,
                 selected_node: selected,
             });
             prompt.value = "";
         }
         catch (error) {
-            if (ai && !(error instanceof RequestError && error.retryAfter))
-                display(await api("/" + state.id));
+            if ((ai || answerId) && !(error instanceof RequestError && error.retryAfter))
+                restoreSelection(await api("/" + state.id));
             throw error;
         }
         finally {
-            assisted.disabled = !state.available;
+            assisted.disabled = false;
+            share.disabled = false;
             prompt.readOnly = false;
             describeMode();
         }
@@ -418,10 +595,382 @@ function timingControls() {
 }
 el("visibility").onchange = el("timer").onchange = timingControls;
 const chosen = () => (state.nodes.find((m) => m.id === selected)?.summary ?? state.summary);
-el("settings").onclick = () => {
-    if (busy)
+el("flag").onclick = () => {
+    if (busy || !state.feedback_turn)
+        return;
+    field("reason").value = "";
+    dialog("reportTurn", "Report a problem");
+};
+el("reportTurn").onsubmit = (event) => {
+    event.preventDefault();
+    run(async () => {
+        restoreSelection(await api("/" + state.id + "/feedback", {
+            turn_id: state.feedback_turn,
+            reason: field("reason").value,
+        }));
+        modal.close();
+    });
+};
+let iconCatalogue;
+function fieldLabel(key) {
+    return key.slice(0, 1).toUpperCase() + key.slice(1).replaceAll("_", " ");
+}
+function appearance(prefix, meta, type, current) {
+    const container = el(prefix + "Appearance");
+    container.replaceChildren();
+    const spec = meta.displays[type];
+    container.hidden = !spec;
+    if (!spec)
+        return;
+    container.append(node("legend", spec.label));
+    for (const [name, info] of Object.entries(spec.fields)) {
+        const label = node("label", fieldLabel(name) + (name === "font_size" ? " (px)" : ""));
+        const input = document.createElement(info.enum ? "select" : "input");
+        if (input instanceof HTMLSelectElement) {
+            for (const v of info.enum ?? [])
+                input.append(new Option(fieldLabel(v), v));
+        }
+        else if (input instanceof HTMLInputElement) {
+            input.type = name === "color" ? "color" : "number";
+            if (info.minimum !== undefined)
+                input.min = String(info.minimum);
+            if (info.maximum !== undefined)
+                input.max = String(info.maximum);
+            input.required = true;
+        }
+        input.name = name;
+        input.value = String(current?.display?.[name] ?? info.default);
+        label.append(input);
+        container.append(label);
+    }
+    if (current) {
+        for (const name of ["width", "height"]) {
+            const label = node("label", fieldLabel(name) + " (px)");
+            const input = document.createElement("input");
+            input.type = "number";
+            input.name = name;
+            input.min = "1";
+            input.max = "1024";
+            input.required = true;
+            input.value = String(current[name]);
+            label.append(input);
+            container.append(label);
+        }
+    }
+    if (type === "text")
+        container.append(node("p", "Height sets layout spacing. ForeverAuras measures the rendered text."));
+}
+function displayPicker(prefix, meta) {
+    const choice = field(prefix + "Display");
+    choice.replaceChildren(new Option("Icon", "icon"), ...Object.entries(meta.displays).map(([key, spec]) => new Option(spec.label, key)));
+    const refresh = () => {
+        appearance(prefix, meta, choice.value);
+        if (prefix === "item")
+            itemControls();
+    };
+    choice.onchange = refresh;
+    refresh();
+}
+function readDisplay(prefix, current) {
+    const type = current?.display?.type ?? field(prefix + "Display").value;
+    if (type === "icon")
+        return undefined;
+    const display = { type };
+    for (const control of el(prefix + "Appearance").querySelectorAll("input, select")) {
+        if (control.name === "width" || control.name === "height")
+            continue;
+        const value = control.type === "number" ? Number(control.value)
+            : control.type === "color" ? control.value.toUpperCase() : control.value;
+        if (current?.display?.[control.name] !== value)
+            display[control.name] = value;
+    }
+    return current && Object.keys(display).length === 1 ? undefined : display;
+}
+async function getCatalogue() {
+    if (iconCatalogue?.id !== state.catalogue_id)
+        iconCatalogue = await api("", undefined, "GET", "/catalogue/icon");
+    if (iconCatalogue.id !== state.catalogue_id)
+        throw new Error("Reload to see current settings.");
+    return iconCatalogue;
+}
+function nativeControls(icon, catalogue) {
+    const container = el("native");
+    container.replaceChildren();
+    for (const [name, spec] of Object.entries(catalogue.schema.properties)) {
+        const value = icon.properties[name];
+        if (value === undefined)
+            continue;
+        const percent = spec.description === "fraction";
+        const label = node("label", spec.title + (percent ? " (%)" : ""));
+        const input = document.createElement("input");
+        input.name = name;
+        if (typeof value === "boolean") {
+            input.type = "checkbox";
+            input.checked = value;
+        }
+        else {
+            const scale = percent ? 100 : 1;
+            input.type = "number";
+            input.dataset.scale = String(scale);
+            input.min = String(spec.minimum * scale);
+            input.max = String(spec.maximum * scale);
+            input.step = String(spec.multipleOf * scale);
+            input.required = true;
+            input.value = String(Number((value * scale).toFixed(6)));
+        }
+        label.append(input);
+        container.append(label);
+    }
+}
+function loadControls(icon, catalogue) {
+    const controls = el("loadFilters");
+    controls.replaceChildren();
+    el("loadDetails").open = !!Object.keys(icon.load).length;
+    for (const [key, spec] of Object.entries(catalogue.load.properties)) {
+        const label = node("label", spec.title);
+        const select = document.createElement("select");
+        select.name = key;
+        select.append(new Option("Either", "clear"), new Option("Yes", "true"), new Option("No", "false"));
+        select.value = String(icon.load[key] ?? "clear");
+        label.append(select);
+        controls.append(label);
+    }
+}
+function itemSearch(catalogue, queryId, selectId) {
+    const input = el(queryId);
+    const select = el(selectId);
+    input.value = "";
+    input.disabled = !catalogue.game_build;
+    input.placeholder = input.disabled ? "No local data. Use an exact ID." : "Name or item ID";
+    const group = document.createElement("optgroup");
+    group.label = "Search results";
+    select.append(group);
+    let request = 0;
+    let delay;
+    input.onkeydown = event => {
+        if (event.key === "Enter")
+            event.preventDefault();
+    };
+    input.oninput = () => {
+        const current = ++request;
+        const query = input.value.trim();
+        window.clearTimeout(delay);
+        // Keep an explicit selection while searching for a replacement.
+        const selected = select.selectedOptions[0];
+        if (selected?.parentElement === group)
+            select.insertBefore(selected, group);
+        group.replaceChildren();
+        group.label = query ? "Searching…" : "Search results";
+        if (!query)
+            return;
+        delay = window.setTimeout(async () => {
+            if (!group.isConnected)
+                return;
+            try {
+                const data = await api("?kind=item&q=" + encodeURIComponent(query), undefined, "GET", "/catalogue/game");
+                if (request !== current || !group.isConnected)
+                    return;
+                const existing = new Set(Array.from(select.options, o => o.value));
+                for (const hit of data.matches) {
+                    const id = String(hit.item_id);
+                    if (!existing.has(id))
+                        group.append(new Option(hit.name + " (" + id + ")", id));
+                }
+                group.label = data.matches.length ? "Search results" : "No matching items";
+            }
+            catch {
+                if (request === current)
+                    group.label = "Search unavailable. Use an exact ID.";
+            }
+        }, 180);
+    };
+}
+function editedSource() {
+    const value = field("sourceChoice").value;
+    if (value.startsWith("slot:"))
+        return { type: "equipment_slot", slot: Number(value.slice(5)) };
+    return { type: "item", item_id: Number(value === "exact" ? field("sourceExact").value : value) };
+}
+function followsItem(icon) {
+    return icon.source?.type === "item" && icon.inventory_count === icon.source.item_id;
+}
+function defaultCount(icon, source) {
+    return source?.type === "item" && followsItem(icon) ? source.item_id : icon.inventory_count;
+}
+function sourceControls(icon, catalogue) {
+    const controls = el("editSource");
+    controls.hidden = controls.disabled = !icon.source;
+    el("stock").oninput = null;
+    if (!icon.source)
+        return;
+    const choice = field("sourceChoice");
+    const exact = field("sourceExact");
+    const items = document.createElement("optgroup");
+    items.label = "Specific items";
+    if (icon.source.type === "item")
+        items.append(new Option(icon.spell, String(icon.source.item_id)));
+    items.append(new Option("Another item ID…", "exact"));
+    const slots = document.createElement("optgroup");
+    slots.label = "Equipment slots";
+    for (const [id, name] of Object.entries(catalogue.slots))
+        slots.append(new Option(name, "slot:" + id));
+    choice.replaceChildren(items, slots);
+    itemSearch(catalogue, "sourceQuery", "sourceChoice");
+    if (icon.source.type === "item") {
+        const id = String(icon.source.item_id);
+        choice.value = id;
+        exact.value = "";
+    }
+    else {
+        choice.value = "slot:" + icon.source.slot;
+        exact.value = "";
+    }
+    let countEdited = false;
+    const refresh = () => {
+        el("sourceExactRow").hidden = exact.disabled = choice.value !== "exact";
+        const source = editedSource();
+        el("sourceHint").textContent = [
+            source.type === "equipment_slot"
+                ? "This timer follows whatever you equip in this slot."
+                : "This timer follows the item even if you move it to another slot.",
+            source.type === "item" && followsItem(icon) && !countEdited
+                ? "The bag count follows this item unless you choose another count below." : "",
+            icon.activation ? "Item requirements stay unchanged unless you edit them." : "",
+        ].filter(Boolean).join(" ");
+        if (!countEdited && followsItem(icon)) {
+            const id = defaultCount(icon, source);
+            if (id)
+                setStockChoice(id);
+        }
+    };
+    el("stock").oninput = event => {
+        if (event.target === el("stockQuery"))
+            return;
+        countEdited = true;
+        refresh();
+    };
+    choice.onchange = exact.oninput = refresh;
+    refresh();
+}
+function setStockChoice(count) {
+    const choice = field("stockItem");
+    choice.value = String(count ?? "");
+    if (count && !choice.value)
+        choice.value = "exact";
+    field("stockExact").value = choice.value === "exact" ? String(count) : "";
+    showStockFields();
+}
+function showStockFields() {
+    const value = field("stockItem").value;
+    el("stockExactRow").hidden = field("stockExact").disabled = value !== "exact";
+    el("stockHelp").hidden = !value;
+}
+function stockControls(icon, catalogue) {
+    const stock = el("stock");
+    stock.hidden = stock.disabled = icon.recipe !== "cooldown" || !!icon.display;
+    if (stock.hidden)
+        return;
+    const choice = field("stockItem");
+    const options = [];
+    const source = icon.source;
+    if (source?.type === "item")
+        options.push(new Option(icon.spell, String(source.item_id)));
+    choice.replaceChildren(new Option("Off", ""), ...options, new Option("Another item ID…", "exact"));
+    choice.onchange = showStockFields;
+    itemSearch(catalogue, "stockQuery", "stockItem");
+    setStockChoice(icon.inventory_count);
+}
+function activationControls(icon, catalogue) {
+    const details = el("activation");
+    const rows = el("requirements");
+    rows.replaceChildren();
+    details.hidden = icon.recipe !== "cooldown";
+    details.open = !!icon.activation;
+    if (details.hidden)
+        return;
+    for (let n = 0; n < 2; n++) {
+        const current = icon.activation?.filters[n];
+        const row = document.createElement("fieldset");
+        const control = (title, input) => {
+            const label = node("label", title);
+            label.append(input);
+            row.append(label);
+            return label;
+        };
+        const kind = document.createElement("select");
+        kind.append(new Option("None", ""), new Option("In bags", "item_count"), new Option("Equipped", "item_equipped"));
+        kind.value = current?.type ?? "";
+        control("Requirement " + (n + 1), kind);
+        const item = document.createElement("input");
+        item.type = "number";
+        item.required = true;
+        item.min = "1";
+        item.max = "2147483647";
+        item.value = String(current?.item_id ??
+            (icon.source?.type === "item" ? icon.source.item_id : ""));
+        const idRow = control("Item ID", item);
+        const minimum = document.createElement("input");
+        minimum.type = "number";
+        minimum.required = true;
+        minimum.min = "1";
+        minimum.value = String(current?.type === "item_count" ? current.minimum : 1);
+        const countRow = control("Minimum in bags", minimum);
+        const slot = document.createElement("select");
+        slot.append(new Option("Any slot", ""), ...Object.entries(catalogue.slots).map(([id, name]) => new Option(name, id)));
+        slot.value =
+            current?.type === "item_equipped" && current.slot
+                ? String(current.slot)
+                : "";
+        const slotRow = control("Slot", slot);
+        const refresh = () => {
+            idRow.hidden = item.disabled = !kind.value;
+            countRow.hidden = minimum.disabled = kind.value !== "item_count";
+            slotRow.hidden = slot.disabled = kind.value !== "item_equipped";
+        };
+        kind.onchange = () => {
+            if (kind.value && item.disabled && !current && icon.source) {
+                const source = editedSource();
+                item.value = source.type === "item" ? String(source.item_id) : "";
+            }
+            refresh();
+        };
+        refresh();
+        rows.append(row);
+    }
+}
+function requirements() {
+    const filters = [];
+    for (const row of el("requirements").querySelectorAll("fieldset")) {
+        const [kind, slot] = row.querySelectorAll("select");
+        const [item, count] = row.querySelectorAll("input");
+        if (kind.value === "item_count")
+            filters.push({
+                type: "item_count",
+                item_id: item.valueAsNumber,
+                minimum: count.valueAsNumber,
+            });
+        if (kind.value === "item_equipped")
+            filters.push({
+                type: "item_equipped",
+                item_id: item.valueAsNumber,
+                slot: Number(slot.value) || null,
+            });
+    }
+    return filters;
+}
+el("settings").onclick = () => run(async () => {
+    const target = selected;
+    const catalogue = await getCatalogue();
+    if (target !== selected)
         return;
     const a = chosen();
+    appearance("edit", catalogue, a.display?.type ?? "icon", a);
+    el("native").hidden = !!a.display;
+    nativeControls(a, catalogue);
+    loadControls(a, catalogue);
+    stockControls(a, catalogue);
+    sourceControls(a, catalogue);
+    activationControls(a, catalogue);
     el("casterRow").hidden = a.unit !== "Target" && a.recipe !== "spell";
     field("caster").value = a.caster;
     field("visibility").value = a.visibility;
@@ -432,48 +981,93 @@ el("settings").onclick = () => {
     timingControls();
     const cooldown = a.recipe === "cooldown";
     el("cooldownRow").hidden = !cooldown;
-    el("visibilityRow").hidden = cooldown;
-    field("cooldownShow").value = a.visibility;
-    if (cooldown) {
-        el("casterRow").hidden = el("inactive").hidden = el("timing").hidden = true;
+    el("visibilityRow").hidden = cooldown || !!a.display || !!a.match_by_duration ||
+        (a.unit === "Player" && a.aura_type === "debuff");
+    field("cooldownShow").value = a.show ?? "";
+    const ready = el("cooldownShow").options[1];
+    ready.disabled = ready.hidden = !!a.source || (!!a.display && a.display.format !== "name");
+    if (cooldown)
+        el("casterRow").hidden = true;
+    if (cooldown || a.display) {
+        el("inactive").hidden = el("timing").hidden = true;
         el("timing").disabled = true;
     }
-    dialog("options", "Customize icon");
-};
+    dialog("options", "Customize " + (a.display?.type ?? "icon"));
+});
 el("options").onsubmit = (e) => {
     e.preventDefault();
-    const a = chosen(), edits = [];
+    const a = chosen();
+    const edits = {};
+    if (a.display) {
+        const display = readDisplay("edit", a);
+        if (display)
+            edits.display = display;
+        const size = (name) => Number(el("editAppearance").querySelector("input[name=" + name + "]").value);
+        const width = size("width"), height = size("height");
+        if (a.width !== width || a.height !== height)
+            edits.size = { width, height };
+    }
+    const native = {};
+    for (const input of el("native").querySelectorAll("input")) {
+        const value = input.type === "checkbox"
+            ? input.checked
+            : input.valueAsNumber / Number(input.dataset.scale);
+        if (a.properties[input.name] !== value)
+            native[input.name] = value;
+    }
+    if (Object.keys(native).length)
+        edits.native = native;
+    const load = {};
+    for (const select of el("loadFilters").querySelectorAll("select")) {
+        const value = select.value === "clear" ? "clear" : select.value === "true";
+        if (value !== (a.load[select.name] ?? "clear"))
+            load[select.name] = value;
+    }
+    if (Object.keys(load).length)
+        edits.load = load;
     if (a.recipe === "cooldown") {
-        if (field("cooldownShow").value !== a.visibility)
-            edits.push(field("cooldownShow").value);
+        const source = a.source ? editedSource() : null;
+        if (source && (source.type === "item"
+            ? a.source?.type !== "item" || a.source.item_id !== source.item_id
+            : a.source?.type !== "equipment_slot" || a.source.slot !== source.slot))
+            edits.source = source;
+        const stock = field("stockItem").value;
+        const count = Number(stock === "exact" ? field("stockExact").value : stock) || null;
+        if (!a.display && count !== defaultCount(a, source))
+            edits.inventory_count = count ?? "clear";
+        const filters = requirements();
+        if (JSON.stringify(filters) !== JSON.stringify(a.activation?.filters ?? []))
+            edits.activation = filters.length ? { mode: "all", filters } : "clear";
+        if (field("cooldownShow").value !== a.show)
+            edits.show = field("cooldownShow").value;
     }
     const visibility = a.recipe === "cooldown" ? a.visibility : field("visibility").value;
     if (visibility !== a.visibility)
-        edits.push(visibility);
+        edits.visibility = ["active", "missing", "always"][el("visibility").selectedIndex];
     if ((a.unit === "Target" || a.recipe === "spell") &&
         field("caster").value !== a.caster)
-        edits.push(field("caster").value);
-    if (a.recipe !== "cooldown" && visibility !== "Only when missing") {
+        edits.caster = field("caster").value === "Mine only" ? "mine" : "any";
+    if (!a.display && a.recipe !== "cooldown" && visibility !== "Only when missing") {
         const timer = field("timer").value, size = Number(field("fontSize").value), red = Number(field("warning").value);
         if (timer === "Off" && a.countdown !== "Off")
-            edits.push("Countdown off");
+            edits.countdown = { visible: false };
         if (timer === "Show") {
-            if (a.countdown !== size + " px")
-                edits.push("Countdown " + size);
-            if (red !== (a.red_below || 0))
-                edits.push(red ? "Red below " + red + "s" : "Red off");
+            if (a.countdown !== size + " px" || red !== (a.red_below || 0))
+                edits.countdown = {
+                    visible: true,
+                    size,
+                    ...(red !== (a.red_below || 0) ? { red_below: red } : {}),
+                };
         }
     }
-    if (!edits.length) {
+    if (!Object.keys(edits).length) {
         modal.close();
         return;
     }
     run(async () => {
-        await change("turns", {
-            text: edits.join(" and "),
-            turn_id: crypto.randomUUID(),
-            assisted: false,
-            selected_node: selected,
+        await change("customize", {
+            catalogue_id: state.catalogue_id,
+            design: { type: "edit", target: selected, ...edits },
         });
         modal.close();
         el("pending").scrollIntoView({ block: "nearest" });
@@ -489,13 +1083,34 @@ box("prompt").onkeydown = (e) => {
         send(box("prompt").value);
     }
 };
-for (const id of ["undo", "redo"])
-    el(id).onclick = () => run(() => change("history", { direction: id }));
-for (const id of ["accept", "decline"])
-    el(id).onclick = () => run(() => change("decisions", {
-        proposal_id: state.pending?.id,
-        accept: id === "accept",
+function navigate(direction) {
+    return run(() => change("history", { direction, selected_node: selected }));
+}
+el("undo").onclick = () => navigate("undo");
+el("redo").onclick = () => navigate("redo");
+function validateName(input) {
+    input.setCustomValidity(!input.value.trim() || input.value.includes("|")
+        ? "Enter a name without WoW markup or | characters." : "");
+}
+const displayName = el("displayName");
+displayName.oninput = () => validateName(displayName);
+el("rename").onsubmit = (event) => {
+    event.preventDefault();
+    run(() => change("customize", {
+        catalogue_id: state.catalogue_id,
+        design: { type: "edit", target: selected, display_name: displayName.value.trim() },
     }));
+};
+el("pending").onsubmit = (event) => {
+    event.preventDefault();
+    const names = {};
+    el("reviewNames").querySelectorAll("input").forEach((input) => {
+        if (input.value !== state.pending?.names[input.name])
+            names[input.name] = input.value.trim();
+    });
+    run(() => change("decisions", { proposal_id: state.pending?.id, accept: true, names }));
+};
+el("decline").onclick = () => run(() => change("decisions", { proposal_id: state.pending?.id, accept: false }));
 el("duplicate").onclick = () => run(() => change("turns", {
     text: "make a copy",
     turn_id: crypto.randomUUID(),
@@ -508,13 +1123,14 @@ el("new").onclick = () => run(async () => {
         box("prompt").focus();
 });
 el("recipes").onclick = () => dialog("picker", "Choose a recipe");
-el("restore").onclick = () => run(() => change("history", { direction: "redo" }));
+el("restore").onclick = () => navigate("redo");
 el("import").onclick = () => dialog("paste", "Import ForeverAura");
 el("help").onclick = () => dialog("guide", "Command guide");
 el("reset").onclick = () => dialog("confirm", "Start over");
 el("delete").onclick = () => run(async () => {
     await api("/" + state.id, undefined, "DELETE");
     sessionStorage.removeItem(key);
+    sessionStorage.removeItem(selectionKey);
     if (localStorage.getItem(key) === state.id)
         localStorage.removeItem(key);
     location.reload();
@@ -544,16 +1160,114 @@ function fillSpells() {
     el("spellNameRow").hidden = byId;
     el("spellIdRow").hidden = !byId;
     field("spellId").required = byId;
+    fillSpellEffects();
 }
-field("spellUnit").onchange = () => {
-    el("spellCasterRow").hidden = field("spellUnit").value === "cooldown";
-};
+function fillSpellEffects() {
+    const choices = spellOptions?.find((option) => option.key === field("spellName").value)?.effects ?? [];
+    el("spellEffect").replaceChildren(new Option("Any listed effect", ""), ...choices.map((name) => new Option(name, name)));
+    const unit = field("spellUnit");
+    for (const option of Array.from(unit.options))
+        option.disabled = choices.length > 0 && option.value !== "target" && option.value !== "cooldown";
+    if (unit.selectedOptions[0]?.disabled)
+        unit.value = "target";
+    showSpellFields();
+}
+function showSpellFields() {
+    const cooldown = field("spellUnit").value === "cooldown";
+    el("spellCasterRow").hidden = cooldown;
+    el("spellEffectRow").hidden = cooldown || el("spellEffect").children.length < 2;
+    el("spellHelp").textContent = cooldown
+        ? "Track the spellbook cooldown. Check it in game."
+        : field("spellUnit").value === "playerDebuff"
+            ? "Active only. The client can reject player debuffs by spell ID even outside combat. Only spells marked NeverSecret bypass this restriction."
+            : field("spellUnit").value === "targetBuff"
+                ? "Tracks a beneficial aura on a friendly target. Check it in game."
+                : !el("spellEffectRow").hidden
+                    ? "Choose one effect or match any listed effect. Check that it leaves a visible debuff on your target."
+                    : "A listed spell tracks all its listed ranks. An exact ID tracks only that ID. Check the aura in game.";
+}
+field("spellName").onchange = fillSpellEffects;
+field("spellUnit").onchange = showSpellFields;
 const canAdd = () => !!state &&
+    !state.newer_schema &&
     !state.empty &&
     !state.pending &&
     (state.mode === "create" || state.nodes.length > 0);
+function itemControls() {
+    const kind = field("itemKind").value;
+    el("itemChoiceRow").hidden = field("itemChoice").disabled = kind !== "item";
+    el("slotRow").hidden = kind !== "equipment_slot";
+    el("itemRequireRow").hidden = kind === "equipment_slot";
+    el("itemCountRow").hidden = kind === "equipment_slot" || field("itemDisplay").value !== "icon";
+    el("exactRow").hidden = field("exactItem").disabled = kind !== "exact";
+    el("itemHelp").textContent =
+        kind === "equipment_slot"
+            ? "The timer follows whatever you equip in this slot."
+            : "The timer follows this item even if you move it to another slot.";
+}
+field("itemKind").onchange = itemControls;
+el("pickItem").onclick = () => run(async () => {
+    const catalogue = await getCatalogue();
+    displayPicker("item", catalogue);
+    el("itemChoice").replaceChildren(new Option("Choose a result…", ""));
+    itemSearch(catalogue, "itemQuery", "itemChoice");
+    if (!catalogue.game_build)
+        field("itemKind").value = "exact";
+    el("itemCount").checked = false;
+    el("slotChoice").replaceChildren(...Object.entries(catalogue.slots).map(([id, name]) => new Option(name, id)));
+    field("slotChoice").value = "13";
+    field("itemRequire").value = "";
+    itemControls();
+    dialog("itemForm", "Item cooldown");
+});
+el("itemForm").onsubmit = (event) => {
+    event.preventDefault();
+    const kind = field("itemKind").value;
+    const source = kind === "equipment_slot"
+        ? { type: kind, slot: Number(field("slotChoice").value) }
+        : {
+            type: "item",
+            item_id: Number(field(kind === "exact" ? "exactItem" : "itemChoice").value),
+        };
+    const need = field("itemRequire").value;
+    const activation = source.type === "item" && need
+        ? {
+            mode: "all",
+            filters: [
+                {
+                    type: need,
+                    item_id: source.item_id,
+                    ...(need === "item_count" ? { minimum: 1 } : {}),
+                },
+            ],
+        }
+        : undefined;
+    run(async () => {
+        await change("customize", {
+            catalogue_id: state.catalogue_id,
+            selected_node: selected,
+            design: {
+                type: state.empty ? "create" : "extend",
+                icons: [
+                    {
+                        type: "cooldown",
+                        source,
+                        display: readDisplay("item"),
+                        show: field("itemShow").value,
+                        activation,
+                        inventory_count: source.type === "item" && !el("itemCountRow").hidden && el("itemCount").checked
+                            ? source.item_id : undefined,
+                    },
+                ],
+            },
+        });
+        modal.close();
+        el("pending").scrollIntoView({ block: "nearest" });
+    });
+};
 el("pickSpell").onclick = el("anySpell").onclick = () => run(async () => {
     await loadSpells();
+    displayPicker("spell", await getCatalogue());
     el("spellAddRow").hidden = !canAdd();
     el("spellAdd").checked = canAdd();
     dialog("spellForm", "Any spell");
@@ -561,26 +1275,26 @@ el("pickSpell").onclick = el("anySpell").onclick = () => run(async () => {
 el("spellForm").onsubmit = (e) => {
     e.preventDefault();
     const byId = !field("spellClass").value;
-    if (canAdd() && el("spellAdd").checked) {
-        const key = byId
-            ? "id/" + field("spellId").value
-            : field("spellName").value;
-        const unit = field("spellUnit").value;
-        const text = "add " +
-            key +
-            " as " +
-            (unit === "cooldown"
-                ? "cooldown always"
-                : (unit === "target" ? "debuff" : "buff") +
-                    " from " +
-                    field("spellCaster").value);
+    const display = readDisplay("spell");
+    const named = !el("spellEffectRow").hidden;
+    const selectedMode = el("spellUnit").selectedOptions[0];
+    const append = canAdd() && el("spellAdd").checked;
+    const filter = {
+        unit: selectedMode.dataset.unit,
+        aura_type: selectedMode.dataset.auraType,
+        caster: field("spellCaster").value,
+    };
+    if (append || display || named || selectedMode.value === "playerDebuff" || selectedMode.value === "targetBuff") {
+        const spell = byId ? "id/" + field("spellId").value : field("spellName").value;
+        const effect = named ? field("spellEffect").value || undefined : undefined;
+        const member = selectedMode.value === "cooldown"
+            ? { type: "cooldown", source: { type: "spell", spell }, show: display ? "cooldown" : "always", display }
+            : { type: "aura", ...filter, spell, effect, visibility: "active", display };
         run(async () => {
-            await change("turns", {
-                text,
-                turn_id: crypto.randomUUID(),
-                assisted: false,
-                selected_node: selected,
-            });
+            if (!state.empty && !append)
+                await start({ mode: "create" });
+            await change("customize", { catalogue_id: state.catalogue_id, selected_node: selected,
+                design: { type: append ? "extend" : "create", icons: [member] } });
             modal.close();
         });
         return;
@@ -588,12 +1302,7 @@ el("spellForm").onsubmit = (e) => {
     run(() => start({
         mode: "create",
         recipe: "spell",
-        ...(field("spellUnit").value === "cooldown"
-            ? { track: "cooldown" }
-            : {
-                unit: field("spellUnit").value,
-                caster: field("spellCaster").value,
-            }),
+        ...(selectedMode.value === "cooldown" ? { track: "cooldown" } : filter),
         ...(byId
             ? { spell_id: Number(field("spellId").value) }
             : { spell: field("spellName").value }),
@@ -631,7 +1340,7 @@ function conversionReport(c, list) {
         row.append(node("b", f.label + " · " + f.region + " · " + VERDICTS[f.verdict]), ...f.reasons.map((r) => node("p", r)));
         if (f.depends_on.length)
             row.append(node("p", "Depends on " + f.depends_on.map((n) => labels.get(n)).join(", ")));
-        if (f.node !== c.findings[0].node) {
+        if (f.node !== c.findings[0].node || !f.container) {
             const label = document.createElement("label"), picker = document.createElement("select");
             picker.name = f.node;
             for (const option of f.options)
@@ -649,7 +1358,7 @@ function conversionReport(c, list) {
 el("pack").onclick = () => run(async () => {
     const pack = await api("", undefined, "GET", "/compatibility");
     el("packInfo").textContent =
-        "ForeverAuras " +
+        "Reference build · ForeverAuras " +
             pack.addon +
             " · " +
             Object.values(pack.templates)
@@ -687,7 +1396,7 @@ function inspectPaste(open) {
                 const draft = await api("", { mode: "edit", paste });
                 if (modal.open && !el("paste").hidden) {
                     display(draft);
-                    box("source").value = box("prompt").value = "";
+                    box("source").value = "";
                     modal.close();
                 }
                 return;
@@ -714,6 +1423,8 @@ function inspectPaste(open) {
             : null;
         if (conversion?.blocked)
             list.append(node("p", conversion.blocked));
+        for (const check of report.client_checks ?? [])
+            list.append(node("p", check));
         for (const item of choices ? [] : report.findings) {
             const row = document.createElement("article");
             const end = item.path.indexOf("]");
@@ -740,19 +1451,18 @@ function inspectPaste(open) {
         }
         if (report.truncated)
             list.append(node("p", "More fields were detected. Only the first 64 are shown."));
-        el("reportMeta").textContent =
-            report.pack_id +
-                " · " +
-                report.displays +
-                " display(s) · Schema " +
-                report.highest_schema +
-                " · Transmission " +
-                report.transmission;
+        el("reportMeta").textContent = [
+            "Exporter version " + (report.addon_version ?? "unknown"),
+            "Transmission " + report.transmission,
+            report.highest_schema === null ? null : "Highest schema " + report.highest_schema,
+            report.displays === null ? null : report.displays + " display(s)",
+            "Reference pack " + report.pack_id,
+        ].filter(Boolean).join(" · ");
         el("caution").textContent = report.disclaimer;
         el("copyNote").hidden = !report.rebuild && !choices;
         if (choices)
             el("copyNote").textContent =
-                "Creates a separate converted group with new names and UIDs. Omitted displays are left out. The original stays untouched.";
+                "Creates a separate copy with fresh names and UIDs. Omitted displays are left out. The original stays untouched.";
         if (report.rebuild)
             el("copyNote").textContent =
                 "Start a separate " +
@@ -816,7 +1526,7 @@ run(async () => {
     const id = sessionStorage.getItem(key) ?? localStorage.getItem(key);
     if (id) {
         try {
-            display(await api("/" + id));
+            restoreSelection(await api("/" + id));
             return;
         }
         catch (e) {

@@ -1,9 +1,9 @@
-"""Scoped edits inside ForeverAuras groups. One display changes per revision."""
+"""Scoped edits for group members and standalone displays with partial support."""
 
 from dataclasses import dataclass
 
+from . import regions
 from .codec import encode
-from .compatibility import PACK
 from .custom_code import findings
 from .document import GROUPS, Display, Document, inspect
 from .editing import (
@@ -15,7 +15,9 @@ from .editing import (
     check_icon_edit,
     compare_icons,
     edit_icon,
+    validate_icon,
 )
+from .provenance import require_editable_format
 from .serialization import AuraError, MutableTable, Table, Value, equal
 
 # Regions whose own width and height set the drawn size.
@@ -35,7 +37,9 @@ class Node:
     @property
     def label(self) -> str:
         """A safe reference that never repeats an imported name."""
-        return "The group" if self.position == 0 else f"Display {self.position + 1}"
+        if self.position == 0:
+            return "The group" if self.display.region in GROUPS else "The display"
+        return f"Display {self.position + 1}"
 
 
 def is_group(doc: Document) -> bool:
@@ -67,7 +71,7 @@ def parent_of(doc: Document, node: Node) -> Node | None:
 
 
 def recipe_icon(node: Node) -> bool:
-    if node.display.region != "icon":
+    if not node.display.uid or node.display.region not in regions.REGIONS:
         return False
     try:
         check_icon(node.data)
@@ -76,36 +80,71 @@ def recipe_icon(node: Node) -> bool:
     return True
 
 
+def geometry_only(doc: Document) -> bool:
+    """A newer standalone display may expose a subset of the usual controls."""
+    return doc.newer_schema and not is_group(doc) and not recipe_icon(nodes(doc)[0])
+
+
+def validate_standalone(doc: Document) -> None:
+    if not geometry_only(doc):
+        validate_icon(doc)
+        return
+    require_editable_format(doc)
+    node = nodes(doc)[0]
+    if not node.display.uid or node.display.region not in SIZED | regions.REGIONS:
+        raise AuraError("Select a supported standalone display with a UID.")
+    if next(findings(doc), None):
+        raise AuraError("Custom code needs review. This display is inspection-only.")
+    if not geometry_fields(doc, node):
+        raise AuraError("No compatible size or position fields. This display is inspection-only.")
+
+
 def validate_group(doc: Document) -> tuple[Node, ...]:
     if not is_group(doc):
         raise AuraError("Expected a group export.")
-    if doc.addon_version not in PACK.accepted or set(doc.original) != {"c", "d", "m", "s", "v"}:
-        raise AuraError("Unrecognised export metadata. This group is inspection-only.")
+    require_editable_format(doc)
     if any(display.uid is None for display in doc.displays):
         raise AuraError("Every display in an editable group needs a UID.")
     if next(findings(doc), None):
         raise AuraError("Custom code in this group needs review. It is inspection-only.")
-    return nodes(doc)
+    tree = nodes(doc)
+    if doc.newer_schema and not any(geometry_fields(doc, n) or recipe_icon(n) for n in tree):
+        raise AuraError("No compatible display settings. This group is inspection-only.")
+    return tree
 
 
 def _number(value: Value | None) -> bool:
     return isinstance(value, int | float) and not isinstance(value, bool)
 
 
+def geometry_fields(doc: Document, node: Node) -> set[str]:
+    """Check independent pairs before offering or applying a scoped edit."""
+    fields: set[str] = set()
+    if node.display.region in SIZED and all(
+        isinstance(value := node.data.get(key), int | float)
+        and not isinstance(value, bool)
+        and value > 0
+        for key in ("width", "height")
+    ):
+        fields.add("size")
+    parent = parent_of(doc, node)
+    if (not parent or parent.display.region != "dynamicgroup") and all(
+        _number(node.data.get(key)) for key in ("xOffset", "yOffset")
+    ):
+        fields.add("position")
+    return fields
+
+
 def _generic(doc: Document, node: Node, operations: tuple[Operation, ...]) -> MutableTable:
+    fields = geometry_fields(doc, node)
     row = dict(node.data)
     for op in operations:
         if isinstance(op, Resize):
-            if node.display.region not in SIZED or not all(
-                _number(row.get(key)) for key in ("width", "height")
-            ):
+            if "size" not in fields:
                 raise AuraError("Only icons, bars and textures with a fixed size can be resized.")
             row["width"], row["height"] = op.width, op.height
         elif isinstance(op, Offset):
-            parent = parent_of(doc, node)
-            if parent and parent.display.region == "dynamicgroup":
-                raise AuraError("A dynamic group arranges its members. Move the group instead.")
-            if not all(_number(row.get(key)) for key in ("xOffset", "yOffset")):
+            if "position" not in fields:
                 raise AuraError("This display has no editable position.")
             row["xOffset"], row["yOffset"] = op.x, op.y
     return row
@@ -122,18 +161,31 @@ def _replace(original: Table, position: int, row: Table) -> MutableTable:
     return envelope
 
 
-def apply_group(doc: Document, operations: tuple[Operation, ...]) -> Document:
-    validate_group(doc)
+def apply_scoped(doc: Document, operations: tuple[Operation, ...]) -> Document:
+    if is_group(doc):
+        validate_group(doc)
+    else:
+        validate_standalone(doc)
     targets = {resolve(doc, op.target).id for op in operations}
     if len(targets) != 1:
         raise AuraError("Edit one display per turn. Select it in the group list first.")
     if len({op.op for op in operations}) != len(operations):
         raise AuraError("Specify each edit only once per turn.")
     node = resolve(doc, operations[0].target)
+    if any(isinstance(op, Offset) for op in operations):
+        parent = parent_of(doc, node)
+        if parent and parent.display.region == "dynamicgroup":
+            raise AuraError("A dynamic group arranges its members. Move the group instead.")
     generic = all(isinstance(op, Resize | Offset) for op in operations)
+    if node.display.region in ("aurabar", "text") and recipe_icon(node):
+        generic = False
     if generic:
         row = _generic(doc, node, operations)
     elif not recipe_icon(node):
+        if doc.newer_schema:
+            raise AuraError(
+                "This layout is unverified. Only compatible size or position edits are available."
+            )
         raise AuraError(
             "Glow, visibility, caster and countdown edits need a known Rejuvenation, Seal, "
             "Moonfire or Judgement icon. This display supports size and position only."
@@ -145,7 +197,10 @@ def apply_group(doc: Document, operations: tuple[Operation, ...]) -> Document:
     result = inspect(encode(_replace(doc.original, node.position, row)))
     if result.displays != doc.displays:
         raise AuraError("The group structure changed unexpectedly.")
-    validate_group(result)
+    if is_group(result):
+        validate_group(result)
+    else:
+        validate_standalone(result)
     for before, after in zip(nodes(doc), nodes(result), strict=True):
         if before.position != node.position and not equal(before.data, after.data):
             raise AuraError("A display outside the selected one changed unexpectedly.")

@@ -1,4 +1,4 @@
-"""Structural inspection of display envelopes for ForeverAuras 1.4.73."""
+"""Structural inspection of supported display envelopes."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -9,8 +9,21 @@ from .codec import decode
 from .compatibility import PACK
 from .serialization import MAX_DISPLAYS, AuraError, Table, Value
 
-MAX_SCHEMA = PACK.schema_version
 GROUPS = {"group", "dynamicgroup"}
+
+
+class UnsupportedFormat(AuraError):
+    """Report known metadata without handing an unsupported document to the editor."""
+
+    def __init__(
+        self,
+        message: str,
+        transmission: int,
+        addon_version: str | None,
+    ):
+        super().__init__(message)
+        self.transmission = transmission
+        self.addon_version = addon_version
 
 
 class Display(BaseModel):
@@ -34,6 +47,10 @@ class Document:
     @property
     def highest_schema(self) -> int:
         return max(node.internal_version for node in self.displays)
+
+    @property
+    def newer_schema(self) -> bool:
+        return self.highest_schema > PACK.schema_version
 
 
 def _table(value: Value | None) -> Table:
@@ -93,8 +110,14 @@ def inspect(paste: str) -> Document:
     if original.get("m") != "d":
         raise AuraError("Expected a display export.")
     version = original.get("v")
-    if type(version) is not int or version not in PACK.transmissions:
-        raise AuraError("Unsupported transmission version. Expected 1421 or 2000.")
+    if type(version) is not int or version < 1:
+        raise AuraError("Invalid transmission version.")
+    addon = _name(original["s"]) if "s" in original else None
+    if version not in PACK.transmissions:
+        supported = " or ".join(map(str, PACK.transmissions))
+        raise UnsupportedFormat(
+            f"Unsupported transmission {version}. Expected {supported}.", version, addon
+        )
     root = _table(original.get("d"))
     root_node = _display(root, None)
     if "parent" in root:
@@ -116,15 +139,10 @@ def inspect(paste: str) -> Document:
     uids = [node.uid for node in nodes if node.uid is not None]
     if len(set(uids)) != len(uids) or len({node.name for node in nodes}) != len(nodes):
         raise AuraError("Duplicate display name or UID.")
-    document = Document(
+    return Document(
         paste=paste,
         original=original,
         transmission=version,
-        addon_version=_name(original["s"]) if "s" in original else None,
+        addon_version=addon,
         displays=tuple(nodes),
     )
-    if document.highest_schema > MAX_SCHEMA:
-        raise AuraError(
-            f"Schema {document.highest_schema} is newer than supported schema {MAX_SCHEMA}."
-        )
-    return document

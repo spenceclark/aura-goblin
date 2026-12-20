@@ -1,0 +1,36 @@
+{
+  "criteria": "The always-visible Judgement cooldown icon should have 20% zoom and a visible edge.",
+  "expected": "propose",
+  "offline": {
+    "base_revision": 0,
+    "design": {
+      "icons": [
+        {
+          "native": {
+            "cooldownEdge": true,
+            "zoom": 0.2
+          },
+          "show": "always",
+          "spell": "paladin/Judgement",
+          "type": "cooldown"
+        }
+      ],
+      "type": "create"
+    },
+    "kind": "propose"
+  },
+  "properties": {
+    "cooldownEdge": true,
+    "zoom": 0.2
+  },
+  "request": "Always show the cooldown of my Paladin's Judgement spell in one icon. Zoom it by 20% and show the cooldown edge.",
+  "source": "synthetic:builder",
+  "stage": "regression",
+  "summary": {
+    "never_load": false,
+    "player_class": "PALADIN",
+    "recipe": "cooldown",
+    "spell": "Judgement",
+    "visibility": "Always shown"
+  }
+}

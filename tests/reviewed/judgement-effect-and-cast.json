@@ -1,0 +1,53 @@
+{
+  "criteria": "The target icon tracks only Judgement of Wisdom from this player. The ready timer tracks the Judgement cast independently.",
+  "expected": "propose",
+  "members": [
+    {
+      "summary": {
+        "caster": "Mine only",
+        "player_class": "PALADIN",
+        "recipe": "judgement",
+        "spell": "Judgement of Wisdom",
+        "unit": "Target",
+        "visibility": "While active"
+      }
+    },
+    {
+      "summary": {
+        "player_class": "PALADIN",
+        "recipe": "cooldown",
+        "show": "ready",
+        "spell": "Judgement",
+        "unit": "Player"
+      }
+    }
+  ],
+  "offline": {
+    "base_revision": 0,
+    "design": {
+      "icons": [
+        {
+          "caster": "mine",
+          "effect": "Judgement of Wisdom",
+          "spell": "paladin/Judgement",
+          "type": "aura",
+          "unit": "target",
+          "visibility": "active"
+        },
+        {
+          "show": "ready",
+          "source": {
+            "spell": "paladin/Judgement",
+            "type": "spell"
+          },
+          "type": "cooldown"
+        }
+      ],
+      "type": "create"
+    },
+    "kind": "propose"
+  },
+  "request": "Make two icons in a row. First, only my Judgement of Wisdom debuff on my target, disappearing on expiry. Second, show the cooldown of the Judgement spell only when ready.",
+  "source": "synthetic:judgement-effect-and-cast",
+  "stage": "regression"
+}

@@ -7,9 +7,10 @@ import sqlite3
 import time
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 
-from .inference import MODEL, PRICE_PER_MILLION, RESERVE, Result
-from .workspace import View
+from .inference import FOLLOWUP, MODEL, PRICE_PER_MILLION, RESERVE, Billable
+from .workspace import Allowance
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS charges (
@@ -39,25 +40,67 @@ class Budget:
     micros: int
 
     @classmethod
-    def from_env(cls) -> Budget:
+    def from_env(cls, database: Path | None = None) -> Budget:
+        tokens = os.getenv("AURAGOBLIN_DAILY_TOKENS")
+        local = Path(".local/daily_tokens")
+        if (
+            tokens is None
+            and database is not None
+            and database.parent.resolve() == local.parent.resolve()
+            and local.is_file()
+        ):
+            tokens = local.read_text(encoding="utf-8-sig").strip()
         return cls(
-            int(os.getenv("AURAGOBLIN_DAILY_TOKENS", "30000")),
+            int(tokens) if tokens is not None else 30000,
             int(Decimal(os.getenv("AURAGOBLIN_DAILY_USD", "2")) * 1_000_000),
         )
 
-    def balance(self, db: sqlite3.Connection, owner: str, today: int) -> tuple[int, bool]:
+    def balance(
+        self, db: sqlite3.Connection, owner: str, today: int, needed: int = RESERVE
+    ) -> tuple[int, bool]:
         used, spent = db.execute(
             """SELECT COALESCE(SUM(CASE WHEN visitor=? THEN tokens ELSE 0 END),0),
             COALESCE(SUM(micros),0) FROM charges WHERE day=?""",
             (visitor(owner), today),
         ).fetchone()
         left = max(0, self.tokens - used)
-        return left, left >= RESERVE and spent + MAX_MICROS <= self.micros
+        return left, left >= needed and spent + needed * PRICE_PER_MILLION <= self.micros
 
-    def annotate(self, db: sqlite3.Connection, owner: str, view: View) -> View:
-        view.model = MODEL
-        view.remaining, view.available = self.balance(db, owner, day())
-        return view
+    def extend(self, db: sqlite3.Connection, owner: str, sid: str, charge: int) -> bool:
+        """Reserve a single follow-up for discovery or for validation repair."""
+        today = day()
+        if not self.balance(db, owner, today, FOLLOWUP)[1]:
+            return False
+        return bool(
+            db.execute(
+                """UPDATE charges SET tokens=tokens+?, micros=micros+?
+            WHERE id=? AND day=? AND visitor=? AND settled=0 AND tokens=?
+            AND EXISTS(SELECT 1 FROM flights WHERE session=? AND charge=? AND expires>?)""",
+                (
+                    FOLLOWUP,
+                    FOLLOWUP * PRICE_PER_MILLION,
+                    charge,
+                    today,
+                    visitor(owner),
+                    RESERVE,
+                    sid,
+                    charge,
+                    time.time(),
+                ),
+            ).rowcount
+        )
+
+    def allowance(self, db: sqlite3.Connection, owner: str) -> Allowance:
+        today = day()
+        left, available = self.balance(db, owner, today)
+        return Allowance(
+            model=MODEL,
+            remaining=left,
+            available=available,
+            required_tokens=RESERVE,
+            credit_limit=None if available else "visitor" if left < RESERVE else "shared",
+            resets_at=(today + 1) * 86400,
+        )
 
     def reserve(self, db: sqlite3.Connection, owner: str, sid: str) -> int | None:
         today = day()
@@ -72,7 +115,7 @@ class Budget:
         return charge
 
     @staticmethod
-    def finish(db: sqlite3.Connection, charge: int, result: Result | None) -> None:
+    def finish(db: sqlite3.Connection, charge: int, result: Billable | None) -> None:
         db.execute("DELETE FROM flights WHERE charge=?", (charge,))
         if (
             result is None

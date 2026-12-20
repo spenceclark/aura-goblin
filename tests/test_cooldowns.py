@@ -174,13 +174,38 @@ def test_partial_matches_are_marked_for_the_model():
     from aura_goblin import inference
 
     state = Workspace.start(Start(mode="create"))
-    spells = json.loads(inference.context(state, "Show my Shadowfang Blade trinket proc on me."))[
+    # Shadowfang is an actual client item. Exercise the fallback with a fictional name.
+    spells = json.loads(inference.context(state, "Show my Thimblesocks Blade trinket proc on me."))[
         "spells"
     ]
     assert spells == [{"key": "rogue/Blade Flurry", "class": "ROGUE", "ranks": 1, "partial": True}]
     spells = json.loads(inference.context(state, "Track Fortitude, or spell 1234321"))["spells"]
-    assert len(spells) == 3 and all(s.get("partial") for s in spells[1:])
-    assert spells[0] == {
-        "key": "id/1234321",
-        "name": None,
-    }
+    assert spells == [{"key": "id/1234321", "player_supplied": True}]
+
+
+def test_clarification_buttons_require_identified_sources():
+    from aura_goblin import inference as ai
+
+    state = Workspace.start(Start(mode="create"))
+    question = "Which buff do you mean?"
+    suggestion = ai.Choice(
+        label="Track Blade Flurry",
+        design=dict(
+            type="create",
+            icons=[dict(type="aura", spell="rogue/Blade Flurry", unit="player", caster="mine")],
+        ),
+    )
+    other = ai.Choice(
+        label="A trinket",
+        design=dict(
+            type="create",
+            icons=[dict(type="cooldown", source=dict(type="item", item_id=18820), show="always")],
+        ),
+    )
+    reply = ai.Ask(question=question, choices=[suggestion, other])
+    ai.handle_reply(state, ai.context(state, "Show my Thimblesocks Blade proc"), reply)
+    assert state.messages[-1].text == question and not state.choices and not state.pending
+    ai.handle_reply(
+        state, ai.context(state, "Blade Flurry"), ai.Ask(question=question, choices=[suggestion])
+    )
+    assert [choice.label for choice in state.choices] == [suggestion.label]

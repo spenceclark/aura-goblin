@@ -127,7 +127,17 @@ def test_bad_imports_leave_the_working_revision_and_meter_untouched(monkeypatch,
         return "!WA:2!" + _printable(zlib.compress(data, wbits=-15))
 
     source = decode(rejuvenation())
-    newer = encode({**source, "d": {**source["d"], "internalVersion": PACK.schema_version + 1}})
+    newer = encode(
+        {
+            **source,
+            "d": {
+                **source["d"],
+                "internalVersion": PACK.schema_version + 1,
+                "width": {},
+                "xOffset": {},
+            },
+        }
+    )
     with TestClient(app) as c:
         url = create(c)
         before = c.get(url).json()
@@ -137,7 +147,7 @@ def test_bad_imports_leave_the_working_revision_and_meter_untouched(monkeypatch,
             ("!WA:2!" + "a" * 262144, "256 KiB"),
             (wire(bytes(MAX_BYTES + 1)), "2 MiB"),
             (wire(bytes([1]) + bytes([26]) * MAX_DEPTH + bytes([6])), "nesting"),
-            (newer, "newer"),
+            (newer, "No compatible"),
             ("https://example.invalid/", "Paste"),
         ]:
             response = c.post("/sessions", json={"mode": "edit", "paste": paste})

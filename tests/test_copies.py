@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from aura_goblin import layouts
 from aura_goblin.api import create_app
 from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode, encode
@@ -21,6 +22,15 @@ COPY = Proposal(base_revision=0, operations=(MakeCopy(op="make_copy"),))
 def identities(paste):
     doc = inspect(paste)
     return {d.name for d in doc.displays}, {d.uid for d in doc.displays}
+
+
+def test_fresh_uids_skip_existing_and_already_generated_ids(monkeypatch):
+    taken = {"a" * 11}
+    draws = iter("a" * 11 + "b" * 22 + "c" * 11)
+    monkeypatch.setattr(layouts.secrets, "choice", lambda _: next(draws))
+    assert layouts.fresh_uid(taken) == "b" * 11
+    assert layouts.fresh_uid(taken) == "c" * 11
+    assert taken == {char * 11 for char in "abc"}
 
 
 def test_a05_fa_export_with_wa_prefix_needs_no_conversion():

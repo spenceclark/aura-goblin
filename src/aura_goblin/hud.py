@@ -1,15 +1,17 @@
-"""Build a HUD: add new icons to a group and arrange its icons. One structural change per revision.
+"""Add displays to a HUD and arrange its members. One structural change per revision.
 
 Every existing display keeps its data. The only change to an existing display is the
-member list of the root when a nested (2000) export gains a member, or the icon's
-position when a new draft's icon becomes the first member of a new group.
+member list of the root when a nested (2000) export gains a member, or the position
+of a standalone draft when it becomes the first member of a new group.
 """
 
-import secrets
+from collections.abc import Iterator
+from itertools import pairwise
 
-from .codec import ALPHABET, encode
-from .compatibility import PACK
-from .cooldowns import cooldown_icon
+from . import layouts, regions
+from .codec import encode
+from .cooldowns import from_source
+from .copies import reserved_names
 from .document import Document, inspect
 from .editing import MAX_MEMBERS as MAX_MEMBERS
 from .editing import (
@@ -22,9 +24,8 @@ from .editing import (
     edit_icon,
     recipe_of,
 )
-from .groups import SIZED, Node, is_group, node_changes, nodes, validate_group
+from .groups import SIZED, Node, is_group, node_changes, nodes, recipe_icon, validate_group
 from .serialization import AuraError, MutableTable, Table, Value, equal
-from .spells import resolve as resolve_spell
 
 GAP = 4
 
@@ -39,11 +40,12 @@ def _whole(value: float) -> int | float:
     return int(value) if value == int(value) else value
 
 
-def _unique(name: str, taken: set[str]) -> str:
+def unique_name(name: str, taken: set[str]) -> str:
     if name not in taken:
         return name
     for n in range(2, 1000):
-        candidate = f"{name} {n}"
+        suffix = f" {n}"
+        candidate = name[: 80 - len(suffix)].rstrip() + suffix
         if candidate not in taken:
             return candidate
     raise AuraError("Too many displays with the same name.")
@@ -51,16 +53,23 @@ def _unique(name: str, taken: set[str]) -> str:
 
 def new_member(op: AddAura) -> MutableTable:
     if op.kind == "cooldown":
-        label, player_class, ids = resolve_spell(op.spell)
-        paste = cooldown_icon(label, player_class, ids, op.show)
+        paste = from_source(op.spell, op.source, op.show, op.activation, op.inventory_count)
         row = dict(as_table(inspect(paste).original["d"]))
     else:
-        row = dict(aura_layout(op.spell, op.unit, op.caster))
-        row["uid"] = "".join(secrets.choice(ALPHABET) for _ in range(11))
+        row = dict(
+            aura_layout(op.spell, op.unit, op.caster, op.effect, op.aura_type, op.match_by_duration)
+        )
+        # A new design starts without the example recipe's five-second glow.
+        # Apply requested effects below. Existing displays keep their rules.
+        row["conditions"] = {}
+    if op.display:
+        row = regions.build(row, op.display)
     if op.settings:
         updated = edit_icon(row, op.settings)
         check_icon_edit(row, updated, op.settings)
         row = updated
+    if op.display_name:
+        row["id"] = op.display_name
     row["xOffset"] = row["yOffset"] = 0
     return row
 
@@ -86,26 +95,12 @@ def _place(members: list[Node], width: float) -> tuple[float, float]:
     return best[0] + GAP + width / 2, best[1]
 
 
-def _group(icon: Table) -> MutableTable:
-    """A plain group at the icon's screen position, for a new draft becoming a HUD."""
-    return {
-        "id": "HUD • AuraGoblin",
-        "uid": "".join(secrets.choice(ALPHABET) for _ in range(11)),
-        "internalVersion": PACK.schema_version,
-        "tocversion": PACK.interface,
-        "regionType": "group",
-        "anchorFrameType": "SCREEN",
-        "anchorPoint": "CENTER",
-        "selfPoint": "CENTER",
-        "xOffset": icon["xOffset"],
-        "yOffset": icon["yOffset"],
-        "load": {},
-        "triggers": {},
-        "conditions": {},
-        "actions": {"init": {}, "start": {}, "finish": {}},
-        "animation": {phase: {"type": "none"} for phase in ("start", "main", "finish")},
-        "information": {},
-    }
+def default_group_name(names: list[str]) -> str:
+    title = " & ".join(names)
+    if len(set(names)) == len(names) and len(title) <= 80:
+        return title
+    suffix = f" + {len(names) - 1} more"
+    return names[0][: 80 - len(suffix)].rstrip() + suffix
 
 
 def add_aura(doc: Document, op: AddAura) -> Document:
@@ -113,9 +108,16 @@ def add_aura(doc: Document, op: AddAura) -> Document:
     if not is_group(doc):
         # A new draft's icon becomes the first member of a new group, at the same place.
         recipe_of(as_table(doc.original["d"]))
-        first = {**as_table(doc.original["d"]), "xOffset": 0, "yOffset": 0}
-        group = _group(as_table(doc.original["d"]))
-        row["id"] = _unique(str(row["id"]), {str(first["id"]), str(group["id"])})
+        original = as_table(doc.original["d"])
+        first = {**original, "xOffset": 0, "yOffset": 0}
+        first_name, second_name = str(first["id"]), str(row["id"])
+        fallback = default_group_name([first_name, second_name])
+        group = layouts.group(
+            unique_name(op.group_name or fallback, {first_name}),
+            original["xOffset"],
+            original["yOffset"],
+        )
+        row["id"] = unique_name(str(row["id"]), {str(first["id"]), str(group["id"])})
         row["xOffset"] = _whole(
             ((_number(first["width"]) or 48) + (_number(row["width"]) or 48)) / 2 + GAP
         )
@@ -128,7 +130,7 @@ def add_aura(doc: Document, op: AddAura) -> Document:
     if len(doc.displays) >= MAX_MEMBERS:
         raise AuraError(f"Groups built here hold at most {MAX_MEMBERS} displays.")
     root = dict(as_table(doc.original["d"]))
-    row["id"] = _unique(str(row["id"]), {d.name for d in doc.displays})
+    row["id"] = unique_name(str(row["id"]), reserved_names(doc))
     if root["regionType"] == "group":
         x, y = _place(_members(doc), _number(row["width"]) or 48)
         row["xOffset"], row["yOffset"] = _whole(x), _whole(y)
@@ -156,6 +158,35 @@ def add_aura(doc: Document, op: AddAura) -> Document:
 ANCHORS = ("anchorFrameType", "anchorPoint", "selfPoint")
 
 
+def _positions(members: list[Node], op: Arrange) -> Iterator[tuple[float, float]]:
+    """Keep the first anchor fixed. Rows and columns measure gaps between edges."""
+    first = members[0].data
+    x, y = (_number(first[key]) or 0 for key in ("xOffset", "yOffset"))
+    if op.layout == "grid":
+        width = max(_number(n.data["width"]) or 0 for n in members)
+        height = max(_number(n.data["height"]) or 0 for n in members)
+        for index in range(len(members)):
+            line, column = divmod(index, op.columns)
+            yield x + column * (width + op.spacing), y - line * (height + op.spacing)
+        return
+
+    row = op.layout == "row"
+    size, start, end = ("width", "LEFT", "RIGHT") if row else ("height", "TOP", "BOTTOM")
+    # All members share their self point. Imported displays can anchor at a corner.
+    anchor = str(first.get("selfPoint"))
+    leading = 0 if start in anchor else 1 if end in anchor else 0.5
+    yield x, y
+    for previous, current in pairwise(members):
+        trailing_edge = (1 - leading) * (_number(previous.data[size]) or 0)
+        leading_edge = leading * (_number(current.data[size]) or 0)
+        advance = trailing_edge + op.spacing + leading_edge
+        if row:
+            x += advance
+        else:
+            y -= advance
+        yield x, y
+
+
 def arrange(doc: Document, op: Arrange) -> Document:
     validate_group(doc)
     if as_table(doc.original["d"])["regionType"] != "group":
@@ -163,28 +194,21 @@ def arrange(doc: Document, op: Arrange) -> Document:
     members = [
         node
         for node in _members(doc)
-        if node.display.region in SIZED
+        if (node.display.region in SIZED or (node.display.region == "text" and recipe_icon(node)))
         and all(
             _number(node.data.get(k)) is not None for k in ("xOffset", "yOffset", "width", "height")
         )
     ]
     if len(members) < 2:
-        raise AuraError("Arranging needs at least two icons, bars or textures in the group.")
+        raise AuraError("Arranging needs at least two fixed-size displays in the group.")
     if len({tuple(str(node.data.get(k)) for k in ANCHORS) for node in members}) != 1:
         raise AuraError(
             "These displays use different anchor points, so a layout by offsets would be uneven."
             " Move them one at a time."
         )
-    x0, y0 = (_number(members[0].data[k]) or 0 for k in ("xOffset", "yOffset"))
-    columns = len(members) if op.layout == "row" else 1 if op.layout == "column" else op.columns
-    width = max(_number(n.data["width"]) or 0 for n in members)
-    height = max(_number(n.data["height"]) or 0 for n in members)
     envelope: MutableTable = dict(doc.original)
     children = dict(as_table(doc.original["c"]))
-    for index, node in enumerate(members):
-        column, line = index % columns, index // columns
-        x = x0 + column * (width + op.spacing)
-        y = y0 - line * (height + op.spacing)
+    for node, (x, y) in zip(members, _positions(members, op), strict=True):
         moved: MutableTable = dict(node.data)
         moved["xOffset"], moved["yOffset"] = _whole(x), _whole(y)
         children[node.position] = moved
@@ -258,7 +282,7 @@ def reordered(before: Document, after: Document) -> tuple[str, ...] | None:
         old = [before.displays[0].uid or before.displays[0].name]
         if old[0] not in new or new[0] == old[0]:
             return None
-        prefix = ["Started a new group with the icon."]
+        prefix = [f"Started a new group with the {_region_name(before)}."]
     lines = prefix + [
         "Display order: "
         + ", ".join(d.name for d in after.displays[1:])
@@ -270,7 +294,13 @@ def reordered(before: Document, after: Document) -> tuple[str, ...] | None:
     return tuple(lines)
 
 
-def added(before: Document, after: Document) -> tuple[str, ...] | None:
+def _region_name(doc: Document) -> str:
+    return {"icon": "icon", "aurabar": "progress bar", "text": "text"}.get(
+        doc.displays[0].region, "display"
+    )
+
+
+def added(before: Document, after: Document, *, undo: bool = False) -> tuple[str, ...] | None:
     """Describe members added since `before`, or None when it is not an addition."""
     if is_group(before):
         if after.displays[: len(before.displays)] != before.displays or len(after.displays) <= len(
@@ -286,11 +316,21 @@ def added(before: Document, after: Document) -> tuple[str, ...] | None:
         if first.display.uid != before.displays[0].uid:
             return None
         start = 2
-        prefix = ("Started a new group with the icon as Display 2.",)
+        prefix = (f"Started a new group with the {_region_name(before)} as Display 2.",)
+    additions = nodes(after)[start:]
+    if any(not recipe_icon(node) for node in additions):
+        return None
+    if undo:
+        count = len(additions)
+        removed = "the added display" if count == 1 else f"{count} added displays"
+        prefix = (f"Took back {removed}.",)
     lines: list[str] = list(prefix)
     if is_group(before):
         for old, new in zip(nodes(before)[1:], nodes(after)[1:start], strict=True):
-            lines.extend(node_changes(old, new))
+            lines.extend(node_changes(new, old) if undo else node_changes(old, new))
+    if undo:
+        return tuple(lines)
+    if is_group(before):
         root, grown = nodes(before)[0], nodes(after)[0]
         listed = {**grown.data, "controlledChildren": root.data.get("controlledChildren", {})}
         if "controlledChildren" not in root.data:
@@ -303,9 +343,7 @@ def added(before: Document, after: Document) -> tuple[str, ...] | None:
             lines.append(f"Group position changed to ({group['xOffset']}, {group['yOffset']}).")
         moved = {**icon.data, "xOffset": 0, "yOffset": 0}
         lines.extend(node_changes(Node("node_2", 1, icon.display, moved), nodes(after)[1]))
-    for node in nodes(after)[start:]:
-        if node.display.region != "icon":
-            return None
+    for node in additions:
         lines.append(f"Added {node.label}: {_describe(node.data)}")
     return tuple(lines)
 

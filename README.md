@@ -10,8 +10,14 @@ From the repository root, run
 
 ```sh
 uv sync --locked
-uv run uvicorn aura_goblin.api:create_app --factory --host 127.0.0.1 --port 8765 --no-access-log --no-proxy-headers
+uv run python tools/serve_monitored.py
 ```
+
+The development launcher binds to loopback. With `LANGSMITH_API_KEY` available,
+it sends full assisted traces to LangSmith EU by default. This includes the
+session memory and display settings in the model prompt. Use `--no-tracing` to
+disable LangSmith. Use the [public configuration](docs/langsmith.md#public-server)
+for shared installations, including behind a proxy.
 
 Open [AuraGoblin](http://127.0.0.1:8765/) or the [API docs](http://127.0.0.1:8765/docs).
 First visit and **New aura** open an empty workspace. With DeepSeek enabled,
@@ -19,7 +25,8 @@ describe an icon or a whole HUD in chat. Example buttons fill the composer
 so you can edit the request before sending it. Review the proposed design
 and apply it to enable export. Undoing the first creation returns to empty.
 
-For a manual start, use **Browse recipes**, **Choose a spell** or **Import**.
+For a manual start, use **Browse recipes**, **Choose a spell**,
+**Item or equipment slot** or **Import**.
 On an existing icon try `size 64 and glow below 4 seconds`,
 review the proposed changes and apply or discard them. Other commands include
 `move to 0 -90` and `what does it do?`. Uncheck **DeepSeek Flash** to use
@@ -91,20 +98,65 @@ control and browser code. Restart the server after changing settings.
 | `AURAGOBLIN_DAILY_TOKENS` | `30000` | Per browser owner across sessions |
 | `AURAGOBLIN_DAILY_USD` | `2` | Shared across all sessions in this database |
 
-When configured and within budget, DeepSeek is checked by default. Sending
-an assisted chat message or suggestion sends the text, up to four recent
-assisted messages and selected icon settings through OpenRouter. Imports,
-offline chat, approvals, history and exports stay local. API clients opt in
+For a local database directly under `.local/`, you can put a daily token
+count such as `1000000` in `.local/daily_tokens` and restart the editor.
+This file is ignored by Git. `AURAGOBLIN_DAILY_TOKENS` takes precedence.
+The shared dollar limit still applies.
+
+When configured, DeepSeek is checked by default. Assisted turns go through
+OpenRouter with the selected display settings, recent exchanges, relevant
+earlier discussion and any open question. The workspace remembers assisted
+dialogue across edits, selection changes, reloads and undo/redo. It sends
+a bounded selection of earlier exchanges, so recall can be incomplete.
+Start a new workspace for a separate conversation. Deleting the workspace
+or letting it expire clears the local memory.
+
+Changing the selection or revision retires active instructions and answer
+buttons. Earlier messages can explain a preference but cannot authorize old
+IDs or override the current display. Review text, raw imports, local-only
+chat and exports stay local. API clients opt in
 with `"assisted": true` on a turn. Reuse a turn ID for transport retries.
 Use a fresh ID to deliberately try again after a provider failure.
 
-Each assisted turn makes at most one request with a 45-second timeout.
+Each assisted turn has a 45-second deadline and at most two model requests.
 The route caps both input and output at $1 per million tokens. SQLite
 reserves 8,192 estimated input tokens and up to 1,500 output tokens before
 the call, then reconciles reported usage and cost rounded up to microdollars.
 Uncertain charges keep the reservation. With less than 9,692 tokens or
 $0.009692 of headroom, new requests pause until the next UTC day or until
 another reservation settles. Keep the same database across restarts.
+
+**Out of credits** beside DeepSeek Flash tells you which limit paused chat.
+Your checkbox preference stays in place. The tab checks again at midnight
+UTC and on return while paused. Use **Check credits** to retry the balance
+check without sending a message. Untick DeepSeek to use local commands.
+
+When the budget allows, the agent can look up display, icon, trigger, subregion,
+load or condition metadata, search the [local game index](docs/items.md)
+for item and spell names, or compare competing auras by duration.
+One lookup reserves another 13,240 tokens before returning
+up to 2,048 bytes of catalogue data to the model. A second request uses the
+remaining time. Billing totals both responses. The browser and model use
+the same reviewed native settings, including zoom, cooldown edge and swipe.
+
+If a design fails a correctable check, the model can use the same second
+request for one correction. It receives the original request, a bounded
+diagnostic and, when available, a small validated design that failed a
+compatibility rule. The correction must preserve the action and target.
+It still needs approval. Any compromise gets an open question. Repeated
+failures leave the previous export intact. The two requests share one
+deadline, charge and diagnostic record.
+
+**Share this next message** opts one assisted request into a separate
+local review queue. The checkbox starts off. **Report a problem** flags
+the latest AI turn, including failed turns, without adding chat text.
+See [tracing, review and regression replay](docs/traces.md) for retention,
+optional metadata-only OTLP delivery and the ten-run promotion check.
+
+The [LangSmith tracing guide](docs/langsmith.md) covers local development,
+public consent and hosted evaluations. Public servers send a turn to LangSmith
+only when the player selects both sharing options and the request passes
+the review filter. Reports attach only to turns already selected for tracing.
 
 Try “Move my seal down 20 pixels and make it glow for the last six seconds.”
 Review the exact changes before applying. The agent can ask a question,
@@ -115,8 +167,8 @@ proposal and opens it for review without another model call. You can also
 reply in your own words. Only the local editor can change the document.
 
 Assisted messages go directly to the agent with the current settings,
-capabilities and matching spells. The offline command guide and local
-controls use a separate command grammar. A model reply cannot run a text
+capabilities and matching spells. Customize sends typed changes for review.
+Local chat keeps a separate command grammar. A model reply cannot run a text
 command or supply an arbitrary path into the imported document.
 
 ## Try the offline spike
@@ -148,9 +200,30 @@ keys other than strings or numbers.
 
 Open **Compatibility** in the footer for the supported features and release
 details. The [bundled pack](src/aura_goblin/packs/fa-1.4.73-m1.json) targets
-ForeverAuras 1.4.73, interface 16001 and schema 94. Known 1.4.74 re-exports
-must pass the same template checks. Build 70374 identifies the bundled spell
-data. The player's actual client build still needs to be recorded separately.
+ForeverAuras 1.4.73, interface 16001 and schema 94. Build 70374 identifies
+the bundled spell data. The player's actual client build still needs to be
+recorded separately.
+
+The editor checks numeric FA 1.x releases against the transmission (1421 or
+2000), envelope, group structure and settings of each display.
+The pack's `accepted` list records tested versions (1.4.73 and 1.4.74).
+Other 1.x releases show a warning and have the same editing capabilities
+after validation. Import checks show the exporter's version and reference
+pack separately. Edits preserve the FA version written by the exporter.
+
+**Newer FA schemas** show an in-game verification warning. If the known
+fields match, the usual display controls remain available. For example, a
+schema 95 icon with an extra display field can still change visibility.
+If its trigger structure has changed, the editor can still change a compatible
+size or position. It checks each pair of numbers independently. Unsupported
+edits leave the draft unchanged. Extra data and original schema numbers survive
+the round trip. A newer schema limits work to existing displays and disables
+copying, adding, rearranging and conversion until those operations are verified.
+
+An older or missing schema on any member blocks a direct edit. A reviewed
+conversion may still offer a separate copy with incompatible members omitted.
+For an unknown transmission the inspector reports only the
+metadata it can read. A matching schema alone cannot distinguish FA from WA.
 
 Select **Import → Inspect only** to check an export without creating a session,
 changing your draft or contacting DeepSeek. The local API exposes the same
@@ -221,10 +294,11 @@ Use the Paladin group to show multiple Judgements at once.
 ## Edit a group
 
 Import a ForeverAuras group to list its displays in export order. Select one
-and describe a single change. Each revision changes one display. The editor
-checks that every other display, the group envelope and all fields outside the
-approved settings stay identical, including settings it does not recognise.
-Undo restores the exact imported string.
+display or describe changes to several members in chat. You can append new
+displays in the same review. The editor checks each member against its
+approved settings and preserves unrelated fields, including settings it
+does not recognise. If any change fails, the whole draft stays as it was.
+Undo rolls back the entire review in one step.
 
 Any icon, bar or texture with a fixed size can be resized. Displays and the
 group itself can be moved, except members of a dynamic group, which the group
@@ -240,17 +314,138 @@ From the CLI, pass the display with `--target`.
 uv run python -m aura_goblin paladin | uv run python -m aura_goblin edit --target node_3 --size 52 40
 ```
 
+## Refresh game data after a patch
+
+Once the Forever client has updated, launch it to populate its hotfix cache.
+From the repository root on Windows x64 with .NET 10, run
+
+```powershell
+uv run python tools/refresh_game_data.py
+```
+
+Restart AuraGoblin. The command reads the installed build from
+`D:\Blizzard\World of Warcraft` by default. Use `--wow "D:\Games\World of Warcraft"`
+to point it elsewhere. The first run downloads two checksum-verified extraction
+tools. The generated data and tools stay under ignored `.local/`.
+See [the extraction guide](docs/items.md) for FrameCraft import, CSV input
+and verification. Without the file, exact IDs, slot timers and FA's bundled
+spell families still work.
+
 ## Any spell
 
-**New aura → Choose a spell…** builds a buff icon on yourself or a debuff icon
-on your target for any class spell in ForeverAuras' bundled rank list, or for
-one exact spell ID. The icon tracks every listed rank and uses the tested
-Modern layout, so every setting in **Customize** works. The aura a spell
-applies can have another ID, so check new icons in game.
+**New aura → Choose a spell…** lets you track a buff or debuff on yourself
+or your target. Choose a class spell to track its listed ForeverAuras ranks
+or enter one exact spell ID. A cast can apply an aura with a different ID.
 
-Choose **Its cooldown** under Track for a cooldown icon instead. It uses the
+AuraGoblin offers active visibility for player debuffs and blocks combat-only
+loading for these icons. An empty Load section allows both combat states.
+Blizzard's aura container can reject spell-ID matches for harmful auras on
+friendly units **even outside combat**. Spells classified as `NeverSecret`
+are exempt. ForeverAuras also resolves name selections to IDs.
+
+With [spell attributes](docs/items.md#aura-secrecy) installed, the assistant
+can check for an explicit `NeverSecret` flag before drafting the icon.
+When the exemption is uncertain, it can offer exact spell matching
+and a known total duration as alternatives on the first request. An
+unmarked spell might still work. Duration matching can show unrelated
+debuffs with the same duration.
+
+If an active player debuff stays invisible, duplicate the icon in `/fa` and
+clear its spell filters on the copy. Compare with only that debuff present
+and the options window closed. A visible copy and hidden original point to
+the spell filter. The copy can match *any* player debuff. A duration filter
+can also match unrelated effects. An item cooldown cannot establish who
+received a bandage or whether the recipient still has a debuff.
+
+The refreshed client index identifies some debuffs explicitly. Other spells
+need a filter choice.
+
+### Total duration
+
+If the spell filter fails, select the icon and tell the assistant what
+you observed. For example, “The unfiltered copy works but this icon stays
+hidden. What workaround can I use?” When the [local spell data](docs/items.md#spell-durations)
+gives a single fixed duration, the assistant can suggest it directly.
+If the effect lasts a different time in game, give the observed duration.
+Review the proposed change before applying it.
+
+**Duration matching is approximate.** A different effect with a matching
+duration can show, and a shorter or longer version of the intended effect
+can be missed. The filter compares the full duration at application.
+An expiry glow or countdown still uses the time left.
+
+For a new display use `type: "duration_aura"` with `unit`, `aura_type`,
+`caster` and `match_by_duration`. The same field on an edit replaces
+spell IDs or changes the duration on an existing duration display.
+Choose `=`, `<=` or `>=` and a positive number of seconds. These displays
+use active visibility. Omitting the field on an edit keeps the trigger.
+
+```json
+{
+  "type": "edit",
+  "target": "root",
+  "match_by_duration": { "operator": "=", "seconds": 45 }
+}
+```
+
+### Dispel types and aura flags
+
+Use `aura_filters` alongside a spell or total duration on player and
+target auras. For example, this edit matches a 27-second Magic or Poison
+debuff that is crowd control and excludes boss auras. It retains the
+existing unit and caster.
+
+```json
+{
+  "type": "edit",
+  "target": "root",
+  "match_by_duration": { "operator": "=", "seconds": 27 },
+  "aura_filters": {
+    "include_dispel_types": ["Magic", "Poison"],
+    "aura_flags": { "CROWD_CONTROL": true, "isBossAura": false }
+  }
+}
+```
+
+An aura must match every specified flag and any one included dispel type.
+Use `exclude_dispel_types` to reject named types. Both lists accept Magic,
+Curse, Disease, Poison, Bleed and Enrage. An untyped aura is distinct
+from Enrage. `DISPELLABLE` checks whether an effect can be removed.
+
+Each flag accepts `true` to require it or `false` to exclude it. Omit it
+to accept either value. On edits, supplying `aura_filters` replaces the
+whole property filter. Omit the object to preserve the current settings
+or use `"aura_filters": "clear"` to remove them. The separate `caster`
+setting controls matching your own casts.
+
+| Applies to | Flags |
+| --- | --- |
+| Buffs and debuffs | `isFromPlayerOrPlayerPet`, `canApplyAura`, `RAID`, `RAID_IN_COMBAT`, `RAID_PLAYER_DISPELLABLE`, `DISPELLABLE` |
+| Debuffs | `CROWD_CONTROL`, `isBossAura`, `isRoleAura`, `isBossOrRoleAura`, `isPriorityAura` |
+| Buffs | `CANCELABLE`, `EXTERNAL_DEFENSIVE`, `BIG_DEFENSIVE`, `IMPORTANT`, `isStealable` |
+
+[Game data](docs/items.md#dispel-types-and-aura-flags) can suggest
+some properties. In-game observations take precedence. A duration and
+matching properties still allow unrelated effects to appear. Adding
+properties to a blocked spell ID filter leaves that restriction in place.
+
+### Checking for competing auras
+
+Select an aura and ask “What else could match this duration? Check the
+game data and suggest ways to narrow it down.” You can also give the
+exact name or ID and an observed duration. The assistant can compare
+[other indexed spells](docs/items.md#competing-auras) by dispel type
+and aura flags before suggesting a filter.
+
+These are potential matches. An unknown property stays in the pool.
+Confirm the intended aura's properties in game before excluding other
+effects. The comparison itself leaves the draft unchanged.
+
+### Spell cooldowns
+
+Choose **Its cooldown** under Track for a cooldown icon. It uses the
 game's cooldown swipe and numbers and shows while on cooldown, when ready, or
-always; size and position are the only other settings. The spell is stored by
+always. Customize can change the swipe, edge and zoom. The spell is stored by
 one ID without exact matching, so ForeverAuras follows the rank you know.
 The rank list holds aura IDs: a cooldown icon only works when the aura shares
 its name with a spell you cast. A proc or debuff with a name of its own gives an
@@ -258,20 +453,141 @@ icon that never changes, so check cooldown icons in game.
 
 In a new draft you can also describe the aura in chat, for example "show my
 Judgement cooldown when it is ready" or "show Blessing of Might on me from any
-Paladin". The model can use matching catalog entries and spell IDs you typed.
+Paladin". The model can use FA rank families, exact spell IDs you typed and
+individual spell IDs returned by a local game search.
 It can suggest reasonable defaults or ask for details when it needs them.
 Check the spell, tracking mode, caster and visibility in the review. You can
 discard a proposal and clarify your request, or edit it after acceptance.
 
+### Choose a Judgement effect
+
+Under **Choose a spell**, select Paladin and Judgement. For a target debuff,
+**Target effect** can match any listed Judgement or just one, such as
+[Judgement of Wisdom](examples/m2-judgement-wisdom.txt). In chat, try
+“Show just my Judgement of Wisdom on the target. Beside it show Judgement
+when ready.” The first display filters target auras by the name that
+ForeverAuras resolves. The second follows the spell you cast, ID 20271.
+
+In game, apply Wisdom and then a different Judgement. Confirm the filtered
+icon appears only for the chosen lasting debuff and follows target changes.
+Check your own casts and another Paladin's casts separately. A listed name
+can also identify a spell that leaves no lasting effect on your client.
+
+## Items and load conditions
+
+Choose **Item or equipment slot** and search by name or ID. Select the
+matching result to track a [client item](docs/items.md),
+an exact item ID, or whatever is equipped in a slot. For example, try
+“Show Diamond Flask beside my upper trinket slot. Keep both visible.”
+The first timer follows item 20130 and the second follows slot 13 after a
+gear swap. Chat offers up to three typed IDs of 4–10 digits per message.
+Use the manual picker for shorter IDs. Both sources support always-visible
+and on-cooldown displays. A finished timer cannot establish stock, equipment
+eligibility or a bandage recipient's lockout. Ready alerts are unavailable.
+Verify the native timers and swap behaviour in game before relying on them.
+The [five-icon example](examples/m2-items.txt) combines those two timers
+with Major Healing Potion, Major Mana Potion and Heavy Runecloth Bandage.
+Paste the whole line into AuraGoblin or ForeverAuras to try it.
+
+Change an existing item or slot timer in **Customize** or chat. When you
+switch items, a bag count for the old item follows the new one. Separate
+counts and visibility requirements keep their own IDs unless you edit them.
+The [consumable row](examples/m2-consumables.txt) tracks Superior Healing
+Potion, Greater Mana Potion, Heavy Mageweave Bandage and Healthstone.
+The [alternate row](examples/m2-major-consumables.txt) keeps the two Major
+potions and Heavy Runecloth Bandage. Both track four exact IDs with counts
+and cooldowns. Healthstone uses item 5509. For other ranks and improved
+versions, choose the [matching item ID](docs/items.md).
+
+Under **Customize → Item requirements**, add up to two checks to any
+cooldown icon. A count checks an exact item ID and excludes bank stock
+and charges. An equipment check can target any slot or a particular slot.
+The timer and every requirement must match. For example, track the upper
+trinket slot on cooldown only while Diamond Flask is equipped there and
+you have at least two Major Healing Potions. These checks control visibility.
+They can be used independently of the visible count.
+
+Select **Show quantity in bags** when adding a fixed item or use
+**Customize → Show bag count** on any cooldown. Choose the item to count.
+The number appears at the bottom right and includes zero unless another
+rule hides the icon. A matching minimum and count share one FA trigger.
+The timer keeps its original source. Bank stock and charges are excluded.
+
+Under **Customize → Load conditions**, set **In combat**, **Alive** and
+**Mounted** to Yes, No or Either. Each icon loads when all specified
+conditions match. Either removes that restriction. Class restrictions and
+Never load still apply. Close FA's options before checking these filters
+in game because its options pass skips them.
+
+The [stock and load example](examples/m2-stock.txt) combines two
+[reviewed](tests/reviewed/potion-stock.json) potion timers with a
+[trinket timer](tests/reviewed/trinket-load.json). Check the following
+on a Paladin or Druid with the options closed.
+
+| Position | Expected behaviour |
+|---|---|
+| Left | Major Healing Potion timer with its bag count, including zero |
+| Middle | Major Mana Potion timer with its bag count, hidden below two |
+| Right | Upper trinket slot timer with the healing potion count, visible only in combat while alive and unmounted |
+
+The stock and load example passed offline and pinned Lua checks. Verify
+updates after bag changes, equipment swaps and combat transitions in the
+game client. A visible count and an expired timer cannot prove usability.
+
+## Icon text
+
+In chat, try “Set both the countdown and bag count to 10 px on each icon.
+Make the counts gold and leave the timers white.” Review the changes for
+each member, then apply or undo the group edit in one step.
+
+Use `countdown` for remaining time and `count_text` for the digits of an
+existing or newly added `inventory_count`. Both take partial settings.
+Omitted fields keep their current values. For example, on a cooldown icon
+that already shows a bag count, use
+
+```json
+{
+  "type": "edit",
+  "target": "root",
+  "countdown": {"size": 10, "font": "Friz Quadrata TT", "color": "#FFFFFF"},
+  "count_text": {"size": 10, "color": "#FFD700", "anchor": "BOTTOMRIGHT"}
+}
+```
+
+Sizes range from 6 to 80 px. Both layers support visibility, opacity,
+outline, shadow colour and offsets, positioning, alignment and rotation.
+Use a SharedMedia font name installed in your game. A custom countdown
+replaces the client digits. Only aura timers support the red expiry warning.
+Verify rendering in game, especially in combat.
+
+## Progress bars and standalone text
+
+Choose a display in the spell or item picker, or describe it in chat.
+Bars show remaining or elapsed time and can run either way along each axis.
+Text shows a name or remaining time at 6–80 px. Select an existing display
+to edit its colour, size and other settings. Text height reserves layout
+space. ForeverAuras measures the rendered text in game.
+
+Use an active player buff, target debuff, spell cooldown, item or equipment
+slot. Ready-only spells support name text. Glow, countdown warnings and
+bag-count overlays stay on icons. No custom Lua or free-form text tokens.
+
+Try the [mixed Druid HUD](examples/m2-mixed.txt) out of combat in `/fa`.
+Cast Rejuvenation on yourself. Check that the icon, green bar and white
+timer appear together, refresh together and disappear on expiry. Compare
+the time while in combat and check another druid's cast does not trigger
+the displays. Rendering and combat behaviour still need in-game checks.
+
 ## Build a HUD
 
-In a new draft, describe several icons together. For example, try
+In a new draft, describe several displays together. For example, try
 “Make a row with my 64 px Corruption debuff on my target, glowing below
 seven seconds, and a 40 px Judgement cooldown shown only when ready.”
 A group can mix sizes, countdowns, warnings and visibility settings. The
 whole design has one review and one undo step. The group can hold up to 23
-icons. Detailed designs may need several turns to fit the model's response
-budget. You can append up to five icons per assisted turn.
+displays. Detailed designs may need several turns to fit the model's response
+budget. You can append up to five displays per assisted turn. Rows and
+columns use edge-to-edge gaps. A grid uses uniform cells.
 
 Ask for another aura in chat ("add my Judgement cooldown next to it") or use
 **Add a spell**. The picker preselects **Add to the current aura**. Your first
@@ -308,11 +624,33 @@ what was rebuilt and omitted.
 
 WeakAuras displays are never imported directly. Player buff and target debuff
 icons that use exact spell IDs are rebuilt as Modern aura icons, which add a
-glow below 5 seconds. Displays with custom Lua must be omitted; the code is not
-run, converted or sent to a model. Dynamic groups and other display types are
-not converted yet. In a ForeverAuras group, an icon on the older Aura trigger, which
+glow below 5 seconds. Displays with active custom Lua must be omitted. The
+code stays local and is never executed. Dynamic WeakAuras groups remain
+unsupported. In a ForeverAuras group, an icon on the older Aura trigger, which
 cannot read auras in combat, can be rebuilt as a Modern icon in place or kept
 as is.
+
+### Convert a Classic spell cooldown
+
+Paste the [synthetic WeakAuras 5.22.1 timers](examples/wa-classic-spell-timers.txt)
+into **Import → Inspect only**. Review each display, then select
+**Create converted copy**. Compare with the [ForeverAuras example](examples/m2-spell-timers.txt).
+The group has a Judgement timer while on cooldown, a Holy Shock icon when
+ready and a Hammer of Justice icon that stays visible. Each conversion gets
+fresh names and UIDs. You can also convert one standalone spell cooldown.
+
+The supported WeakAuras 5.x shape uses one player spell ID, automatic
+tracking and one of the three visibility modes. The new icon follows
+the learned rank and spell overrides. Size, offsets, a single class,
+combat, alive, mounted and Never load settings carry over. Review any
+loss of styling, anchors, actions or conditions before creating the copy.
+Exact-rank tracking, charge filters, global cooldown options, additional
+triggers and unknown trigger fields block that timer's rebuild.
+
+Check the learned rank and visibility in combat. A restricted timer may
+still show its icon without a swipe. For imported Cooldown Manager entries,
+check the current spec and the displayed entry in game. The client supplies
+linked spells and overrides at runtime.
 
 ## M1 game checks
 
@@ -342,9 +680,10 @@ uv run pyright
 uv run pytest
 uv run python tools/reference.py --fetch
 uv run python tools/build_pack.py --fetch --check
+uv run python tools/build_catalogue.py --fetch --check
 ```
 
-The last two commands download pinned, digest-checked files to the ignored
+The last three commands download pinned, digest-checked files to the ignored
 `.reference/` directory. Omit `--fetch` for offline checks. The ordinary
 pytest suite uses checked-in fixtures without fetching anything.
 
@@ -352,8 +691,34 @@ To update the pack, review [source pins](tools/pins.py), rule guidance and
 the affected Lua changes. Run `uv run python tools/build_pack.py --fetch`
 to regenerate, then inspect the JSON diff and rerun all checks above. Keep
 the previous release available for existing sessions. Repeat the affected
-in-game tests before publishing. The generator reads Lua as text. Only the
-separate reference harness loads the selected, digest-checked Lua modules.
+in-game tests before publishing. The native catalogue generator uses a Lua
+syntax tree and isolated Lua 5.1 helpers for inherited properties. It never
+executes player imports. Run `uv run python tools/build_catalogue.py` to
+regenerate from the verified offline cache.
+
+Run `uv run pytest tests/test_aura_filters.py --m1-live -s` with the
+refreshed local database to check live model searches and decoded item
+and spell exports, including a mixed HUD. This uses paid model calls.
+
+Run `uv run pytest tests/test_discovery.py --m1-live -s` for four
+synthetic item conversations, each limited to two provider calls.
+Run `uv run pytest tests/test_followup_live.py --m1-live -s` to exercise
+DeepSeek on two full conversations and the final step of three scripted
+scenarios. The six-turn conversation checks a size preference. The three-turn
+one separates a consumable from its related debuff, selects a duration
+filter and edits countdown fonts across five icons. The scripted cases cover an
+answer after intervening questions, a rejected design that can be fixed
+and a conflicting request that needs clarification. Each case has its
+own temporary database. Each full conversation uses the evaluation
+ceiling of USD 0.06. The scripted cases each have a USD 0.025 ceiling.
+[LangSmith owns the reviewed regressions](docs/langsmith.md#turn-a-flag-into-a-draft).
+Run `uv run python tools/langsmith_cases.py draft --live --watch --limit 5`
+to turn flagged traces into examples in the LangSmith `draft` split. This
+uses paid calls outside the editor budget. [Review and edit in LangSmith](docs/langsmith.md#review-and-approve-in-langsmith),
+then approve by changing the split from `draft` to `capability`. After ten
+passing live runs, promotion updates the same hosted example. Refresh the
+generated CI files with `uv run python tools/langsmith_cases.py snapshot`.
+Ordinary pytest and CI verify the snapshot and use deterministic replies.
 
 The harness uses Lupa's Lua 5.1 runtime with
 [ForeverAuras 1.4.73](https://github.com/neroxrw/foreverauras/tree/226154c38d9f4e5452b743520041548a2255e620),

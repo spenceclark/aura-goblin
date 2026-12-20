@@ -1,0 +1,107 @@
+{
+  "criteria": "Show only active self-cast Rejuvenation on the player in all three displays. Check row order, spacing, size, colour and timer settings.",
+  "expected": "propose",
+  "members": [
+    {
+      "summary": {
+        "caster": "Mine only",
+        "display": null,
+        "height": 48,
+        "spell": "Rejuvenation",
+        "unit": "Player",
+        "visibility": "While active",
+        "width": 48,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "summary": {
+        "caster": "Mine only",
+        "display": {
+          "color": "#33CC66",
+          "direction": "horizontal",
+          "progress": "remaining",
+          "type": "bar"
+        },
+        "height": 15,
+        "spell": "Rejuvenation",
+        "unit": "Player",
+        "visibility": "While active",
+        "width": 200,
+        "x": 132,
+        "y": 0
+      }
+    },
+    {
+      "summary": {
+        "caster": "Mine only",
+        "display": {
+          "color": "#FFFFFF",
+          "font_size": 20,
+          "format": "remaining",
+          "type": "text"
+        },
+        "spell": "Rejuvenation",
+        "unit": "Player",
+        "visibility": "While active",
+        "width": 200,
+        "x": 340,
+        "y": 0
+      }
+    }
+  ],
+  "offline": {
+    "base_revision": 0,
+    "design": {
+      "icons": [
+        {
+          "caster": "mine",
+          "size": {
+            "height": 48,
+            "width": 48
+          },
+          "spell": "druid/Rejuvenation",
+          "type": "aura",
+          "unit": "player",
+          "visibility": "active"
+        },
+        {
+          "caster": "mine",
+          "display": {
+            "color": "#33CC66",
+            "direction": "horizontal",
+            "progress": "remaining",
+            "type": "bar"
+          },
+          "spell": "druid/Rejuvenation",
+          "type": "aura",
+          "unit": "player",
+          "visibility": "active"
+        },
+        {
+          "caster": "mine",
+          "display": {
+            "color": "#FFFFFF",
+            "font_size": 20,
+            "format": "remaining",
+            "type": "text"
+          },
+          "spell": "druid/Rejuvenation",
+          "type": "aura",
+          "unit": "player",
+          "visibility": "active"
+        }
+      ],
+      "layout": {
+        "direction": "row",
+        "spacing": 8
+      },
+      "type": "create"
+    },
+    "kind": "propose"
+  },
+  "request": "Build a horizontal row with 8 pixel gaps tracking my own Rejuvenation buff on myself while active. From left to right I want a 48x48 icon, a 200x15 horizontal green (#33CC66) remaining time bar and standalone white remaining time text at 20px. Only my own casts for all three.",
+  "source": "synthetic:mixed-displays",
+  "stage": "regression"
+}

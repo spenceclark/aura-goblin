@@ -100,8 +100,8 @@ def test_unrecognised_or_unbuildable_groups_are_blocked():
     data = decode(weakauras_group())
     dynamic = {**data, "d": {**data["d"], "regionType": "dynamicgroup"}}
     assert "Dynamic group" in assess(inspect(encode(dynamic))).blocked
-    unknown = {**data, "s": "1.3.9"}
-    assert assess(inspect(encode(unknown))).blocked
+    unknown = assess(inspect(encode({**data, "s": "6.0.0"})))
+    assert unknown.provenance == "unknown" and unknown.blocked
 
 
 def test_convert_endpoint_creates_a_new_copy_session(tmp_path):

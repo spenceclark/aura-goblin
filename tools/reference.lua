@@ -167,8 +167,50 @@ local function check_candidate(paste)
     assert(data.subRegions[index].type == "subglow")
 end
 
+-- Exercise the pinned validator and filter calculations with the required
+-- client features present. No UI rendering or combat events are simulated.
+local function check_total_duration(paste, operator, seconds, native, candidates)
+    local enum, strings, curves, color = Enum, C_StringUtil, C_CurveUtil, CreateColor
+    Enum = setmetatable({
+        LuaCurveType = { Step = 1 },
+        DurationTextBindingProperty = { RemainingDuration = 1, TotalDuration = 2 }
+    }, { __index = enum or {} })
+    C_StringUtil, C_CurveUtil, CreateColor = { CreateNumericRuleFormatter = noop }, { CreateColorCurve = noop }, noop
+    local display = private.BlizzardAuraDisplay
+    -- SecretAuraFlow is outside the harness. A standalone icon uses its own anchor.
+    local anchor = display.FrameAnchorType
+    display.FrameAnchorType = anchor or function(row)
+        assert(not row.parent and row.anchorFrameType == "SCREEN")
+        return row.anchorFrameType
+    end
+    local data = prepare(paste).d
+    local problem = display.Validate(data)
+    assert(not problem, problem)
+    local trigger = display.GetTrigger(data)
+    assert(display.ShowOn(trigger) == "showOnActive")
+    local op, total = display.TotalFilter(trigger)
+    assert(op == operator and total == seconds)
+    local filters = display.RawCandidateFilters(data)
+    assert(not filters.includeSpellIDs and not filters.excludeSpellIDs)
+    if candidates then
+        assert(display.FilterString(trigger) == native, "unexpected native aura filters")
+        candidates.maxDuration = filters.maxDuration -- Checked independently by the gate below.
+        compareValues(candidates, filters)
+    end
+    local lo, hi = display.DurationGate(data, trigger)
+    if op == "=" then
+        assert(lo <= seconds and hi >= seconds and filters.maxDuration > seconds)
+    elseif op == ">=" then
+        assert(lo <= seconds and not hi and not filters.maxDuration)
+    else
+        assert(not lo and not hi and filters.maxDuration > seconds)
+    end
+    display.FrameAnchorType = anchor
+    Enum, C_StringUtil, C_CurveUtil, CreateColor = enum, strings, curves, color
+end
+
 -- An any-spell icon validates, tracks exactly the chosen IDs and filters as asked.
-local function check_spell(paste, ids, unit, mine)
+local function check_spell(paste, ids, unit, mine, filter)
     local data = prepare(paste).d
     local display = private.BlizzardAuraDisplay
     local problem = display.Validate(data)
@@ -176,6 +218,8 @@ local function check_spell(paste, ids, unit, mine)
     assert(display.Eligible(data), "not a Modern display")
     local trigger = display.GetTrigger(data)
     assert(trigger.unit == unit, "unit")
+    assert(trigger.debuffType == filter, "aura type")
+    assert(display.FilterString(trigger) == filter .. (mine and "|PLAYER" or ""), "aura filter")
     assert((trigger.nativeFilters and trigger.nativeFilters.PLAYER) == (mine or nil), "caster filter")
     compareValues(ids, display.GetSpellIDs(trigger, false))
     local seconds = display.LateGlowSpec(data, trigger)
@@ -231,6 +275,26 @@ local function check_paladin(paste)
         for _, id in ipairs(expected) do assert(ids[id], "missing ID " .. id) end
         assert(not ids[20271] and not ids[i == 1 and 20185 or 20165])
     end
+end
+
+-- Each selected Judgement must expand to exactly the IDs of that effect in
+-- the pinned client name data. The cast itself is a separate cooldown.
+local function check_judgement(paste, name, ids, mine)
+    local data = prepare(paste).d
+    local display = private.BlizzardAuraDisplay
+    local problem = display.Validate(data)
+    assert(not problem, problem)
+    assert(display.Eligible(data) and display.MaxAuras(data) == 1)
+    local trigger = display.GetTrigger(data)
+    assert(trigger.unit == "target" and display.UsesRankSpellIDs(trigger))
+    assert(not display.UsesSpellIDs(trigger))
+    assert(display.FilterString(trigger) == (mine and "HARMFUL|PLAYER" or "HARMFUL"))
+    compareValues({name}, trigger.auraRankSpellIDs)
+    compareValues(ids, private.spellNameData[name])
+    local expected = {}
+    for _, id in ipairs(ids) do expected[id] = true end
+    assert(not expected[20271])
+    compareValues(expected, display.RawCandidateFilters(data).includeSpellIDs)
 end
 local function check_edit(paste, expectedIndex)
     local data = prepare(paste).d
@@ -316,6 +380,26 @@ local function check_conversion(paste, only)
     return rebuilt
 end
 
+local function check_region(paste, region, token)
+    local row = prepare(paste).d
+    assert(row.regionType == region)
+    assert(row.subRegions[1].type == "subbackground")
+    if region == "text" then
+        assert(row.displayText == token and row.automaticWidth == "Fixed")
+        assert(row.fixedWidth == row.width and row.fontSize >= 6)
+    else
+        assert(row.subRegions[2].type == "subforeground")
+        assert(row.progressSource[1] == -1 and row.progressSource[2] == "")
+    end
+    if row.triggers[1].trigger.type == "secretAura" then
+        local display = private.BlizzardAuraDisplay
+        local problem = display.Validate(row)
+        assert(not problem, problem)
+        assert(display.Eligible(row), "not an eligible Modern region")
+        assert(display.ShowOn(display.GetTrigger(row)) == "showOnActive")
+    end
+end
+
 -- One scoped edit per revision: the seal row glows below 3 s and the last row is 52 x 40.
 local function check_group_edit(paste)
     local group = prepare(paste)
@@ -364,9 +448,7 @@ end
 
 -- A cooldown icon imports unchanged, stays out of the Modern aura display and keeps
 -- the trigger fields of a cooldown icon a player used in game (`reference`).
-local function check_cooldown(paste, reference, spellName, showOn)
-    db = {}
-    local data = prepare(paste).d
+local function check_cooldown_row(data, reference, spellName, showOn)
     local display = private.BlizzardAuraDisplay
     assert(not display.Eligible(data), "cooldown icon migrated to a Modern display")
     local trigger = data.triggers[1].trigger
@@ -384,7 +466,35 @@ local function check_cooldown(paste, reference, spellName, showOn)
     for key in pairs(trigger) do
         assert(model[key] ~= nil, "trigger field not in the reference: " .. key)
     end
+end
+
+local function check_cooldown(paste, reference, spellName, showOn)
+    db = {}
+    check_cooldown_row(prepare(paste).d, reference, spellName, showOn)
     check_import(paste)
+end
+
+local function check_converted_cooldowns(source, paste, reference)
+    -- Decode the synthetic Classic input only. Only the rebuilt FA rows are imported.
+    local original = private.StringToTable(source, true)
+    local before = original.c or {original.d}
+    local saved = prepare(check_import(paste))
+    local after = saved.c or {saved.d}
+    assert(#before == #after and (original.c ~= nil) == (saved.c ~= nil))
+    for i, row in ipairs(after) do
+        local prior = before[i]
+        local trigger = prior.triggers[1].trigger
+        check_cooldown_row(row, reference, trigger.spellName, trigger.genericShowOn)
+        assert(row.id ~= prior.id and row.uid ~= prior.uid)
+        assert(row.parent == (saved.c and saved.d.id or nil))
+        assert(row.width == prior.width and row.height == prior.height)
+        assert(row.xOffset == prior.xOffset and row.yOffset == prior.yOffset)
+        assert(row.load.use_class and row.load.class.single == "PALADIN")
+        compareValues(prior.load, row.load)
+        compareValues({{trigger = row.triggers[1].trigger, untrigger = {}}, activeTriggerMode = -10}, row.triggers)
+        compareValues({init = {}, start = {}, finish = {}}, row.actions)
+        compareValues({}, row.conditions)
+    end
 end
 
 -- A new HUD imports beside an unrelated aura of the same name that the player already has,
@@ -396,16 +506,26 @@ local function check_beside(paste, takenName)
     db = {}
 end
 
-local function check_update(original, grown)
+local function check_update(original, changed, renamed)
     db = {}
     local first = prepare(original)
     db[first.d.id] = first.d
     for _, child in ipairs(first.c or {}) do db[child.id] = child end
-    local updated = prepare(grown, first.d)
-    assert(updated.d.uid == first.d.uid, "the grown group is not an update of the original")
-    assert(#(updated.c or {}) == #(first.c or {}) + 1, "the update does not carry the new member")
+    local updated = prepare(changed, first.d)
+    assert(updated.d.uid == first.d.uid, "the group UID changed")
+    if renamed then
+        assert(updated.d.id ~= first.d.id and #updated.c == #first.c)
+        for i, child in ipairs(updated.c) do
+            assert(child.uid == first.c[i].uid and child.id ~= first.c[i].id)
+            assert(child.parent == updated.d.id and updated.d.controlledChildren[i] == child.id)
+        end
+    else
+        assert(#(updated.c or {}) == #(first.c or {}) + 1, "the update does not carry the new member")
+    end
     db = {}
 end
 
 return { check_beside = check_beside, check_update = check_update, check_cooldown = check_cooldown, check_spell = check_spell, check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
-    check_candidate = check_candidate, check_paladin = check_paladin, nested_example = nested_example }
+    check_candidate = check_candidate, check_paladin = check_paladin, check_region = check_region,
+    check_judgement = check_judgement, check_converted_cooldowns = check_converted_cooldowns,
+    check_total_duration = check_total_duration, nested_example = nested_example }

@@ -9,8 +9,7 @@ from .worker_limits import restrict
 def main() -> None:
     restrict(sys.argv[1])
     from .codec import MAX_PASTE, encode
-    from .diagnostics import diagnose_document
-    from .document import inspect
+    from .diagnostics import inspect_import
     from .serialization import AuraError, serialize
 
     if len(sys.argv) > 2 and sys.argv[2] == "convert":
@@ -18,12 +17,11 @@ def main() -> None:
         return
     try:
         paste = sys.stdin.buffer.read(MAX_PASTE + 1).decode("utf-8")
-        doc = inspect(paste)
-        report = diagnose_document(doc)
+        report, doc = inspect_import(paste)
         normalized = None
-        if report.editable:
+        if report.editable and doc is not None:
             # Keep large imported labels and unusually large tables out of the API.
-            limit = 32 * 1024 * (4 if report.displays > 1 else 1)
+            limit = 32 * 1024 * (4 if len(doc.displays) > 1 else 1)
             if len(serialize(doc.original)) > limit:
                 raise AuraError(
                     f"This export exceeds the {limit // 1024} KiB editable display limit."

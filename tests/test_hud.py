@@ -49,10 +49,11 @@ def test_a_new_draft_grows_into_a_group_one_aura_at_a_time():
     )
     assert changes == (
         "Added Display 4: This icon tracks Blessing of Might on yourself (any caster). "
-        "It disappears on expiry. It glows below 5 seconds. Countdown: Client default. Size 48 x 48 px at (104, 0) in the group.",
+        "It disappears on expiry. Countdown: Client default. Size 48 x 48 px at (104, 0) in the group.",
     )
     accept(state)
     rows = state.document().original["c"]
+    assert rows[1]["conditions"] == rows[3]["conditions"] == {}
     assert rows[3]["xOffset"] == 104 and type(rows[3]["xOffset"]) is int and equal(rows[1], kept)
     # Members are editable like single icons, and undo removes the addition.
     state.select("node_4")

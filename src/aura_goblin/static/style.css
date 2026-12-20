@@ -267,6 +267,42 @@ small {
   justify-content: space-between;
   flex-wrap: wrap;
 }
+#reviewNames {
+  flex: 0 0 100%;
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--edge);
+  border-radius: 10px;
+  max-height: min(28vh, 220px);
+  overflow: auto;
+}
+#reviewNames label, #rename {
+  display: grid;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+#reviewNames label {
+  grid-template-columns: 5rem minmax(0, 1fr);
+  padding-block: 3px;
+}
+#rename {
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-bottom: 14px;
+}
+#rename label {
+  grid-column: 1 / -1;
+}
+#reviewNames input, #displayName {
+  min-width: 0;
+  font: inherit;
+  color: var(--ink);
+  background: #232330;
+  border: 1px solid #48465c;
+  border-radius: 8px;
+  padding: 8px;
+}
 #assistant {
   font-size: 12px;
   color: var(--muted);
@@ -284,13 +320,80 @@ small {
   font-weight: 600;
   cursor: pointer;
 }
-#assisted {
+#assisted,
+#share,
+#native input {
   accent-color: var(--mint);
   vertical-align: middle;
+}
+#assistant #shareRow,
+#assistant #cloudRow,
+#cloudInfo,
+#shareInfo,
+#feedback {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  margin: 6px 0;
+}
+#assistant #shareRow, #assistant #cloudRow {
+  display: block;
+}
+#feedback {
+  padding: 0 clamp(16px, 3vw, 30px);
+}
+#flag {
+  background: transparent;
+  border: 0;
+  padding: 4px 0;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  color: inherit;
+}
+#flag:hover { color: var(--mint); }
+#options #native {
+  border-top: 1px solid #48465c;
+}
+#options #native input[type=checkbox],
+#itemForm #itemCount {
+  width: 18px;
+  height: 18px;
+}
+#reportTurn select {
+  display: block;
+  margin-top: 8px;
+  padding: 10px;
+  width: 100%;
+  font: inherit;
+  border-radius: 8px;
+  color: var(--ink);
+  background: #232330;
 }
 #privacy {
   margin: 6px 0 0;
   line-height: 1.4;
+}
+#creditNotice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid #78532f;
+  border-radius: 9px;
+  background: #32261e;
+  color: #f1d7be;
+  font-size: 13px;
+}
+#creditNotice p { flex: 1 1 240px; }
+#creditNotice strong { display: block; color: #ffca83; }
+#checkCredits {
+  color: inherit;
+  background: transparent;
+  border-color: #996b44;
+  padding: 6px 10px;
 }
 body[aria-busy] #submit {
   opacity: 0.5;
@@ -388,6 +491,11 @@ aside {
   font-size: 12px;
   color: var(--muted);
 }
+#compatibilityWarning {
+  margin-top: 12px;
+  font-size: 14px;
+  color: #ffda99;
+}
 .identity {
   margin: 21px 0 12px;
   gap: 15px;
@@ -403,13 +511,14 @@ aside {
   font-size: 13px;
   padding: 8px 10px;
 }
-#options fieldset {
+#itemForm fieldset, #spellForm fieldset, #options fieldset {
   margin: 0;
   padding: 0;
   border: 0;
   min-width: 0;
 }
 #options label,
+#itemForm label,
 #spellForm label {
   display: flex;
   justify-content: space-between;
@@ -419,6 +528,8 @@ aside {
 }
 #options select,
 #options input,
+#itemForm input,
+#itemForm select,
 #spellForm select,
 #spellForm input {
   font: inherit;
@@ -436,7 +547,7 @@ aside {
 #spellForm label[hidden] {
   display: none;
 }
-#options p {
+#options p, #itemForm p {
   font-size: 13px;
 }
 .identity p,
@@ -645,7 +756,12 @@ dialog button:not(.close) {
     display: none;
   }
   article {
-    height: 665px;
+    height: auto;
+  }
+  main:not(.empty) #chat {
+    flex: auto;
+    min-height: 220px;
+    max-height: max(280px, 45dvh);
   }
   .scene {
     min-height: 122px;
@@ -716,6 +832,7 @@ dialog button:not(.close) {
 #members {
   min-width: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.15rem;
   margin: 0 0 1rem;
   padding: 0.5rem;
@@ -740,6 +857,7 @@ dialog button:not(.close) {
   background: rgba(255, 255, 255, 0.06);
 }
 #members span {
+  min-width: 0;
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;

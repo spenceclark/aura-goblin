@@ -1,0 +1,6434 @@
+{
+  "addon": "1.4.73",
+  "combat": {
+    "line": 84,
+    "source": "TriggerSecretWarnings",
+    "status": "requires client verification"
+  },
+  "commit": "226154c38d9f4e5452b743520041548a2255e620",
+  "conditions": {
+    "Display.missingRootProperties": {
+      "keys": {
+        "aurabar": [
+          "barColor",
+          "backgroundColor",
+          "icon_color",
+          "desaturate",
+          "alpha",
+          "displayIcon"
+        ],
+        "icon": [
+          "desaturate",
+          "color",
+          "zoom",
+          "alpha",
+          "displayIcon"
+        ],
+        "progresstexture": [
+          "foregroundColor",
+          "backgroundColor",
+          "desaturateForeground",
+          "alpha"
+        ],
+        "text": [
+          "color",
+          "alpha"
+        ],
+        "texture": [
+          "color",
+          "desaturate",
+          "alpha"
+        ]
+      },
+      "line": 56,
+      "source": "SecretAuraConditions"
+    },
+    "durationVariables": {
+      "keys": [
+        "faAuraRemaining",
+        "faAuraRemainingPercent",
+        "faAuraElapsed",
+        "faAuraElapsedPercent",
+        "faAuraTotal",
+        "faAuraStart",
+        "faAuraEnd"
+      ],
+      "line": 26,
+      "source": "SecretAuraConditions"
+    },
+    "elementProperties": {
+      "keys": {
+        "subborder": [
+          "border_color",
+          "border_visible"
+        ],
+        "subglow": [
+          "glow"
+        ],
+        "subtext": [
+          "text_color",
+          "text_visible",
+          "text_text",
+          "text_fontSize",
+          "text_anchorXOffset",
+          "text_anchorYOffset",
+          "text_alpha"
+        ]
+      },
+      "line": 17,
+      "source": "SecretAuraConditions"
+    },
+    "nativeVariables": {
+      "keys": [
+        "faAuraPandemic",
+        "faAuraStealable",
+        "faAuraNotStealable",
+        "faAuraDispel",
+        "faAuraType",
+        "faAuraPresent",
+        "faAuraActive",
+        "faAuraApplications",
+        "faAuraMissing"
+      ],
+      "line": 46,
+      "source": "SecretAuraConditions"
+    },
+    "rootProperties": {
+      "keys": {
+        "aurabar": [
+          "barColor",
+          "backgroundColor",
+          "icon_color",
+          "desaturate"
+        ],
+        "icon": [
+          "color",
+          "desaturate",
+          "zoom",
+          "inverse",
+          "cooldownSwipe",
+          "cooldownEdge",
+          "cooldownTextDisabled"
+        ],
+        "progresstexture": [
+          "foregroundColor",
+          "backgroundColor",
+          "desaturateForeground"
+        ],
+        "text": [
+          "color",
+          "fontSize",
+          "displayText"
+        ],
+        "texture": [
+          "color",
+          "desaturate"
+        ]
+      },
+      "line": 10,
+      "source": "SecretAuraConditions"
+    }
+  },
+  "enums": {
+    "absorb_modes": {
+      "keys": [
+        "OVERLAY_FROM_START",
+        "OVERLAY_FROM_END",
+        "OVERLAY_FROM_END_REVERSE"
+      ],
+      "line": 3908,
+      "source": "Types"
+    },
+    "action_range_types": {
+      "keys": [
+        "inRange",
+        "outOfRange",
+        "noTarget"
+      ],
+      "line": 3870,
+      "source": "Types"
+    },
+    "actual_unit_types_own_cast": {
+      "keys": [
+        "player",
+        "pet"
+      ],
+      "line": 1550,
+      "source": "Types"
+    },
+    "ammo_mode_types": {
+      "keys": [
+        "equipped",
+        "all"
+      ],
+      "line": 3863,
+      "source": "Types"
+    },
+    "cast_types": {
+      "keys": [
+        "cast",
+        "channel"
+      ],
+      "line": 3545,
+      "source": "Types"
+    },
+    "character_types": {
+      "keys": [
+        "player",
+        "npc"
+      ],
+      "line": 80,
+      "source": "Types"
+    },
+    "charges_change_condition_type": {
+      "keys": [
+        "GAINED",
+        "LOST"
+      ],
+      "line": 3884,
+      "source": "Types"
+    },
+    "charges_change_type": {
+      "keys": [
+        "GAINED",
+        "LOST",
+        "CHANGED"
+      ],
+      "line": 3877,
+      "source": "Types"
+    },
+    "chat_message_types": {
+      "keys": [
+        "CHAT_MSG_INSTANCE_CHAT",
+        "CHAT_MSG_BG_SYSTEM_NEUTRAL",
+        "CHAT_MSG_BG_SYSTEM_ALLIANCE",
+        "CHAT_MSG_BG_SYSTEM_HORDE",
+        "CHAT_MSG_BN_WHISPER",
+        "CHAT_MSG_CHANNEL",
+        "CHAT_MSG_COMMUNITIES_CHANNEL",
+        "CHAT_MSG_EMOTE",
+        "CHAT_MSG_GUILD",
+        "CHAT_MSG_MONSTER_YELL",
+        "CHAT_MSG_MONSTER_EMOTE",
+        "CHAT_MSG_MONSTER_SAY",
+        "CHAT_MSG_MONSTER_WHISPER",
+        "CHAT_MSG_MONSTER_PARTY",
+        "CHAT_MSG_OFFICER",
+        "CHAT_MSG_PARTY",
+        "CHAT_MSG_RAID",
+        "CHAT_MSG_RAID_LEADER",
+        "CHAT_MSG_RAID_BOSS_EMOTE",
+        "CHAT_MSG_RAID_BOSS_WHISPER",
+        "CHAT_MSG_RAID_WARNING",
+        "CHAT_MSG_SAY",
+        "CHAT_MSG_WHISPER",
+        "CHAT_MSG_YELL",
+        "CHAT_MSG_SYSTEM",
+        "CHAT_MSG_LOOT"
+      ],
+      "line": 3476,
+      "source": "Types"
+    },
+    "classification_types": {
+      "keys": [
+        "worldboss",
+        "rareelite",
+        "elite",
+        "rare",
+        "normal",
+        "trivial",
+        "minus"
+      ],
+      "line": 3400,
+      "source": "Types"
+    },
+    "combat_event_type": {
+      "keys": [
+        "PLAYER_REGEN_ENABLED",
+        "PLAYER_REGEN_DISABLED"
+      ],
+      "line": 3890,
+      "source": "Types"
+    },
+    "cooldown_progress_behavior_types": {
+      "keys": [
+        "showOnCooldown",
+        "showOnReady",
+        "showAlways"
+      ],
+      "line": 3793,
+      "source": "Types"
+    },
+    "cooldown_types": {
+      "keys": [
+        "auto",
+        "charges",
+        "cooldown"
+      ],
+      "line": 3800,
+      "source": "Types"
+    },
+    "encounter_event_type": {
+      "keys": [
+        "ENCOUNTER_END",
+        "ENCOUNTER_START"
+      ],
+      "line": 3896,
+      "source": "Types"
+    },
+    "equality_operator_types": {
+      "keys": [
+        "==",
+        "~="
+      ],
+      "line": 3075,
+      "source": "Types"
+    },
+    "faction_group": {
+      "keys": [
+        "Alliance",
+        "Horde",
+        "Neutral"
+      ],
+      "line": 1609,
+      "source": "Types"
+    },
+    "group_member_types": {
+      "keys": [
+        "LEADER",
+        "ASSIST",
+        "NONE"
+      ],
+      "line": 3393,
+      "source": "Types"
+    },
+    "group_types": {
+      "keys": [
+        "solo",
+        "group",
+        "raid"
+      ],
+      "line": 3361,
+      "source": "Types"
+    },
+    "gtfo_types": {
+      "keys": [
+        1,
+        2,
+        3,
+        4
+      ],
+      "line": 3769,
+      "source": "Types"
+    },
+    "hostility_types": {
+      "keys": [
+        "hostile",
+        "friendly"
+      ],
+      "line": 74,
+      "source": "Types"
+    },
+    "include_pets_types": {
+      "keys": [
+        "PlayersAndPets",
+        "PetsOnly"
+      ],
+      "line": 2016,
+      "source": "Types"
+    },
+    "instance_types": {
+      "keys": [
+        "none",
+        "scenario",
+        "party",
+        "ten",
+        "twenty",
+        "twentyfive",
+        "fortyman",
+        "flexible",
+        "pvp",
+        "arena",
+        "ratedpvp",
+        "ratedarena"
+      ],
+      "line": 3317,
+      "source": "Types"
+    },
+    "item_slot_types": {
+      "keys": [
+        1,
+        2,
+        3,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19
+      ],
+      "labels": {
+        "1": "Head",
+        "10": "Hands",
+        "11": "Upper ring",
+        "12": "Lower ring",
+        "13": "Upper trinket",
+        "14": "Lower trinket",
+        "15": "Back",
+        "16": "Main hand",
+        "17": "Off hand",
+        "18": "Ranged",
+        "19": "Tabard",
+        "2": "Neck",
+        "3": "Shoulders",
+        "5": "Chest",
+        "6": "Waist",
+        "7": "Legs",
+        "8": "Feet",
+        "9": "Wrist"
+      },
+      "line": 3836,
+      "source": "Types"
+    },
+    "loss_of_control_types": {
+      "keys": [
+        "NONE",
+        "CHARM",
+        "CONFUSE",
+        "DISARM",
+        "FEAR",
+        "FEAR_MECHANIC",
+        "PACIFY",
+        "SILENCE",
+        "PACIFYSILENCE",
+        "POSSESS",
+        "ROOT",
+        "SCHOOL_INTERRUPT",
+        "STUN",
+        "STUN_MECHANIC"
+      ],
+      "line": 2493,
+      "source": "Types"
+    },
+    "main_spell_schools": {
+      "keys": [
+        1,
+        2,
+        4,
+        8,
+        16,
+        32,
+        64
+      ],
+      "line": 2511,
+      "source": "Types"
+    },
+    "operator_types": {
+      "keys": [
+        "==",
+        "~=",
+        ">",
+        "<",
+        ">=",
+        "<="
+      ],
+      "line": 3065,
+      "source": "Types"
+    },
+    "operator_types_without_equal": {
+      "keys": [
+        ">=",
+        "<="
+      ],
+      "line": 3081,
+      "source": "Types"
+    },
+    "pet_behavior_types": {
+      "keys": [
+        "passive",
+        "defensive",
+        "assist"
+      ],
+      "line": 3777,
+      "source": "Types"
+    },
+    "power_types": {
+      "keys": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "line": 2087,
+      "source": "Types"
+    },
+    "role_types": {
+      "keys": [
+        "TANK",
+        "DAMAGER",
+        "HEALER"
+      ],
+      "line": 3383,
+      "source": "Types"
+    },
+    "spec_position_types": {
+      "keys": [
+        "RANGED",
+        "MELEE"
+      ],
+      "line": 86,
+      "source": "Types"
+    },
+    "unit_threat_situation_types": {
+      "keys": [
+        -1,
+        0,
+        1,
+        2,
+        3
+      ],
+      "line": 1572,
+      "source": "Types"
+    },
+    "weapon_enchant_kinds": {
+      "keys": [
+        "any",
+        "imbue",
+        "temporary"
+      ],
+      "line": 4557,
+      "source": "Types"
+    },
+    "weapon_enchant_types": {
+      "keys": [
+        "showOnActive",
+        "showOnMissing",
+        "showAlways"
+      ],
+      "line": 4563,
+      "source": "Types"
+    },
+    "weapon_types": {
+      "keys": [
+        "main",
+        "off"
+      ],
+      "line": 3094,
+      "source": "Types"
+    }
+  },
+  "id": "fa-1.4.73-catalogue-108a7dad6d49",
+  "load": [
+    {
+      "events": [
+        "PLAYER_REGEN_DISABLED",
+        "PLAYER_REGEN_ENABLED"
+      ],
+      "field": "use_combat",
+      "label": "In combat",
+      "line": 1551,
+      "name": "combat",
+      "source": "Prototypes",
+      "type": "tristate",
+      "writable": true
+    },
+    {
+      "line": 1560,
+      "name": "never",
+      "source": "Prototypes",
+      "type": "toggle"
+    },
+    {
+      "events": [
+        "PLAYER_DEAD",
+        "PLAYER_ALIVE",
+        "PLAYER_UNGHOST"
+      ],
+      "field": "use_alive",
+      "label": "Alive",
+      "line": 1567,
+      "name": "alive",
+      "source": "Prototypes",
+      "type": "tristate",
+      "writable": true
+    },
+    {
+      "line": 1576,
+      "name": "encounter",
+      "source": "Prototypes",
+      "type": "tristate"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 1585,
+      "name": "warmode",
+      "source": "Prototypes",
+      "type": "tristate"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 1596,
+      "name": "pvpmode",
+      "source": "Prototypes",
+      "type": "tristate"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 1607,
+      "name": "petbattle",
+      "source": "Prototypes",
+      "type": "tristate"
+    },
+    {
+      "line": 1618,
+      "name": "vehicle",
+      "source": "Prototypes",
+      "type": "tristate"
+    },
+    {
+      "enable": true,
+      "hidden": false,
+      "line": 1628,
+      "name": "vehicleUi",
+      "source": "Prototypes",
+      "type": "tristate"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 1639,
+      "name": "dragonriding",
+      "source": "Prototypes",
+      "type": "tristate"
+    },
+    {
+      "events": [
+        "PLAYER_MOUNT_DISPLAY_CHANGED"
+      ],
+      "field": "use_mounted",
+      "label": "Mounted",
+      "line": 1650,
+      "name": "mounted",
+      "source": "Prototypes",
+      "type": "tristate",
+      "writable": true
+    },
+    {
+      "line": 1659,
+      "name": "addonRestrictionsActive",
+      "source": "Prototypes",
+      "type": "tristate"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 1668,
+      "name": "hardcore",
+      "source": "Prototypes",
+      "type": "tristate"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 1677,
+      "name": "engraving",
+      "source": "Prototypes",
+      "type": "tristate"
+    },
+    {
+      "line": 1692,
+      "name": "loadFlag",
+      "source": "Prototypes",
+      "type": "string"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 1706,
+      "name": "class",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "class_types"
+    },
+    {
+      "enable": true,
+      "hidden": false,
+      "line": 1715,
+      "name": "class_and_spec",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "spec_types_all"
+    },
+    {
+      "line": 1729,
+      "name": "forever_spec",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "forever_spec_types"
+    },
+    {
+      "dynamic": [
+        "enable",
+        "hidden",
+        "values"
+      ],
+      "line": 1759,
+      "name": "talent",
+      "source": "Prototypes",
+      "type": "multiselect"
+    },
+    {
+      "dynamic": [
+        "enable",
+        "hidden",
+        "values"
+      ],
+      "line": 1797,
+      "name": "talent2",
+      "source": "Prototypes",
+      "type": "multiselect"
+    },
+    {
+      "dynamic": [
+        "enable",
+        "hidden",
+        "values"
+      ],
+      "line": 1837,
+      "name": "talent3",
+      "source": "Prototypes",
+      "type": "multiselect"
+    },
+    {
+      "dynamic": [
+        "values"
+      ],
+      "enable": false,
+      "hidden": true,
+      "line": 1877,
+      "name": "herotalent",
+      "source": "Prototypes",
+      "type": "multiselect"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 1915,
+      "name": "glyph",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "glyph_types"
+    },
+    {
+      "line": 1927,
+      "name": "spellknown",
+      "showExactOption": true,
+      "source": "Prototypes",
+      "type": "spell"
+    },
+    {
+      "line": 1935,
+      "name": "not_spellknown",
+      "showExactOption": true,
+      "source": "Prototypes",
+      "type": "spell"
+    },
+    {
+      "line": 1961,
+      "name": "namerealm",
+      "source": "Prototypes",
+      "type": "string"
+    },
+    {
+      "line": 1970,
+      "name": "ignoreNameRealm",
+      "source": "Prototypes",
+      "type": "string"
+    },
+    {
+      "line": 1979,
+      "name": "guildcheck",
+      "source": "Prototypes",
+      "type": "string"
+    },
+    {
+      "line": 1989,
+      "name": "race",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "race_types"
+    },
+    {
+      "line": 1996,
+      "name": "faction",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "faction_group"
+    },
+    {
+      "dynamic": [
+        "multiEntry"
+      ],
+      "line": 2003,
+      "name": "level",
+      "source": "Prototypes",
+      "type": "number"
+    },
+    {
+      "dynamic": [
+        "multiEntry"
+      ],
+      "enable": false,
+      "hidden": true,
+      "line": 2014,
+      "name": "effectiveLevel",
+      "source": "Prototypes",
+      "type": "number"
+    },
+    {
+      "enable": true,
+      "hidden": false,
+      "line": 2028,
+      "name": "role",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "role_types"
+    },
+    {
+      "line": 2038,
+      "name": "assignedRole",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "assigned_role_types"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 2047,
+      "name": "spec_position",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "spec_position_types"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 2057,
+      "name": "raid_role",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "raid_role_types"
+    },
+    {
+      "line": 2067,
+      "name": "ingroup",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "group_types"
+    },
+    {
+      "dynamic": [
+        "multiEntry"
+      ],
+      "line": 2077,
+      "name": "groupSize",
+      "source": "Prototypes",
+      "type": "number"
+    },
+    {
+      "line": 2089,
+      "name": "group_leader",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "group_member_types"
+    },
+    {
+      "line": 2105,
+      "name": "zone",
+      "source": "Prototypes",
+      "type": "string"
+    },
+    {
+      "line": 2145,
+      "name": "zoneIds",
+      "source": "Prototypes",
+      "type": "string"
+    },
+    {
+      "line": 2156,
+      "name": "encounterid",
+      "source": "Prototypes",
+      "type": "string"
+    },
+    {
+      "line": 2167,
+      "name": "enabledBossModID",
+      "source": "Prototypes",
+      "type": "string"
+    },
+    {
+      "line": 2178,
+      "name": "size",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "instance_types"
+    },
+    {
+      "enable": true,
+      "hidden": false,
+      "line": 2188,
+      "name": "difficulty",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "difficulty_types"
+    },
+    {
+      "enable": true,
+      "hidden": false,
+      "line": 2199,
+      "name": "instance_type",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "instance_difficulty_types"
+    },
+    {
+      "enable": false,
+      "hidden": true,
+      "line": 2211,
+      "name": "affixes",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "mythic_plus_affixes"
+    },
+    {
+      "dynamic": [
+        "multiEntry"
+      ],
+      "line": 2228,
+      "name": "itemequiped",
+      "only_exact": true,
+      "source": "Prototypes",
+      "type": "item"
+    },
+    {
+      "dynamic": [
+        "multiEntry"
+      ],
+      "line": 2239,
+      "name": "not_itemequiped",
+      "only_exact": true,
+      "source": "Prototypes",
+      "type": "item"
+    },
+    {
+      "line": 2250,
+      "name": "itemtypeequipped",
+      "source": "Prototypes",
+      "type": "multiselect",
+      "values": "item_weapon_types"
+    },
+    {
+      "line": 2258,
+      "name": "item_bonusid_equipped",
+      "source": "Prototypes",
+      "type": "string"
+    },
+    {
+      "line": 2266,
+      "name": "not_item_bonusid_equipped",
+      "source": "Prototypes",
+      "type": "string"
+    }
+  ],
+  "regions": {
+    "aurabar": {
+      "builder": {
+        "fields": {
+          "color": {
+            "default": "#FF0000",
+            "property": "barColor"
+          },
+          "direction": {
+            "default": "horizontal",
+            "line": 2400,
+            "property": "orientation",
+            "source": "Types",
+            "values": {
+              "horizontal": "HORIZONTAL",
+              "horizontal_inverse": "HORIZONTAL_INVERSE",
+              "vertical": "VERTICAL",
+              "vertical_inverse": "VERTICAL_INVERSE"
+            }
+          },
+          "progress": {
+            "default": "remaining",
+            "property": "inverse",
+            "values": {
+              "elapsed": true,
+              "remaining": false
+            }
+          }
+        },
+        "label": "Progress bar",
+        "sources": [
+          "aura",
+          "cooldown"
+        ],
+        "type": "bar",
+        "via": "display"
+      },
+      "properties": {
+        "adjustedMax": {
+          "default": "",
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "string",
+          "writable": false
+        },
+        "adjustedMin": {
+          "default": "",
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "string",
+          "writable": false
+        },
+        "alpha": {
+          "default": 1,
+          "line": 96,
+          "maximum": 1,
+          "minimum": 0,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "number",
+          "unit": "fraction",
+          "writable": false
+        },
+        "alphaFromBoolean": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "boolean",
+          "writable": false
+        },
+        "backgroundColor": {
+          "line": 163,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "color",
+          "writable": false
+        },
+        "barColor": {
+          "default": [
+            1.0,
+            0.0,
+            0.0,
+            1.0
+          ],
+          "line": 80,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "color",
+          "writable": false
+        },
+        "barColor2": {
+          "line": 103,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "color",
+          "writable": false
+        },
+        "barColorFromBoolean": {
+          "line": 85,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "color",
+          "writable": false
+        },
+        "chat": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "chat",
+          "writable": false
+        },
+        "desaturate": {
+          "default": false,
+          "line": 140,
+          "reason": "Existing display behaviour may control this setting.",
+          "source": "AuraBar",
+          "type": "boolean",
+          "writable": false
+        },
+        "desaturationFromBoolean": {
+          "line": 145,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "boolean",
+          "writable": false
+        },
+        "displayIcon": {
+          "line": 135,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "icon",
+          "writable": false
+        },
+        "enableGradient": {
+          "default": false,
+          "line": 114,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "boolean",
+          "writable": false
+        },
+        "glowexternal": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "glowexternal",
+          "writable": false
+        },
+        "gradientOrientation": {
+          "default": "HORIZONTAL",
+          "line": 108,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "list",
+          "writable": false
+        },
+        "height": {
+          "default": 15,
+          "line": 198,
+          "minimum": 1,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "number",
+          "writable": false
+        },
+        "icon": {
+          "default": false,
+          "line": 119,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "boolean",
+          "writable": false
+        },
+        "iconSource": {
+          "default": -1,
+          "line": 129,
+          "reason": "Available choices depend on the display's configured triggers.",
+          "source": "AuraBar",
+          "type": "list",
+          "writable": false
+        },
+        "icon_color": {
+          "line": 124,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "color",
+          "writable": false
+        },
+        "inverse": {
+          "default": false,
+          "line": 213,
+          "reason": "Existing display behaviour may control this setting.",
+          "source": "AuraBar",
+          "type": "boolean",
+          "writable": false
+        },
+        "orientation": {
+          "default": "HORIZONTAL",
+          "line": 207,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "list",
+          "writable": false
+        },
+        "progressSource": {
+          "line": 96,
+          "reason": "Available choices depend on the display's configured triggers.",
+          "source": "RegionPrototype",
+          "type": "progressSource",
+          "writable": false
+        },
+        "sound": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "sound",
+          "writable": false
+        },
+        "sparkColor": {
+          "line": 168,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "color",
+          "writable": false
+        },
+        "sparkHeight": {
+          "default": 30,
+          "line": 173,
+          "minimum": 1,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "number",
+          "writable": false
+        },
+        "sparkWidth": {
+          "default": 10,
+          "line": 181,
+          "minimum": 1,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "number",
+          "writable": false
+        },
+        "texture": {
+          "default": "Blizzard",
+          "line": 75,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "textureLSM",
+          "writable": false
+        },
+        "textureInput": {
+          "line": 70,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "texture",
+          "writable": false
+        },
+        "textureSource": {
+          "default": "LSM",
+          "line": 61,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "list",
+          "writable": false
+        },
+        "width": {
+          "default": 200,
+          "line": 189,
+          "minimum": 1,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "AuraBar",
+          "type": "number",
+          "writable": false
+        },
+        "xOffsetRelative": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "number",
+          "writable": false
+        },
+        "yOffsetRelative": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "number",
+          "writable": false
+        }
+      }
+    },
+    "icon": {
+      "properties": {
+        "adjustedMax": {
+          "default": "",
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "string",
+          "writable": false
+        },
+        "adjustedMin": {
+          "default": "",
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "string",
+          "writable": false
+        },
+        "alpha": {
+          "default": 1,
+          "line": 96,
+          "maximum": 1,
+          "minimum": 0,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "number",
+          "unit": "fraction",
+          "writable": false
+        },
+        "alphaFromBoolean": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "boolean",
+          "writable": false
+        },
+        "chat": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "chat",
+          "writable": false
+        },
+        "color": {
+          "line": 93,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Icon",
+          "type": "color",
+          "writable": false
+        },
+        "colorFromBoolean": {
+          "line": 98,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Icon",
+          "type": "color",
+          "writable": false
+        },
+        "cooldownEdge": {
+          "default": false,
+          "label": "Cooldown edge",
+          "line": 126,
+          "source": "Icon",
+          "type": "boolean",
+          "writable": true
+        },
+        "cooldownSwipe": {
+          "default": true,
+          "label": "Cooldown swipe",
+          "line": 121,
+          "source": "Icon",
+          "type": "boolean",
+          "writable": true
+        },
+        "cooldownTextDisabled": {
+          "default": false,
+          "line": 131,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Icon",
+          "type": "boolean",
+          "writable": false
+        },
+        "desaturate": {
+          "default": false,
+          "line": 52,
+          "reason": "Existing display behaviour may control this setting.",
+          "source": "Icon",
+          "type": "boolean",
+          "writable": false
+        },
+        "desaturationFromBoolean": {
+          "line": 57,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Icon",
+          "type": "boolean",
+          "writable": false
+        },
+        "displayIcon": {
+          "line": 152,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Icon",
+          "type": "icon",
+          "writable": false
+        },
+        "glowexternal": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "glowexternal",
+          "writable": false
+        },
+        "height": {
+          "default": 64,
+          "line": 84,
+          "minimum": 1,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Icon",
+          "type": "number",
+          "writable": false
+        },
+        "iconSource": {
+          "default": -1,
+          "line": 146,
+          "reason": "Available choices depend on the display's configured triggers.",
+          "source": "Icon",
+          "type": "list",
+          "writable": false
+        },
+        "inverse": {
+          "default": false,
+          "line": 116,
+          "reason": "Existing display behaviour may control this setting.",
+          "source": "Icon",
+          "type": "boolean",
+          "writable": false
+        },
+        "progressSource": {
+          "line": 96,
+          "reason": "Available choices depend on the display's configured triggers.",
+          "source": "RegionPrototype",
+          "type": "progressSource",
+          "writable": false
+        },
+        "sound": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "sound",
+          "writable": false
+        },
+        "width": {
+          "default": 64,
+          "line": 75,
+          "minimum": 1,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Icon",
+          "type": "number",
+          "writable": false
+        },
+        "xOffsetRelative": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "number",
+          "writable": false
+        },
+        "yOffsetRelative": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "number",
+          "writable": false
+        },
+        "zoom": {
+          "default": 0,
+          "label": "Zoom",
+          "line": 136,
+          "maximum": 1,
+          "minimum": 0,
+          "source": "Icon",
+          "step": 0.01,
+          "type": "number",
+          "unit": "fraction",
+          "writable": true
+        }
+      }
+    },
+    "text": {
+      "builder": {
+        "fields": {
+          "color": {
+            "default": "#FFFFFF",
+            "property": "color"
+          },
+          "font_size": {
+            "default": 18,
+            "maximum": 80,
+            "minimum": 6,
+            "property": "fontSize"
+          },
+          "format": {
+            "default": "remaining",
+            "line": 11452,
+            "property": "displayText",
+            "source": "Prototypes",
+            "values": {
+              "name": "%n",
+              "remaining": "%p"
+            }
+          }
+        },
+        "label": "Standalone text",
+        "sources": [
+          "aura",
+          "cooldown"
+        ],
+        "type": "text",
+        "via": "display"
+      },
+      "properties": {
+        "alpha": {
+          "default": 1,
+          "line": 96,
+          "maximum": 1,
+          "minimum": 0,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "number",
+          "unit": "fraction",
+          "writable": false
+        },
+        "alphaFromBoolean": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "boolean",
+          "writable": false
+        },
+        "chat": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "chat",
+          "writable": false
+        },
+        "color": {
+          "default": [
+            1,
+            1,
+            1,
+            1
+          ],
+          "line": 44,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Text",
+          "type": "color",
+          "writable": false
+        },
+        "colorFromBoolean": {
+          "line": 49,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Text",
+          "type": "color",
+          "writable": false
+        },
+        "displayText": {
+          "default": "%p",
+          "line": 76,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Text",
+          "type": "string",
+          "writable": false
+        },
+        "fontSize": {
+          "default": 12,
+          "defaultSource": "DefaultOptions",
+          "line": 67,
+          "minimum": 6,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Text",
+          "step": 1,
+          "type": "number",
+          "writable": false
+        },
+        "glowexternal": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "glowexternal",
+          "writable": false
+        },
+        "sound": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "sound",
+          "writable": false
+        },
+        "xOffsetRelative": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "number",
+          "writable": false
+        },
+        "yOffsetRelative": {
+          "line": 96,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "RegionPrototype",
+          "type": "number",
+          "writable": false
+        }
+      }
+    }
+  },
+  "schema": 94,
+  "sources": {
+    "AuraBar": {
+      "path": "ForeverAuras/RegionTypes/AuraBar.lua",
+      "sha256": "0ace05f0b5642bd53f638b49fe2b8a6c709f127b704a948b6b592277c2958950"
+    },
+    "DefaultOptions": {
+      "path": "ForeverAuras/DefaultOptions.lua",
+      "sha256": "cf95d535fe8b20ac9391ed71d73fc3f941a9b586f74a2e4e0eb623a452e83436"
+    },
+    "DurationText": {
+      "path": "ForeverAuras/DurationText.lua",
+      "sha256": "70c6a8e00dda2becda45f29d4624cff258b484a1729312303e896601c61e071e"
+    },
+    "ForeverAuras": {
+      "path": "ForeverAuras/ForeverAuras.lua",
+      "sha256": "67dc5e75b0db801420c0d57584f83faf67c4a3cdfeb0a5cbd8eb5bba6614a5f9"
+    },
+    "GenericTrigger": {
+      "path": "ForeverAuras/GenericTrigger.lua",
+      "sha256": "ca380669a2fc80edf1119ba82390669b569e9ea5269ca923e7ce30b14763874e"
+    },
+    "Glow": {
+      "path": "ForeverAuras/SubRegionTypes/Glow.lua",
+      "sha256": "45c7697a360d33d353d468a837e507b4f722acd8a5148e2348337724ecaf122e"
+    },
+    "Icon": {
+      "path": "ForeverAuras/RegionTypes/Icon.lua",
+      "sha256": "90e347fc574b31d1ce6fbff5719c2dc46a18b8f3d3d260b6072b4786244de0fa"
+    },
+    "Prototypes": {
+      "path": "ForeverAuras/Prototypes.lua",
+      "sha256": "13fe2cfb870f2ab6826b8d0c889b446db2229917252253407ab21313c4d620f6"
+    },
+    "RegionPrototype": {
+      "path": "ForeverAuras/RegionTypes/RegionPrototype.lua",
+      "sha256": "7bf9c347e6c74d6297ac53b37627e7504a71b4fab5dcdcebe2ee8a708d24e795"
+    },
+    "SecretAuraAppearance": {
+      "path": "ForeverAuras/SecretAuraAppearance.lua",
+      "sha256": "76e2893f1ff857b483cd6f2d67f5efa1c8a42f64cdc4ede08bd1b9eeffdf598e"
+    },
+    "SecretAuraConditions": {
+      "path": "ForeverAuras/SecretAuraConditions.lua",
+      "sha256": "3a88d868bb22a866268b4118b5d5afdbf0211114efd44636cbd3fdd5a4135ad1"
+    },
+    "SubText": {
+      "path": "ForeverAuras/SubRegionTypes/SubText.lua",
+      "sha256": "be91281aa572abff33c08cb57ab8dbc17e97fc6b4f3b1324a366aa691d5018dc"
+    },
+    "Text": {
+      "path": "ForeverAuras/RegionTypes/Text.lua",
+      "sha256": "7d9af87eb96347b442b92b638dcfe298a8980c3abf4e7514e9d681f56c43e59d"
+    },
+    "TriggerSecretWarnings": {
+      "path": "ForeverAurasOptions/TriggerSecretWarnings.lua",
+      "sha256": "be7f4ba372d24bcccdc2d23956da0d9b580024237e3478e5e6c0b3b9922975c2"
+    },
+    "Types": {
+      "path": "ForeverAuras/Types.lua",
+      "sha256": "582eb30e8653e86e84b60440956a0c49c5d5798bd630c603b14bf637b1e3a128"
+    }
+  },
+  "subregions": {
+    "subglow": {
+      "properties": {
+        "glow": {
+          "line": 40,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "boolean",
+          "writable": false
+        },
+        "glowBorder": {
+          "line": 117,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "boolean",
+          "writable": false
+        },
+        "glowColor": {
+          "line": 57,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "color",
+          "writable": false
+        },
+        "glowDuration": {
+          "line": 80,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "number",
+          "writable": false
+        },
+        "glowFrequency": {
+          "line": 71,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "number",
+          "writable": false
+        },
+        "glowLength": {
+          "line": 89,
+          "minimum": 1,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "number",
+          "writable": false
+        },
+        "glowLines": {
+          "line": 62,
+          "minimum": 1,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "number",
+          "writable": false
+        },
+        "glowScale": {
+          "line": 107,
+          "minimum": 0.05,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "number",
+          "unit": "fraction",
+          "writable": false
+        },
+        "glowStartAnim": {
+          "line": 140,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "boolean",
+          "writable": false
+        },
+        "glowThickness": {
+          "line": 98,
+          "minimum": 1,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "number",
+          "writable": false
+        },
+        "glowType": {
+          "line": 46,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "list",
+          "writable": false
+        },
+        "glowXOffset": {
+          "line": 122,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "number",
+          "writable": false
+        },
+        "glowYOffset": {
+          "line": 131,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "number",
+          "writable": false
+        },
+        "useGlowColor": {
+          "line": 52,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "Glow",
+          "type": "boolean",
+          "writable": false
+        }
+      }
+    },
+    "subtext": {
+      "properties": {
+        "text_anchorXOffset": {
+          "line": 105,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "SubText",
+          "type": "number",
+          "writable": false
+        },
+        "text_anchorYOffset": {
+          "line": 113,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "SubText",
+          "type": "number",
+          "writable": false
+        },
+        "text_color": {
+          "line": 91,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "SubText",
+          "type": "color",
+          "writable": false
+        },
+        "text_fontSize": {
+          "line": 96,
+          "minimum": 6,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "SubText",
+          "step": 1,
+          "type": "number",
+          "writable": false
+        },
+        "text_text": {
+          "line": 85,
+          "reason": "Only the inventory count label is supported through this mapping.",
+          "source": "SubText",
+          "state": "stacks",
+          "trigger": "Item Count",
+          "type": "string",
+          "via": "inventory_count",
+          "writable": false
+        },
+        "text_visible": {
+          "line": 79,
+          "reason": "No reviewed direct mapping for this property.",
+          "source": "SubText",
+          "type": "boolean",
+          "writable": false
+        }
+      }
+    }
+  },
+  "triggers": {
+    "Action Usable": {
+      "arguments": [
+        {
+          "line": 6191,
+          "name": "spellName",
+          "required": true,
+          "showExactOption": true,
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "line": 6200,
+          "name": "ignoreoverride",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 6208,
+          "name": "targetRequired",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 6214,
+          "name": "ignoreSpellCooldown",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 6220,
+          "name": "charges",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 6228,
+          "name": "spellCount",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "elapsedTimer",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 6236,
+          "name": "readyTime",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "elapsedTimer",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 6245,
+          "name": "chargeGainTime",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "elapsedTimer",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 6254,
+          "name": "chargeLostTime",
+          "source": "Prototypes"
+        },
+        {
+          "line": 6263,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 6270,
+          "name": "spellInRange",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 6283,
+          "name": "name",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 6299,
+          "name": "stacks",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 6095,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Alternate Power": {
+      "arguments": [
+        {
+          "line": 4306,
+          "name": "unit",
+          "required": true,
+          "source": "Prototypes",
+          "type": "unit",
+          "values": "actual_unit_types_cast"
+        },
+        {
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 4317,
+          "name": "power",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "hidden": true,
+          "line": 4356,
+          "name": "unitname",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "hidden": true,
+          "line": 4364,
+          "name": "unitrealm",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "line": 4372,
+          "name": "namerealm",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "select",
+          "line": 4396,
+          "name": "class",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "class_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4405,
+          "name": "specId",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "spec_types_all"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4420,
+          "name": "role",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "role_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4432,
+          "name": "raid_role",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "raid_role_types"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4444,
+          "name": "miscellaneousHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4452,
+          "name": "ignoreSelf",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4462,
+          "name": "ignoreDead",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4472,
+          "name": "ignoreDisconnected",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "select",
+          "line": 4482,
+          "name": "nameplateType",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "hostility_types"
+        }
+      ],
+      "line": 4261,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Ammo": {
+      "arguments": [
+        {
+          "default": "",
+          "line": 6966,
+          "name": "ammoItemIDs",
+          "required": true,
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "default": "equipped",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 6979,
+          "name": "ammoMode",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "ammo_mode_types"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 6990,
+          "name": "count",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 6999,
+          "name": "stacks",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 7008,
+          "name": "value",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 6950,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "item",
+      "writable": false
+    },
+    "Bag Space": {
+      "arguments": [
+        {
+          "line": 6936,
+          "name": "includeSpecialty",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "number",
+          "line": 6938,
+          "name": "free",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 6939,
+          "name": "used",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 6940,
+          "name": "totalSlots",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 6941,
+          "name": "freePercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 6942,
+          "name": "value",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 6943,
+          "name": "total",
+          "source": "Prototypes",
+          "type": "number"
+        }
+      ],
+      "line": 6925,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "item",
+      "writable": false
+    },
+    "Blizzard CDM Buff": {
+      "arguments": [],
+      "line": 2585,
+      "reason": "Dynamic or external trigger definition.",
+      "source": "Prototypes",
+      "writable": false
+    },
+    "Blizzard CDM Item": {
+      "arguments": [],
+      "line": 2587,
+      "reason": "Dynamic or external trigger definition.",
+      "source": "Prototypes",
+      "writable": false
+    },
+    "Blizzard CDM Utility": {
+      "arguments": [],
+      "line": 2586,
+      "reason": "Dynamic or external trigger definition.",
+      "source": "Prototypes",
+      "writable": false
+    },
+    "Blizzard Cooldown Manager": {
+      "arguments": [],
+      "line": 2584,
+      "reason": "Dynamic or external trigger definition.",
+      "source": "Prototypes",
+      "writable": false
+    },
+    "Cast": {
+      "arguments": [
+        {
+          "dynamic": [
+            "values"
+          ],
+          "line": 8909,
+          "name": "unit",
+          "required": true,
+          "source": "Prototypes",
+          "type": "unit"
+        },
+        {
+          "dynamic": [
+            "enable",
+            "multiEntry"
+          ],
+          "line": 8926,
+          "name": "spellNames",
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "dynamic": [
+            "enable",
+            "multiEntry"
+          ],
+          "line": 8940,
+          "name": "spellIds",
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 8953,
+          "name": "spellId",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 8962,
+          "name": "spell",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 8971,
+          "name": "castType",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "cast_types"
+        },
+        {
+          "conditionType": "bool",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 8980,
+          "name": "interruptible",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "bool",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 8988,
+          "name": "important",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "bool",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 8997,
+          "name": "notInterruptible",
+          "source": "Prototypes"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9008,
+          "name": "remaining",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 9014,
+          "name": "empoweredHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "bool",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 9021,
+          "name": "empowered",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 9030,
+          "name": "showChargedDuration",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable",
+            "multiEntry"
+          ],
+          "hidden": false,
+          "line": 9038,
+          "name": "stage",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 9051,
+          "name": "stageTotal",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "bool",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 9060,
+          "name": "charged",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 9123,
+          "name": "unitCharacteristicsHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "string",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9128,
+          "name": "npcId",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9150,
+          "name": "class",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "class_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9162,
+          "name": "role",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "role_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9175,
+          "name": "raid_role",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "raid_role_types"
+        },
+        {
+          "conditionType": "select",
+          "line": 9188,
+          "name": "nameplateType",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "hostility_types"
+        },
+        {
+          "conditionType": "unit",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 9197,
+          "name": "sourceUnit",
+          "source": "Prototypes",
+          "type": "unit",
+          "values": "actual_unit_types_with_specific"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 9212,
+          "name": "sourceName",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 9221,
+          "name": "sourceRealm",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9230,
+          "name": "sourceNameRealm",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "unit",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9248,
+          "name": "destUnit",
+          "source": "Prototypes",
+          "type": "unit",
+          "values": "actual_unit_types_with_specific"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 9261,
+          "name": "destName",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 9270,
+          "name": "destRealm",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9279,
+          "name": "destNameRealm",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "line": 9297,
+          "name": "miscellaneousHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9302,
+          "name": "showLatency",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9312,
+          "name": "includePets",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "include_pets_types"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9323,
+          "name": "ignoreSelf",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 9333,
+          "name": "onUpdateUnitTarget",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 9343,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        }
+      ],
+      "line": 8766,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Character Stats": {
+      "arguments": [
+        {
+          "line": 9508,
+          "name": "primaryStatsHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9513,
+          "name": "mainstat",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9527,
+          "name": "strength",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9541,
+          "name": "agility",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9555,
+          "name": "intellect",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9569,
+          "name": "spirit",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9583,
+          "name": "stamina",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "line": 9595,
+          "name": "secondaryStatsHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9600,
+          "name": "criticalrating",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9614,
+          "name": "criticalpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9627,
+          "name": "meleecritpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9640,
+          "name": "rangedcritpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9653,
+          "name": "spellcritpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9666,
+          "name": "hitrating",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9680,
+          "name": "hitpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9695,
+          "name": "hasterating",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9709,
+          "name": "hastepercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9722,
+          "name": "meleehastepercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9737,
+          "name": "rangedhastepercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9749,
+          "name": "spellhastepercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9761,
+          "name": "expertiserating",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9775,
+          "name": "expertisebonus",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9789,
+          "name": "expertisepercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9801,
+          "name": "armorpenrating",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9815,
+          "name": "armorpenpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9829,
+          "name": "spellpenpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9844,
+          "name": "attackpower",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9856,
+          "name": "rangedattackpower",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9868,
+          "name": "spellpower",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9882,
+          "name": "bonushealing",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9894,
+          "name": "manaregen",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9907,
+          "name": "manaregenidle",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "line": 9920,
+          "name": "tertiaryStatsHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "line": 9925,
+          "name": "moveSpeed",
+          "source": "Prototypes",
+          "type": "boolean"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9932,
+          "name": "movespeedpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9945,
+          "name": "runspeedpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "line": 9958,
+          "name": "defensiveStatsHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9963,
+          "name": "defense",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 9977,
+          "name": "dodgerating",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 9991,
+          "name": "dodgepercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 10004,
+          "name": "parryrating",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 10018,
+          "name": "parrypercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 10031,
+          "name": "blockpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 10044,
+          "name": "blockvalue",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 10056,
+          "name": "armorrating",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 10068,
+          "name": "armorpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 10083,
+          "name": "armortargetpercent",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "enable": true,
+          "hidden": false,
+          "line": 10098,
+          "name": "resistanceHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 10105,
+          "name": "resistanceholy",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 10119,
+          "name": "resistancefire",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 10133,
+          "name": "resistancenature",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 10147,
+          "name": "resistancefrost",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 10161,
+          "name": "resistanceshadow",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "enable": true,
+          "hidden": false,
+          "line": 10175,
+          "name": "resistancearcane",
+          "source": "Prototypes",
+          "type": "number"
+        }
+      ],
+      "line": 9462,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Charges Changed": {
+      "arguments": [
+        {
+          "line": 5361,
+          "name": "spellName",
+          "required": true,
+          "showExactOption": true,
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "line": 5376,
+          "name": "ignoreoverride",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "select",
+          "conditionValues": "charges_change_condition_type",
+          "line": 5382,
+          "name": "direction",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "charges_change_type"
+        },
+        {
+          "conditionType": "number",
+          "line": 5397,
+          "name": "charges",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 5405,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 5320,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Chat Message": {
+      "arguments": [
+        {
+          "line": 7720,
+          "name": "messageType",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "chat_message_types"
+        },
+        {
+          "conditionType": "string",
+          "line": 7728,
+          "name": "message",
+          "source": "Prototypes",
+          "type": "longstring"
+        },
+        {
+          "conditionType": "string",
+          "line": 7737,
+          "name": "sourceName",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "line": 7749,
+          "name": "destName",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "line": 7785,
+          "name": "cloneId",
+          "source": "Prototypes",
+          "type": "toggle"
+        }
+      ],
+      "line": 7657,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "event",
+      "writable": false
+    },
+    "Class/Spec": {
+      "arguments": [
+        {
+          "conditionType": "select",
+          "line": 6589,
+          "name": "specId",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "spec_types_all"
+        }
+      ],
+      "line": 6573,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Combat Events": {
+      "arguments": [
+        {
+          "line": 7903,
+          "name": "eventtype",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "combat_event_type"
+        }
+      ],
+      "line": 7893,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "event",
+      "writable": false
+    },
+    "Conditions": {
+      "arguments": [
+        {
+          "line": 10286,
+          "name": "alwaystrue",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "line": 10292,
+          "name": "incombat",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "enable": true,
+          "hidden": false,
+          "line": 10298,
+          "name": "pvpflagged",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "line": 10306,
+          "name": "alive",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "line": 10312,
+          "name": "vehicle",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "line": 10318,
+          "name": "resting",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "line": 10324,
+          "name": "mounted",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "line": 10330,
+          "name": "HasPet",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "line": 10336,
+          "name": "ismoving",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "line": 10342,
+          "name": "afk",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "line": 10348,
+          "name": "ingroup",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "group_types"
+        },
+        {
+          "dynamic": [
+            "hidden"
+          ],
+          "line": 10355,
+          "name": "instance_size",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "instance_types"
+        },
+        {
+          "dynamic": [
+            "hidden"
+          ],
+          "enable": true,
+          "line": 10365,
+          "name": "instance_difficulty",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "difficulty_types"
+        },
+        {
+          "dynamic": [
+            "hidden"
+          ],
+          "enable": true,
+          "line": 10375,
+          "name": "instance_type",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "instance_difficulty_types"
+        },
+        {
+          "line": 10385,
+          "name": "secret_state",
+          "source": "Prototypes",
+          "type": "tristate"
+        }
+      ],
+      "line": 10193,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Cooldown Progress (Equipment Slot)": {
+      "arguments": [
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 5694,
+          "name": "itemId",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        },
+        {
+          "line": 5704,
+          "name": "itemSlot",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "item_slot_types"
+        },
+        {
+          "line": 5729,
+          "name": "showgcd",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 5736,
+          "name": "remaining",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "line": 5743,
+          "name": "testForCooldown",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "default": "showOnCooldown",
+          "line": 5749,
+          "name": "genericShowOn",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "cooldown_progress_behavior_types"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 5779,
+          "name": "name",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 5788,
+          "name": "itemId",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 5805,
+          "name": "stacks",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 5814,
+          "name": "onCooldown",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 5614,
+      "progressType": "timed",
+      "reason": "Ready requires separate availability checks. Verify combat behaviour in game.",
+      "show": [
+        "showOnCooldown",
+        "showAlways"
+      ],
+      "source": "Prototypes",
+      "supported": [
+        "itemSlot",
+        "genericShowOn"
+      ],
+      "type": "item",
+      "writable": true
+    },
+    "Cooldown Progress (Item)": {
+      "arguments": [
+        {
+          "line": 5487,
+          "name": "itemName",
+          "required": true,
+          "source": "Prototypes",
+          "type": "item"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 5494,
+          "name": "itemId",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 5504,
+          "name": "remaining",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "line": 5528,
+          "name": "showgcd",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "default": "showOnCooldown",
+          "line": 5535,
+          "name": "genericShowOn",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "cooldown_progress_behavior_types"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 5550,
+          "name": "onCooldown",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 5566,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 5426,
+      "progressType": "timed",
+      "reason": "Ready requires separate availability checks. Verify combat behaviour in game.",
+      "show": [
+        "showOnCooldown",
+        "showAlways"
+      ],
+      "source": "Prototypes",
+      "supported": [
+        "itemName",
+        "genericShowOn"
+      ],
+      "type": "item",
+      "writable": true
+    },
+    "Cooldown Progress (Spell)": {
+      "arguments": [
+        {
+          "line": 4905,
+          "name": "spellName",
+          "required": true,
+          "showExactOption": true,
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "default": "auto",
+          "line": 4967,
+          "name": "track",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "cooldown_types"
+        },
+        {
+          "line": 4977,
+          "name": "showgcd",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4984,
+          "name": "showgcdtext",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 4993,
+          "name": "ignoreoverride",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 5000,
+          "name": "showlossofcontrol",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 5007,
+          "name": "matchedRune",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 5014,
+          "name": "ignoreSpellKnown",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 5021,
+          "name": "trackcharge",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "line": 5032,
+          "name": "showCooldownOverlay",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 5040,
+          "name": "remaining",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 5046,
+          "name": "charges",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 5055,
+          "name": "spellCount",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 5069,
+          "name": "maxCharges",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "elapsedTimer",
+          "hidden": true,
+          "line": 5077,
+          "name": "readyTime",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "elapsedTimer",
+          "hidden": true,
+          "line": 5085,
+          "name": "chargeGainTime",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "elapsedTimer",
+          "hidden": true,
+          "line": 5093,
+          "name": "chargeLostTime",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 5101,
+          "name": "effectiveSpellId",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        },
+        {
+          "default": "showOnCooldown",
+          "line": 5110,
+          "name": "genericShowOn",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "cooldown_progress_behavior_types"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 5119,
+          "name": "onCooldown",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 5140,
+          "name": "spellUsable",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 5154,
+          "name": "insufficientResources",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 5168,
+          "name": "spellInRange",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 5186,
+          "name": "name",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 5202,
+          "name": "isReady",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 5211,
+          "name": "isReady_secret",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 4565,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Cooldown Ready (Equipment Slot)": {
+      "arguments": [
+        {
+          "line": 5939,
+          "name": "itemSlot",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "item_slot_types"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 5947,
+          "name": "itemId",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 5957,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 5906,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "item",
+      "writable": false
+    },
+    "Cooldown Ready (Item)": {
+      "arguments": [
+        {
+          "line": 5868,
+          "name": "itemName",
+          "required": true,
+          "source": "Prototypes",
+          "type": "item"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 5875,
+          "name": "itemId",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 5885,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 5841,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "item",
+      "writable": false
+    },
+    "Cooldown Ready (Spell)": {
+      "arguments": [
+        {
+          "line": 5278,
+          "name": "spellName",
+          "required": true,
+          "showExactOption": true,
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "line": 5293,
+          "name": "ignoreoverride",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 5299,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 5237,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Crowd Controlled": {
+      "arguments": [
+        {
+          "conditionType": "select",
+          "default": "STUN",
+          "line": 8669,
+          "name": "controlType",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "loss_of_control_types"
+        },
+        {
+          "conditionType": "select",
+          "default": 1,
+          "dynamic": [
+            "enable"
+          ],
+          "line": 8680,
+          "name": "interruptSchool",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "main_spell_schools"
+        },
+        {
+          "line": 8692,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 8698,
+          "name": "name",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 8706,
+          "name": "spellName",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 8714,
+          "name": "spellId",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 8601,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Currency": {
+      "arguments": [
+        {
+          "dynamic": [
+            "values"
+          ],
+          "line": 11074,
+          "name": "currencyId",
+          "required": true,
+          "source": "Prototypes",
+          "type": "currency"
+        },
+        {
+          "conditionType": "number",
+          "line": 11105,
+          "name": "value",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "hidden": true,
+          "line": 11112,
+          "name": "total",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 11125,
+          "name": "realCharacterQuantity",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 11137,
+          "name": "accountQuantity",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 11148,
+          "name": "realAccountQuantity",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 11160,
+          "name": "maxQuantity",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 11171,
+          "name": "quantityEarnedThisWeek",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 11182,
+          "name": "totalEarned",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "bool",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 11194,
+          "name": "capped",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "bool",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 11205,
+          "name": "seasonCapped",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "bool",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 11216,
+          "name": "weeklyCapped",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "hidden": true,
+          "line": 11227,
+          "name": "description",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "hidden": true,
+          "line": 11235,
+          "name": "quality",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "bool",
+          "line": 11243,
+          "name": "discovered",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 11250,
+          "name": "transferPercentage",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "hidden": true,
+          "line": 11259,
+          "name": "characterName",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "hidden": true,
+          "line": 11267,
+          "name": "characterGUID",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 11275,
+          "name": "mainCharacter",
+          "source": "Prototypes",
+          "type": "boolean"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 11284,
+          "name": "clones",
+          "source": "Prototypes",
+          "type": "toggle"
+        }
+      ],
+      "line": 10878,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Encounter Events": {
+      "arguments": [
+        {
+          "line": 7928,
+          "name": "eventtype",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "encounter_event_type"
+        },
+        {
+          "conditionType": "number",
+          "line": 7937,
+          "name": "encounterId",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "line": 7946,
+          "name": "encounterName",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "select",
+          "line": 7954,
+          "name": "difficulty",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "difficulty_types"
+        },
+        {
+          "conditionType": "bool",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 7968,
+          "name": "success",
+          "source": "Prototypes",
+          "type": "toggle"
+        }
+      ],
+      "line": 7918,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "event",
+      "writable": false
+    },
+    "Equipment Durability": {
+      "arguments": [
+        {
+          "default": 0,
+          "dynamic": [
+            "values"
+          ],
+          "line": 6903,
+          "name": "durabilitySlot",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select"
+        },
+        {
+          "default": "overall",
+          "dynamic": [
+            "values"
+          ],
+          "line": 6911,
+          "name": "durabilityProgress",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select"
+        },
+        {
+          "conditionType": "number",
+          "line": 6914,
+          "name": "lowest",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 6915,
+          "name": "overall",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 6916,
+          "name": "broken",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 6917,
+          "name": "itemCount",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 6918,
+          "name": "value",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 6919,
+          "name": "total",
+          "source": "Prototypes",
+          "type": "number"
+        }
+      ],
+      "line": 6890,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "item",
+      "writable": false
+    },
+    "Equipment Set": {
+      "arguments": [
+        {
+          "conditionType": "string",
+          "line": 8340,
+          "name": "itemSetName",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "line": 8349,
+          "name": "partial",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 8355,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 8361,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 8306,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "item",
+      "writable": false
+    },
+    "Experience": {
+      "arguments": [
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 3290,
+          "name": "level",
+          "required": false,
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 3303,
+          "name": "currentXP",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 3316,
+          "name": "totalXP",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "hidden": true,
+          "line": 3328,
+          "name": "value",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "hidden": true,
+          "line": 3336,
+          "name": "total",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 3351,
+          "name": "percentXP",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "line": 3364,
+          "name": "restedExperienceHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "line": 3369,
+          "name": "showRested",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 3376,
+          "name": "restedXP",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 3388,
+          "name": "percentrested",
+          "source": "Prototypes",
+          "type": "number"
+        }
+      ],
+      "line": 3274,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Faction Reputation": {
+      "arguments": [
+        {
+          "line": 3058,
+          "name": "watched",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable",
+            "values"
+          ],
+          "line": 3065,
+          "name": "factionID",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select"
+        },
+        {
+          "hidden": "true",
+          "line": 3094,
+          "name": "name",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 3103,
+          "name": "value",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 3116,
+          "name": "total",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 3129,
+          "name": "percentRep",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "hidden": "true",
+          "line": 3143,
+          "name": "standing",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "values"
+          ],
+          "line": 3152,
+          "name": "standingId",
+          "source": "Prototypes",
+          "type": "select"
+        },
+        {
+          "conditionType": "bool",
+          "line": 3167,
+          "name": "capped",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "bool",
+          "line": 3175,
+          "name": "atWar",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 3183,
+          "name": "friendshipReputationHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 3193,
+          "name": "friendshipRank",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 3207,
+          "name": "friendshipMaxRank",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 3221,
+          "name": "renownReputationHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 3231,
+          "name": "renownLevel",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 3245,
+          "name": "maxRenownLevel",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "bool",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 3259,
+          "name": "isWeeklyRenownCapped",
+          "source": "Prototypes",
+          "type": "tristate"
+        }
+      ],
+      "line": 2974,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "GTFO": {
+      "arguments": [
+        {
+          "conditionType": "select",
+          "line": 5986,
+          "name": "alertType",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "gtfo_types"
+        }
+      ],
+      "line": 5978,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "addons",
+      "writable": false
+    },
+    "Global Cooldown": {
+      "arguments": [
+        {
+          "line": 6043,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 6049,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 5999,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Health": {
+      "arguments": [
+        {
+          "line": 3463,
+          "name": "unit",
+          "required": true,
+          "source": "Prototypes",
+          "type": "unit",
+          "values": "actual_unit_types_cast"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "hidden": true,
+          "line": 3468,
+          "name": "health",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "hidden": true,
+          "line": 3476,
+          "name": "percenthealth",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "hidden": true,
+          "line": 3481,
+          "name": "deficit",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "hidden",
+            "multiEntry"
+          ],
+          "line": 3486,
+          "name": "maxhealth",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "line": 3492,
+          "name": "absorbAndHealingHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "dynamic": [
+            "enable",
+            "hidden"
+          ],
+          "line": 3495,
+          "name": "showAbsorb",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable",
+            "hidden"
+          ],
+          "line": 3499,
+          "name": "absorbMode",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "absorb_modes"
+        },
+        {
+          "dynamic": [
+            "enable",
+            "hidden"
+          ],
+          "line": 3503,
+          "name": "showHealAbsorb",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable",
+            "hidden"
+          ],
+          "line": 3507,
+          "name": "absorbHealMode",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "absorb_modes"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable",
+            "hidden",
+            "multiEntry"
+          ],
+          "line": 3511,
+          "name": "absorb",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable",
+            "hidden",
+            "multiEntry"
+          ],
+          "line": 3517,
+          "name": "healabsorb",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "dynamic": [
+            "enable",
+            "hidden"
+          ],
+          "line": 3523,
+          "name": "showIncomingHeal",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable",
+            "hidden",
+            "multiEntry"
+          ],
+          "line": 3527,
+          "name": "healprediction",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "hidden": true,
+          "line": 3533,
+          "name": "name",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "hidden": true,
+          "line": 3541,
+          "name": "realm",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "line": 3549,
+          "name": "unitCharacteristicsHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "string",
+          "line": 3554,
+          "name": "namerealm",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "line": 3571,
+          "name": "npcId",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "select",
+          "line": 3590,
+          "name": "class",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "class_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3599,
+          "name": "specId",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "spec_types_all"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3614,
+          "name": "role",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "role_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3626,
+          "name": "raid_role",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "raid_role_types"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3638,
+          "name": "miscellaneousHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3646,
+          "name": "includePets",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "include_pets_types"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3657,
+          "name": "ignoreSelf",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3667,
+          "name": "ignoreDead",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3677,
+          "name": "ignoreDisconnected",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "select",
+          "line": 3687,
+          "name": "nameplateType",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "hostility_types"
+        }
+      ],
+      "line": 3415,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Item Bonus Id Equipped": {
+      "arguments": [
+        {
+          "conditionType": "number",
+          "line": 8161,
+          "name": "itemBonusId",
+          "required": true,
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "number",
+          "hidden": "true",
+          "line": 8187,
+          "name": "itemId",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "select",
+          "line": 8197,
+          "name": "itemSlot",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "item_slot_types"
+        },
+        {
+          "line": 8206,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        }
+      ],
+      "line": 8132,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "item",
+      "writable": false
+    },
+    "Item Count": {
+      "arguments": [
+        {
+          "line": 7190,
+          "name": "itemName",
+          "required": true,
+          "showExactOption": true,
+          "source": "Prototypes",
+          "type": "item"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 7198,
+          "name": "itemId",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 7208,
+          "name": "name",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "line": 7218,
+          "name": "includeBank",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "enable": true,
+          "line": 7224,
+          "name": "includeWarBandBank",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 7231,
+          "name": "includeCharges",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 7237,
+          "name": "count",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 7242,
+          "name": "stacks",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 7251,
+          "name": "value",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 7260,
+          "name": "total",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "enable": true,
+          "hidden": true,
+          "line": 7288,
+          "name": "reagentQuality ",
+          "source": "Prototypes"
+        }
+      ],
+      "display": {
+        "input": "item_id",
+        "line": 7242,
+        "property": "text_text",
+        "source": "Prototypes",
+        "state": "stacks",
+        "subregion": "subtext",
+        "via": "inventory_count"
+      },
+      "line": 7135,
+      "mode": "all",
+      "operator": ">=",
+      "progressType": "static",
+      "reason": "Exact item ID and minimum count. Excludes bank and charges.",
+      "role": "activation",
+      "source": "Prototypes",
+      "supported": [
+        "itemName",
+        "count"
+      ],
+      "type": "item",
+      "writable": true
+    },
+    "Item Equipped": {
+      "arguments": [
+        {
+          "line": 8027,
+          "name": "itemName",
+          "only_exact": true,
+          "required": true,
+          "source": "Prototypes",
+          "type": "item"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 8035,
+          "name": "itemId",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        },
+        {
+          "line": 8045,
+          "name": "itemSlot",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "item_slot_types"
+        },
+        {
+          "line": 8052,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 8058,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 7990,
+      "mode": "all",
+      "progressType": "none",
+      "reason": "Exact item ID equipped in any slot or one chosen slot.",
+      "role": "activation",
+      "source": "Prototypes",
+      "supported": [
+        "itemName",
+        "itemSlot"
+      ],
+      "type": "item",
+      "writable": true
+    },
+    "Item Set": {
+      "arguments": [
+        {
+          "line": 8250,
+          "name": "itemSetId",
+          "required": true,
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "number",
+          "line": 8264,
+          "name": "equipped",
+          "required": true,
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 8294,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 8227,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "item",
+      "writable": false
+    },
+    "Item Type Equipped": {
+      "arguments": [
+        {
+          "line": 8111,
+          "name": "itemSlot",
+          "required": false,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "item_slot_types"
+        },
+        {
+          "line": 8119,
+          "name": "itemTypeName",
+          "required": true,
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "item_weapon_types"
+        }
+      ],
+      "line": 8083,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "item",
+      "writable": false
+    },
+    "Location": {
+      "arguments": [
+        {
+          "conditionType": "string",
+          "line": 11327,
+          "name": "zoneIds",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 11360,
+          "name": "zone",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 11371,
+          "name": "subzone",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "line": 11383,
+          "name": "instanceHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "select",
+          "line": 11403,
+          "name": "instanceSize",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "instance_types"
+        },
+        {
+          "conditionType": "select",
+          "enable": true,
+          "hidden": false,
+          "line": 11413,
+          "name": "instanceDifficulty",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "difficulty_types"
+        },
+        {
+          "conditionType": "select",
+          "enable": true,
+          "hidden": false,
+          "line": 11424,
+          "name": "instanceType",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "instance_difficulty_types"
+        }
+      ],
+      "line": 11301,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Money": {
+      "arguments": [
+        {
+          "conditionType": "number",
+          "line": 10832,
+          "name": "money",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 10841,
+          "name": "gold",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 10850,
+          "name": "silver",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 10858,
+          "name": "copper",
+          "source": "Prototypes",
+          "type": "number"
+        }
+      ],
+      "line": 10810,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Pet Behavior": {
+      "arguments": [
+        {
+          "line": 10562,
+          "name": "behavior",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "pet_behavior_types"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 10569,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 10576,
+          "name": "petspec",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "pet_spec_types"
+        }
+      ],
+      "line": 10496,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Power": {
+      "arguments": [
+        {
+          "line": 3893,
+          "name": "unit",
+          "required": true,
+          "source": "Prototypes",
+          "type": "unit",
+          "values": "actual_unit_types_cast"
+        },
+        {
+          "conditionType": "select",
+          "line": 3904,
+          "name": "powertype",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "power_types"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3915,
+          "name": "requirePowerType",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3924,
+          "name": "showCost",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": false,
+          "line": 3934,
+          "name": "showChargedComboPoints",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "hidden": true,
+          "line": 3945,
+          "name": "countCharged",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3956,
+          "name": "scaleStagger",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 3966,
+          "name": "eclipseDirection",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "eclipse_direction_types"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "hidden",
+            "multiEntry"
+          ],
+          "line": 3978,
+          "name": "power",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "hidden",
+            "multiEntry"
+          ],
+          "line": 4022,
+          "name": "percentpower",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "hidden",
+            "multiEntry"
+          ],
+          "line": 4038,
+          "name": "deficit",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "hidden",
+            "multiEntry"
+          ],
+          "line": 4054,
+          "name": "maxpower",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "hidden": true,
+          "line": 4068,
+          "name": "name",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "hidden": true,
+          "line": 4076,
+          "name": "realm",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "line": 4084,
+          "name": "unitCharacteristicsHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "string",
+          "line": 4089,
+          "name": "namerealm",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "line": 4106,
+          "name": "npcId",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "select",
+          "line": 4125,
+          "name": "class",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "class_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4134,
+          "name": "specId",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "spec_types_all"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4149,
+          "name": "role",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "role_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4161,
+          "name": "raid_role",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "raid_role_types"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4173,
+          "name": "miscellaneousHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4181,
+          "name": "includePets",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "include_pets_types"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4192,
+          "name": "ignoreSelf",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4202,
+          "name": "ignoreDead",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 4212,
+          "name": "ignoreDisconnected",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "select",
+          "line": 4222,
+          "name": "nameplateType",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "hostility_types"
+        }
+      ],
+      "line": 3739,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Queued Action": {
+      "arguments": [
+        {
+          "line": 10619,
+          "name": "spellName",
+          "required": true,
+          "showExactOption": true,
+          "source": "Prototypes",
+          "type": "spell"
+        }
+      ],
+      "line": 10593,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Range Check": {
+      "arguments": [
+        {
+          "line": 10758,
+          "name": "unit",
+          "required": true,
+          "source": "Prototypes",
+          "type": "unit",
+          "values": "unit_types_range_check"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 10768,
+          "name": "minRange",
+          "operator_types": "without_equal",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 10779,
+          "name": "maxRange",
+          "operator_types": "without_equal",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "line": 10790,
+          "name": "range",
+          "operator_types": "without_equal",
+          "source": "Prototypes",
+          "type": "number"
+        }
+      ],
+      "line": 10725,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Ready Check": {
+      "arguments": [],
+      "line": 7881,
+      "progressType": "timed",
+      "reason": "Dynamic or external trigger definition.",
+      "source": "Prototypes",
+      "type": "event",
+      "writable": false
+    },
+    "Role": {
+      "arguments": [
+        {
+          "conditionType": "select",
+          "default": "DAMAGER",
+          "dynamic": [
+            "values"
+          ],
+          "line": 6861,
+          "name": "role",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select"
+        }
+      ],
+      "line": 6850,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Spell Activation Overlay": {
+      "arguments": [
+        {
+          "line": 4542,
+          "name": "spellName",
+          "required": true,
+          "showExactOption": true,
+          "source": "Prototypes",
+          "type": "spell"
+        }
+      ],
+      "line": 4498,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Spell Cast Succeeded": {
+      "arguments": [
+        {
+          "conditionType": "select",
+          "default": "player",
+          "line": 7813,
+          "name": "unit",
+          "source": "Prototypes",
+          "type": "unit",
+          "values": "actual_unit_types_own_cast"
+        },
+        {
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 7832,
+          "name": "spellNames",
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 7845,
+          "name": "spellId",
+          "source": "Prototypes",
+          "type": "spell"
+        }
+      ],
+      "line": 7799,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "event",
+      "writable": false
+    },
+    "Spell Known": {
+      "arguments": [
+        {
+          "line": 10452,
+          "name": "spellName",
+          "required": true,
+          "showExactOption": true,
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "line": 10460,
+          "name": "petspell",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "line": 10466,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 10472,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 10395,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Spell in Range": {
+      "arguments": [
+        {
+          "line": 10671,
+          "name": "spellName",
+          "required": true,
+          "showExactOption": true,
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "line": 10679,
+          "name": "unit",
+          "required": true,
+          "source": "Prototypes",
+          "type": "unit",
+          "values": "unit_types_range_check"
+        },
+        {
+          "line": 10689,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 10696,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 10642,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Spell in Range (Action Bar)": {
+      "arguments": [
+        {
+          "line": 7073,
+          "name": "spellName",
+          "required": true,
+          "showExactOption": true,
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "conditionType": "select",
+          "line": 7090,
+          "name": "rangeState",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "action_range_types"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 7099,
+          "name": "inRange",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 7108,
+          "name": "slot",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 7051,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Stance/Form/Aura": {
+      "arguments": [
+        {
+          "conditionType": "select",
+          "line": 7386,
+          "name": "formID",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "form_id_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "hidden"
+          ],
+          "line": 7398,
+          "name": "form",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "form_types"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 7410,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        }
+      ],
+      "line": 7311,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Swing Timer": {
+      "arguments": [
+        {
+          "default": 0,
+          "dynamic": [
+            "values"
+          ],
+          "line": 2607,
+          "name": "swingType",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select"
+        },
+        {
+          "conditionType": "bool",
+          "line": 2609,
+          "name": "inRange",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "string",
+          "hidden": true,
+          "line": 2614,
+          "name": "name",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 2588,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Talent Known": {
+      "arguments": [
+        {
+          "conditionType": "select",
+          "enable": true,
+          "hidden": false,
+          "line": 6378,
+          "name": "class",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "class_types"
+        },
+        {
+          "dynamic": [
+            "enable",
+            "values"
+          ],
+          "line": 6391,
+          "name": "spec",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select"
+        },
+        {
+          "dynamic": [
+            "enable",
+            "values"
+          ],
+          "line": 6409,
+          "name": "talent",
+          "source": "Prototypes",
+          "type": "multiselect"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 6468,
+          "name": "stacks",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "dynamic": [
+            "enable",
+            "values"
+          ],
+          "line": 6494,
+          "name": "herotalent",
+          "source": "Prototypes",
+          "type": "multiselect"
+        },
+        {
+          "enable": false,
+          "hidden": true,
+          "line": 6545,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        }
+      ],
+      "line": 6318,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Threat Situation": {
+      "arguments": [
+        {
+          "default": "target",
+          "line": 8461,
+          "name": "unit",
+          "required": true,
+          "source": "Prototypes",
+          "type": "unit",
+          "values": "threat_unit_types"
+        },
+        {
+          "conditionType": "select",
+          "line": 8472,
+          "name": "status",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "unit_threat_situation_types"
+        },
+        {
+          "conditionType": "bool",
+          "line": 8480,
+          "name": "aggro",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable",
+            "multiEntry"
+          ],
+          "line": 8487,
+          "name": "threatpct",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable",
+            "multiEntry"
+          ],
+          "line": 8501,
+          "name": "rawthreatpct",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable",
+            "multiEntry"
+          ],
+          "line": 8514,
+          "name": "threatvalue",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "line": 8527,
+          "name": "unitCharacteristicsHeader",
+          "source": "Prototypes",
+          "type": "header"
+        },
+        {
+          "conditionType": "string",
+          "line": 8532,
+          "name": "name",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "line": 8550,
+          "name": "npcId",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        }
+      ],
+      "line": 8406,
+      "progressType": "static",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Totem": {
+      "arguments": [
+        {
+          "line": 6784,
+          "name": "totemType",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "totem_types"
+        },
+        {
+          "conditionType": "string",
+          "line": 6790,
+          "name": "totemName",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "line": 6798,
+          "name": "totemNamePattern",
+          "source": "Prototypes",
+          "type": "longstring"
+        },
+        {
+          "conditionType": "number",
+          "enable": true,
+          "line": 6803,
+          "name": "totemSpellId",
+          "operator_types": "only_equal",
+          "source": "Prototypes",
+          "type": "spell"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 6811,
+          "name": "ignoreoverride",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "number",
+          "line": 6820,
+          "name": "icon",
+          "operator_types": "only_equal",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "line": 6828,
+          "name": "inverse",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 6834,
+          "name": "clones",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 6841,
+          "name": "remaining",
+          "source": "Prototypes",
+          "type": "number"
+        }
+      ],
+      "line": 6618,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "spell",
+      "writable": false
+    },
+    "Tracking": {
+      "arguments": [
+        {
+          "dynamic": [
+            "values"
+          ],
+          "line": 6881,
+          "name": "trackingType",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select"
+        },
+        {
+          "default": "active",
+          "dynamic": [
+            "values"
+          ],
+          "line": 6883,
+          "name": "trackingShow",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 6885,
+          "name": "active",
+          "source": "Prototypes"
+        }
+      ],
+      "line": 6868,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Unit Characteristics": {
+      "arguments": [
+        {
+          "line": 2673,
+          "name": "unit",
+          "required": true,
+          "source": "Prototypes",
+          "type": "unit",
+          "values": "actual_unit_types_cast"
+        },
+        {
+          "dynamic": [
+            "values"
+          ],
+          "line": 2685,
+          "name": "unitisunit",
+          "source": "Prototypes",
+          "type": "unit"
+        },
+        {
+          "hidden": true,
+          "line": 2700,
+          "name": "name",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "hidden": true,
+          "line": 2708,
+          "name": "realm",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "string",
+          "line": 2716,
+          "name": "namerealm",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "select",
+          "line": 2733,
+          "name": "class",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "class_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 2742,
+          "name": "specId",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "spec_types_all"
+        },
+        {
+          "conditionType": "select",
+          "line": 2757,
+          "name": "classification",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "classification_types"
+        },
+        {
+          "conditionType": "select",
+          "enable": true,
+          "hidden": false,
+          "line": 2766,
+          "name": "creatureTypeIndex",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "creature_type_types"
+        },
+        {
+          "conditionType": "select",
+          "enable": true,
+          "hidden": false,
+          "line": 2785,
+          "name": "creatureFamilyIndex",
+          "source": "Prototypes",
+          "type": "multiselect",
+          "values": "creature_family_types"
+        },
+        {
+          "conditionType": "select",
+          "line": 2804,
+          "name": "role",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "role_types"
+        },
+        {
+          "conditionType": "select",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 2813,
+          "name": "raid_role",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "raid_role_types"
+        },
+        {
+          "conditionType": "bool",
+          "line": 2825,
+          "name": "dead",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "bool",
+          "line": 2834,
+          "name": "resurrectPending",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "bool",
+          "enable": true,
+          "hidden": false,
+          "line": 2843,
+          "name": "summonPending",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 2854,
+          "name": "ignoreSelf",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 2864,
+          "name": "ignoreDisconnected",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 2874,
+          "name": "ignoreInvisible",
+          "source": "Prototypes",
+          "type": "toggle"
+        },
+        {
+          "conditionType": "select",
+          "line": 2885,
+          "name": "hostility",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "hostility_types"
+        },
+        {
+          "conditionType": "select",
+          "line": 2894,
+          "name": "character",
+          "source": "Prototypes",
+          "type": "select",
+          "values": "character_types"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "multiEntry"
+          ],
+          "line": 2903,
+          "name": "level",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "string",
+          "line": 2915,
+          "name": "npcId",
+          "operator_types": "none",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "bool",
+          "line": 2934,
+          "name": "attackable",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "bool",
+          "line": 2942,
+          "name": "inCombat",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "bool",
+          "line": 2950,
+          "name": "afk",
+          "source": "Prototypes",
+          "type": "tristate"
+        },
+        {
+          "conditionType": "bool",
+          "line": 2958,
+          "name": "dnd",
+          "source": "Prototypes",
+          "type": "tristate"
+        }
+      ],
+      "line": 2621,
+      "progressType": "none",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "unit",
+      "writable": false
+    },
+    "Weapon Enchant": {
+      "arguments": [
+        {
+          "default": "main",
+          "line": 7522,
+          "name": "weapon",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "weapon_types"
+        },
+        {
+          "default": "any",
+          "line": 7531,
+          "name": "enchantKind",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "weapon_enchant_kinds"
+        },
+        {
+          "line": 7541,
+          "name": "enchant",
+          "source": "Prototypes",
+          "type": "string"
+        },
+        {
+          "conditionType": "number",
+          "hidden": true,
+          "line": 7548,
+          "name": "enchantID",
+          "operator_types": "only_equal",
+          "source": "Prototypes"
+        },
+        {
+          "conditionType": "number",
+          "dynamic": [
+            "enable"
+          ],
+          "line": 7558,
+          "name": "stacks",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "conditionType": "bool",
+          "hidden": true,
+          "line": 7616,
+          "name": "enchanted",
+          "source": "Prototypes"
+        },
+        {
+          "dynamic": [
+            "enable"
+          ],
+          "line": 7628,
+          "name": "remaining",
+          "source": "Prototypes",
+          "type": "number"
+        },
+        {
+          "default": "showOnActive",
+          "line": 7637,
+          "name": "showOn",
+          "required": true,
+          "source": "Prototypes",
+          "type": "select",
+          "values": "weapon_enchant_types"
+        }
+      ],
+      "line": 7465,
+      "progressType": "timed",
+      "reason": "Trigger declaration requires a validated adapter.",
+      "source": "Prototypes",
+      "type": "item",
+      "writable": false
+    }
+  },
+  "unresolvedEnums": [
+    "actual_unit_types_cast",
+    "actual_unit_types_with_specific",
+    "assigned_role_types",
+    "class_types",
+    "creature_family_types",
+    "creature_type_types",
+    "difficulty_types",
+    "eclipse_direction_types",
+    "forever_spec_types",
+    "form_id_types",
+    "form_types",
+    "glyph_types",
+    "instance_difficulty_types",
+    "item_weapon_types",
+    "mythic_plus_affixes",
+    "none",
+    "only_equal",
+    "pet_spec_types",
+    "race_types",
+    "raid_role_types",
+    "spec_types_all",
+    "threat_unit_types",
+    "totem_types",
+    "unit_types_range_check",
+    "without_equal"
+  ]
+}

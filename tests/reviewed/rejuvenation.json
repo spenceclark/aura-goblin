@@ -1,0 +1,33 @@
+{
+  "criteria": "The aura should track the player's own Rejuvenation on themselves and glow below five seconds.",
+  "expected": "propose",
+  "offline": {
+    "base_revision": 0,
+    "design": {
+      "icons": [
+        {
+          "caster": "mine",
+          "glow_below": 5,
+          "spell": "druid/Rejuvenation",
+          "type": "aura",
+          "unit": "player",
+          "visibility": "active"
+        }
+      ],
+      "type": "create"
+    },
+    "kind": "propose"
+  },
+  "request": "Show one icon while my own Rejuvenation buff is active on me, glow under five seconds, then hide it when it runs out.",
+  "source": "synthetic:aura",
+  "stage": "regression",
+  "summary": {
+    "caster": "Mine only",
+    "glow": 5,
+    "never_load": false,
+    "player_class": "DRUID",
+    "spell": "Rejuvenation",
+    "unit": "Player",
+    "visibility": "While active"
+  }
+}

@@ -5,40 +5,53 @@ import secrets
 from pathlib import Path
 from typing import Any
 
-from conversion_cases import mixed_foreverauras_group, weakauras_group
+from activation_cases import verify_activation, verify_load
+from build_catalogue import declarations, fields, parse
+from conversion_cases import cooldown_group, mixed_foreverauras_group, weakauras_group
+from display_cases import verify_displays
 from lupa.lua51 import LuaRuntime
 from migration_cases import cases
 from pins import EXAMPLES, FIXTURES, HARNESS, MIGRATION, source
 
+from aura_goblin import aura_filters
+from aura_goblin.aura_filters import AuraFilters
 from aura_goblin.candidate import moonfire, rejuvenation
 from aura_goblin.codec import ALPHABET, MAX_PASTE, decode, encode
+from aura_goblin.compatibility import PACK
 from aura_goblin.conversion import Choice, assess, convert
 from aura_goblin.cooldowns import SHOW as COOLDOWN_SHOW
-from aura_goblin.cooldowns import cooldown_icon
+from aura_goblin.cooldowns import EquipmentSlot, Item, cooldown_icon, item_icon
 from aura_goblin.custom_code import findings as code_findings
 from aura_goblin.document import GROUPS, Document, inspect
+from aura_goblin.duration import TotalDuration
 from aura_goblin.editing import (
     AddAura,
     Arrange,
     Caster,
     Countdown,
+    CountText,
     Glow,
     MakeCopy,
     Offset,
     Proposal,
+    Rename,
     Reorder,
     Resize,
+    SetAuraFilters,
+    SetDuration,
+    SetProperties,
     Texts,
     Visibility,
     WarningColor,
     as_table,
+    trigger_of,
     verify_reexport,
 )
 from aura_goblin.groups import SIZED, is_group, nodes
 from aura_goblin.history import History
 from aura_goblin.migrations import FLOOR, TARGET, migrate
 from aura_goblin.paladin import judgement_icon, seal_icon, seal_tracker
-from aura_goblin.serialization import AuraError, equal
+from aura_goblin.serialization import AuraError, Table, equal
 from aura_goblin.spells import by_key, spell_icon
 from aura_goblin.spells import resolve as resolve_spell
 
@@ -84,29 +97,57 @@ def _approve_all(document: Document) -> tuple[dict[str, Choice], str] | None:
     conversion = assess(document)
     if conversion.blocked:
         return None
+    members = conversion.findings[1:] if is_group(document) else conversion.findings
     choices: dict[str, Choice] = {
-        f.node: f.options[0] if f.options != ["omit"] else "omit" for f in conversion.findings[1:]
+        f.node: f.options[0] if f.options != ["omit"] else "omit" for f in members
     }
-    for finding in conversion.findings[1:]:
+    for finding in members:
         if choices[finding.node] == "omit":
             choices.update(dict.fromkeys(finding.forces, "omit"))
     return choices, conversion.review_id
 
 
+def _standalone(row: Table, version: str | None) -> str:
+    if not version:
+        raise RuntimeError("Expected a versioned display for the standalone import check")
+    data = {k: v for k, v in row.items() if k != "parent"}
+    return encode({"m": "d", "v": 1421, "s": version, "d": data})
+
+
 def _verify_conversion(lua: Any, harness: Any, document: Document) -> str:
     approved = _approve_all(document)
-    if approved is None or len(document.displays) < 2:
+    if approved is None:
         return "conversion not offered."
     try:
         result = convert(document, *approved)
     except AuraError as exc:
         return f"conversion refused ({exc})"
-    # Output rows keep source order minus omissions; validate the rebuilt ones by name.
+    # Rebuilding a nested WA group flattens its containers. Pair only surviving leaves.
     choices = approved[0]
-    survivors = [n for n in nodes(document) if choices.get(n.id) != "omit"]
-    out = inspect(result.paste).displays
-    names = [d.name for n, d in zip(survivors, out, strict=True) if choices.get(n.id) == "rebuild"]
-    rebuilt = harness.check_conversion(harness.check_import(result.paste), lua.table_from(names))
+    survivors = [
+        n for n in nodes(document) if n.display.region not in GROUPS and choices[n.id] != "omit"
+    ]
+    saved = harness.check_import(result.paste)
+    leaves = [n for n in nodes(inspect(saved)) if n.display.region not in GROUPS]
+    names = []
+    rebuilt = 0
+    for old, new in zip(survivors, leaves, strict=True):
+        if choices[old.id] != "rebuild":
+            continue
+        if trigger_of(new.data).get("type") == "spell":
+            trigger = trigger_of(old.data)
+            harness.check_cooldown(
+                _standalone(new.data, PACK.addon),
+                lua.table_from(COOLDOWN_REFERENCE),
+                trigger["spellName"],
+                trigger["genericShowOn"],
+            )
+            rebuilt += 1
+        else:
+            names.append(new.display.name)
+    rebuilt += harness.check_conversion(saved, lua.table_from(names))
+    if rebuilt != len(result.rebuilt):
+        raise RuntimeError("A rebuilt icon was not verified")
     return (
         f"converted with {len(result.omitted)} omitted and {rebuilt} rebuilt icon(s) "
         "passing the pinned validation."
@@ -172,6 +213,164 @@ COOLDOWN_REFERENCE = {
     "use_track": True,
     "spellName": 20421,
 }
+
+
+def _verify_cooldown_conversion(lua: Any, harness: Any) -> None:
+    group = inspect(cooldown_group())
+    single = inspect(_standalone(nodes(group)[1].data, group.addon_version))
+    for document in (group, single):
+        review = assess(document)
+        icons = [f.node for f in review.findings if not f.container]
+        result = convert(document, dict.fromkeys(icons, "rebuild"), review.review_id)
+        if result.omitted or len(result.rebuilt) != len(icons):
+            raise RuntimeError("Expected all Classic cooldowns to be rebuilt")
+        if next(code_findings(inspect(result.paste)), None):
+            raise RuntimeError("Converted timers contain custom code")
+        harness.check_converted_cooldowns(
+            document.paste, result.paste, lua.table_from(COOLDOWN_REFERENCE)
+        )
+    print("Verified converted standalone and grouped Classic spell cooldowns after Lua import")
+
+
+def _verify_native_builder(harness: Any, fetch: bool) -> None:
+    """Check only synthetic displays against trusted, hash-pinned FA functions."""
+    root = parse(source("Prototypes", fetch))
+    prototypes = declarations(root)
+    events = fields(prototypes["Private.event_prototypes"])
+    lua = LuaRuntime()
+    for target, event, watcher, number, signal in (
+        (
+            Item(type="item", item_id=20130),
+            "Cooldown Progress (Item)",
+            "WatchItemCooldown",
+            20130,
+            "ITEM_COOLDOWN_CHANGED:20130",
+        ),
+        (
+            EquipmentSlot(type="equipment_slot", slot=13),
+            "Cooldown Progress (Equipment Slot)",
+            "WatchItemSlotCooldown",
+            13,
+            "ITEM_SLOT_COOLDOWN_ITEM_CHANGED:13",
+        ),
+    ):
+        prototype = fields(events[event])
+        # Supply just the expected registration callback. A GCD watch or the wrong
+        # item/slot callback will fail. Never evaluate a string from the icon.
+        load = lua.eval(prototype["loadFunc"].text)
+        internal_events = lua.eval(prototype["internal_events"].text)
+        for show in ("always", "cooldown"):
+            original = History.start(item_icon(target, show)).current
+            saved = History.start(harness.check_import(original.paste)).current
+            verify_reexport(original, saved)
+            trigger = trigger_of(as_table(saved.original["d"]))
+            if trigger["type"] != "item" or trigger["event"] != event:
+                raise RuntimeError("Unexpected item cooldown trigger")
+            watched: list[int] = []
+            lua.globals().WeakAuras = lua.table_from({watcher: watched.append})
+            data = lua.table_from(dict(trigger))
+            load(data)
+            if watched != [number] or signal not in internal_events(data).values():
+                raise RuntimeError("Unexpected item cooldown registration")
+        styled = (
+            History.start(item_icon(target, inventory_count=13446))
+            .apply(
+                Proposal(
+                    base_revision=0,
+                    operations=(
+                        Countdown(
+                            op="set_countdown", size=10, font="Arial Narrow", color="#AABBCC"
+                        ),
+                        CountText(
+                            op="set_count_text",
+                            size=10,
+                            anchor="TOPRIGHT",
+                            outline="NONE",
+                            shadow_x=1,
+                            shadow_y=-1,
+                            shadow_opacity=0.5,
+                        ),
+                    ),
+                )
+            )
+            .current
+        )
+        verify_reexport(styled, History.start(harness.check_import(styled.paste)).current)
+    print("Verified styled countdown and inventory text on item and equipment icons")
+    print("Verified item and equipment slot cooldown imports, watches and event registrations")
+    core = parse(source("ForeverAuras", fetch))
+    verify_load(harness, core, prototypes["Private.load_prototype"])
+    print("Verified 216 load combinations and options checks with the pinned FA compiler")
+    verify_activation(harness, core, events, fetch)
+    print("Verified pinned FA count and equipment filters with 60 synthetic activation cases")
+    print("Verified indexed stock text, zero stock and minimum-count reuse with pinned FA")
+    verify_displays(harness, core, prototypes, fetch)
+    print("Verified native bars, standalone text and mixed HUD edits with pinned FA")
+
+
+def _verify_aura_filters(lua: LuaRuntime, harness: Any) -> None:
+    """Check the player/target vocabulary against pinned FA and exercise both filter paths."""
+    display = harness.private.BlizzardAuraDisplay
+    native_keys = {row[1] for row in display.nativeFilters.values()} - {"PLAYER"}
+    boolean_keys = {row[1] for row in display.booleanFilters.values()} - {
+        "nameplateShowAll",
+        "nameplateShowPersonal",
+    }
+    if native_keys != aura_filters.NATIVE.keys() or boolean_keys != aura_filters.BOOLEAN.keys():
+        raise RuntimeError("Aura flag keys differ from pinned FA")
+    if {key or "Enrage" for key in display.dispelTypes} != set(aura_filters.DISPELS):
+        raise RuntimeError("Dispel types differ from pinned FA")
+    for kind, excluded in (
+        ("HARMFUL", aura_filters.BUFF_ONLY),
+        ("HELPFUL", aura_filters.DEBUFF_ONLY),
+    ):
+        trigger = lua.table_from({"debuffType": kind})
+        if {k for k in aura_filters.FLAGS if not display.FilterApplies(k, trigger)} != excluded:
+            raise RuntimeError(f"Aura flag restrictions differ for {kind}")
+
+    match = TotalDuration(operator="=", seconds=27)
+    for polarity, filters, native, candidates in (
+        (
+            "debuff",
+            AuraFilters(
+                # Lua serializes a set of keys and can change their order.
+                include_dispel_types=("Curse", "Bleed"),
+                exclude_dispel_types=("Poison",),
+                aura_flags={"isBossAura": False, "CROWD_CONTROL": True, "RAID_IN_COMBAT": False},
+            ),
+            "HARMFUL|CROWD_CONTROL|!RAID_IN_COMBAT",
+            {
+                "includeDispelTypes": {"Bleed": True, "Curse": True},
+                "excludeDispelTypes": {"Poison": True},
+                "isBossAura": False,
+            },
+        ),
+        (
+            "buff",
+            AuraFilters(
+                include_dispel_types=("Enrage",),
+                aura_flags={"isFromPlayerOrPlayerPet": True, "CANCELABLE": False},
+            ),
+            "HELPFUL|PLAYER|!CANCELABLE",
+            {"includeDispelTypes": {"": True}, "isFromPlayerOrPlayerPet": True},
+        ),
+    ):
+        source_icon = spell_icon(
+            None, 1234321, target=False, own_only=polarity == "buff", aura_type=polarity
+        )
+        proposal = Proposal(
+            base_revision=0,
+            operations=(
+                SetDuration(op="set_duration", match_by_duration=match),
+                SetAuraFilters(op="set_aura_filters", aura_filters=filters),
+            ),
+        )
+        edited = History.start(source_icon).apply(proposal).current
+        saved = harness.check_import(edited.paste)
+        verify_reexport(edited, History.start(saved).current)
+        harness.check_total_duration(
+            saved, match.operator, match.seconds, native, lua.table_from(candidates, recursive=True)
+        )
 
 
 def main() -> None:
@@ -253,6 +452,16 @@ def main() -> None:
         harness.check_paladin(paste)
         harness.check_paladin(harness.check_import(paste))
     print("Verified Paladin tracker layout, text bindings and spell filters")
+    for name, ids in PACK.judgements.items():
+        own = History.start(judgement_icon(name))
+        any_caster = own.apply(
+            Proposal(base_revision=0, operations=(Caster(op="set_caster", caster="any"),))
+        )
+        for draft, mine in ((own, True), (any_caster, False)):
+            saved = harness.check_import(draft.current.paste)
+            harness.check_judgement(saved, name, lua.table_from(list(ids)), mine)
+            History.start(saved)
+    print("Verified individual Judgement effect IDs for own and all casters")
     proposal = Proposal(
         base_revision=0,
         operations=(
@@ -306,6 +515,7 @@ def main() -> None:
     converted = convert(group, *approved)
     if harness.check_conversion(harness.check_import(converted.paste)) != 2:
         raise RuntimeError("Expected two rebuilt buff icons")
+    _verify_cooldown_conversion(lua, harness)
     nested = inspect(harness.nested_example(seal_tracker(), "AGnestfix01"))
     review = assess(nested)
     sub = next(f for f in review.findings[1:] if f.container)
@@ -321,17 +531,24 @@ def main() -> None:
     converted = convert(mixed, picks, review.review_id)
     if harness.check_conversion(harness.check_import(converted.paste), True) != 2:
         raise RuntimeError("Expected a kept and a rebuilt Modern icon")
-    for key, spell_id, target, mine in (
-        ("paladin/Blessing of Might", None, False, False),
-        ("warlock/Corruption", None, True, True),
-        ("paladin/Righteous Fury", None, False, True),
-        (None, 1234321, True, False),
+    for key, spell_id, target, mine, polarity in (
+        ("paladin/Blessing of Might", None, False, False, "buff"),
+        ("warlock/Corruption", None, True, True, "debuff"),
+        ("paladin/Righteous Fury", None, False, True, "buff"),
+        (None, 1234321, True, False, "debuff"),
+        (None, 25771, False, False, "debuff"),
+        (None, 11196, False, True, "debuff"),
+        (None, 8733, True, False, "buff"),
     ):
-        made = spell_icon(key, spell_id, target=target, own_only=mine)
+        made = spell_icon(key, spell_id, target=target, own_only=mine, aura_type=polarity)
         ids = by_key()[key].ids if key else (spell_id,)
         for paste in (made, harness.check_import(made)):
             harness.check_spell(
-                paste, lua.table_from(list(ids)), "target" if target else "player", mine
+                paste,
+                lua.table_from(list(ids)),
+                "target" if target else "player",
+                mine,
+                "HARMFUL" if polarity == "debuff" else "HELPFUL",
             )
     print("Verified any-spell icons for ranked, single and exact IDs on both units")
     private = Path(".local/m2/fa-mixed.txt")
@@ -351,6 +568,31 @@ def main() -> None:
                 paste, lua.table_from(COOLDOWN_REFERENCE), min(ids), COOLDOWN_SHOW[show]
             )
     print("Verified cooldown icons import unchanged with the reference cooldown trigger")
+    for paste, properties in (
+        (cooldown_icon(*resolve_spell("paladin/Judgement")), {"zoom": 0.2, "cooldownEdge": True}),
+        (rejuvenation(), {"zoom": 0.35, "cooldownSwipe": False}),
+    ):
+        native = SetProperties(op="set_properties", properties=properties)
+        edited = History.start(paste).apply(Proposal(base_revision=0, operations=(native,)))
+        saved = History.start(harness.check_import(edited.current.paste)).current
+        verify_reexport(edited.current, saved)
+        row = as_table(saved.original["d"])
+        if any(not equal(row[key], value) for key, value in properties.items()):
+            raise RuntimeError("A native icon property changed during Lua import")
+    print("Verified native zoom, edge and swipe settings after Lua import and re-export")
+    _verify_native_builder(harness, args.fetch)
+    for operator in ("=", "<=", ">="):
+        match = TotalDuration(operator=operator, seconds=23.5)
+        history = History.start(rejuvenation()).apply(
+            Proposal(
+                base_revision=0,
+                operations=(SetDuration(op="set_duration", match_by_duration=match),),
+            )
+        )
+        harness.check_total_duration(history.current.paste, operator, match.seconds)
+    print("Verified native total-duration matching and absence of spell filters with pinned FA")
+    _verify_aura_filters(lua, harness)
+    print("Verified dispel types and aura flags combined with total duration after Lua re-export")
     buff = AddAura(op="add_aura", spell="paladin/Blessing of Might")
     cooldown = AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown", show="ready")
     reordered = 0
@@ -370,14 +612,7 @@ def main() -> None:
         made = [d for d in grown.displays if d.name.startswith("Judgement cooldown")][0]
         row = next(n.data for n in nodes(grown) if n.display.name == made.name)
         harness.check_cooldown(
-            encode(
-                {
-                    "m": "d",
-                    "v": 1421,
-                    "s": grown.addon_version,
-                    "d": {k: v for k, v in row.items() if k != "parent"},
-                }
-            ),
+            _standalone(row, grown.addon_version),
             lua.table_from(COOLDOWN_REFERENCE),
             row["triggers"][1]["trigger"]["spellName"],
             "showOnReady",
@@ -403,6 +638,18 @@ def main() -> None:
     tracker = seal_tracker()
     once = History.start(tracker).apply(Proposal(base_revision=0, operations=(cooldown,)))
     harness.check_update(tracker, once.current.paste)
+    renamed = History.start(tracker).apply(
+        Proposal(
+            base_revision=0,
+            operations=(
+                Rename(op="rename", display_name="Paladin reminders"),
+                Rename(op="rename", target="node_2", display_name="My seal"),
+                Rename(op="rename", target="node_3", display_name="Target debuffs"),
+            ),
+        )
+    )
+    harness.check_update(tracker, renamed.current.paste, True)
+    print("Verified renamed groups and children retain UIDs and links in the FA update dialog")
     print("Verified added buff and cooldown icons and a row layout in flat, nested and new groups")
     print("Verified a grown group imports as an update, and a new HUD beside a same-named aura")
     print(f"Verified {reordered} reordered groups import (groups with subgroups are refused)")

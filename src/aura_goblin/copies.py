@@ -10,13 +10,13 @@ display's UID. A frame target that names a display inside the export is rewritte
 its frame type, so a copy never points back at the original.
 """
 
-import secrets
 from collections.abc import Iterator, Mapping
 
-from .codec import ALPHABET, encode
+from .codec import encode
 from .custom_code import findings
 from .document import Document, inspect
 from .editing import as_table
+from .layouts import fresh_uid
 from .serialization import AuraError, MutableTable, Table, Value, equal
 from .validation import digits
 
@@ -200,18 +200,36 @@ def _mentioned(doc: Document) -> set[str]:
     return mentioned
 
 
+def reserved_names(doc: Document) -> set[str]:
+    return {d.name for d in doc.displays} | _mentioned(doc)
+
+
+def rename_displays(doc: Document, changes: Mapping[str, str]) -> Document:
+    """Rename in one pass, allowing swaps while keeping external frame targets external."""
+    names, uids = _identity(doc)
+    mapping = {name: changes.get(name, name) for name in names}
+    if len(set(mapping.values())) != len(names):
+        raise AuraError("Choose a unique ForeverAuras name for each display.")
+    if set(mapping.values()) & (_mentioned(doc) - set(names)):
+        raise AuraError("An external display already uses that name.")
+    if all(old == new for old, new in mapping.items()):
+        return doc
+    identity = {uid: uid for uid in uids}
+    result = inspect(encode(rename(doc.original, mapping, identity)))
+    reverse = {new: old for old, new in mapping.items()}
+    if not equal(rename(result.original, reverse, identity), doc.original):
+        raise AuraError("The rename changed more than names and references.")
+    return result
+
+
 def make_copy(doc: Document) -> Document:
     if next(findings(doc), None):
         raise AuraError("Custom code could refer to the original by name. Copying is blocked.")
     names, uids = _identity(doc)
     taken = set(names) | _mentioned(doc)
     new_names = {name: _fresh_name(name, taken) for name in names}
-    new_uids: dict[str, str] = {}
-    for uid in uids:
-        fresh = uid
-        while fresh in uids or fresh in new_uids.values():
-            fresh = "".join(secrets.choice(ALPHABET) for _ in range(11))
-        new_uids[uid] = fresh
+    taken_uids = set(uids)
+    new_uids = {uid: fresh_uid(taken_uids) for uid in uids}
     result = inspect(encode(rename(doc.original, new_names, new_uids)))
     restored = restore(doc, result)
     if restored is None or not equal(restored.original, doc.original):

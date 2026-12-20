@@ -11,23 +11,26 @@ from contextlib import asynccontextmanager, closing, contextmanager, suppress
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
+from pydantic_ai.exceptions import OutputRetriesExceeded
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import budget, inference
+from . import agent_tracing, budget, catalogue, gamedata, inference, monitoring, repair, traces
 from .compatibility import PACK, Pack
 from .conversion import ConvertRequest
-from .diagnostics import MAX_FINDINGS, Report
+from .design import Create, Edit, Extend, compile_design
+from .diagnostics import MAX_FINDINGS, Report, client_checks
 from .imports import ImportRunner, WorkerBusy, WorkerUnavailable
 from .serialization import AuraError
-from .spells import catalog
+from .spells import catalog, effect_names
+from .spells import resolve as resolve_spell
 from .throttle import Admission
-from .validation import Digest
-from .workspace import Decision, Input, Message, Navigate, Revision, Start, Turn, View, Workspace
+from .validation import Digest, NodeId
+from .workspace import Allowance, Decision, Input, Navigate, Revision, Start, Turn, View, Workspace
 
 TTL = 86400
 TURN_TIMEOUT = 45
@@ -40,6 +43,7 @@ class SpellOption(BaseModel):
     label: str
     player_class: str
     ranks: int
+    effects: tuple[str, ...]
 
 
 class Inspection(Input):
@@ -51,6 +55,12 @@ class Rebuild(Inspection):
     approved_paths: list[str] = Field(min_length=1, max_length=MAX_FINDINGS)
 
 
+class Customize(Revision):
+    catalogue_id: str
+    selected_node: NodeId | None = None
+    design: Edit | Extend | Create = Field(discriminator="type")
+
+
 class Export(BaseModel):
     paste: str
     revision: int
@@ -60,9 +70,12 @@ class Export(BaseModel):
 
 
 class Store:
-    def __init__(self, path: Path, assistant: inference.Assistant | None):
+    def __init__(
+        self, path: Path, assistant: inference.Assistant | None, *, local_development: bool = False
+    ):
         self.assistant = assistant
-        self.limits = budget.Budget.from_env()
+        self.local_development = local_development
+        self.limits = budget.Budget.from_env(path)
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(path)) as db:
@@ -79,6 +92,7 @@ class Store:
                 );
             """)
             db.executescript(budget.SCHEMA)
+            db.executescript(traces.SCHEMA)
         self.cleanup()
 
     @contextmanager
@@ -95,7 +109,13 @@ class Store:
 
     def view(self, db: sqlite3.Connection, owner: str, state: Workspace, sid: str) -> View:
         view = state.view(sid)
-        return self.limits.annotate(db, owner, view) if self.assistant else view
+        view.langsmith = monitoring.destination() is not None
+        view.langsmith_auto = view.langsmith and self.local_development
+        view.feedback_turn = traces.latest(db, sid)
+        view.flagged = traces.flagged(db, sid, view.feedback_turn)
+        if self.assistant:
+            return view.model_copy(update=self.limits.allowance(db, owner).model_dump())
+        return view
 
     def create(self, owner: str, state: Workspace) -> View:
         sid = secrets.token_urlsafe(24)
@@ -163,71 +183,124 @@ class Store:
             if turn.base_revision != state.revision:
                 raise HTTPException(409, "Reload to see the current revision.")
             text = state.validate_turn(turn)
-            if any(answer.label == text for answer in state.choices):
+            if state.choice(turn, text):
                 # A one-click answer runs locally, without spending tokens.
                 state.turn(turn)
                 return self.view(db, owner, state, sid)
-            state.choices = []
-            state.select(turn.selected_node)
+            snapshot = state.model_dump_json()
+            # Drop old choices by assignment before deep-copying the trial. Their
+            # immutable native-property maps cannot be pickled by deepcopy.
+            draft = state.model_copy()
+            draft.clear_choices()
+            draft.select(turn.selected_node)
             if self.assistant is None:
                 raise HTTPException(503, "DeepSeek is offline. Use local commands.")
-            prompt = inference.context(state, text)
+            prompt = inference.context(draft, text)
             charge = self.limits.reserve(db, owner, sid)
             if charge is None:
                 raise HTTPException(
-                    429, "Insufficient allowance. Resets at 00:00 UTC. Use local commands."
+                    429,
+                    "Out of credits for another DeepSeek request. Daily limits reset at 00:00 UTC. Local commands still work.",
                 )
+            _, can_extend = self.limits.balance(db, owner, budget.day(), inference.FOLLOWUP)
 
-        # No SQLite transaction is held while waiting for the provider.
+        def current(db: sqlite3.Connection) -> bool:
+            now = time.time()
+            return (
+                db.execute(
+                    """SELECT 1 FROM flights JOIN sessions ON sessions.id=flights.session
+                   WHERE session=? AND charge=? AND flights.expires>? AND sessions.expires>?
+                   AND owner=? AND state=?""",
+                    (sid, charge, now, now, owner, snapshot),
+                ).fetchone()
+                is not None
+            )
+
+        def reserve_followup() -> bool:
+            with self.transaction() as db:
+                return current(db) and self.limits.extend(db, owner, sid, charge)
+
+        async def connected() -> bool:
+            return not await request.is_disconnected()
+
         started = time.monotonic()
-        result = None
-        disconnected = False
+        attempt = repair.Attempt()
+        completed = None
+        view = None
         outcome = "unavailable"
+        failure: Exception | None = None
+        trace = traces.capture(turn, local=self.local_development)
+        collector = agent_tracing.current.set(trace)
+        token = inference.lookup_reservation.set(reserve_followup if can_extend else False)
         try:
             async with asyncio.timeout(TURN_TIMEOUT):
-                result = await self.assistant.respond(prompt)
-                outcome = result.reply.kind
-            disconnected = await request.is_disconnected()
+                candidate = await attempt.run(self.assistant, draft, prompt, connected)
+                if not await connected():
+                    raise repair.Outdated("This turn expired. Reload to continue.")
+                completed = candidate
         except Exception as exc:
             # SDK errors can contain the full prompt, response or request headers.
-            outcome = type(exc).__name__
+            failure = exc
+            if isinstance(exc, TimeoutError):
+                outcome = "timeout"
+            elif isinstance(exc, (AuraError, ValidationError, OutputRetriesExceeded)):
+                outcome = "invalid"
         finally:
+            agent_tracing.current.reset(collector)
+            inference.lookup_reservation.reset(token)
+            result = attempt.usage
+            # Verify ownership, revision and flight, settle both requests and publish
+            # the reviewed draft atomically. No write lock spans a provider call.
             with self.transaction() as db:
-                active = db.execute(
-                    "SELECT 1 FROM flights WHERE session=? AND charge=?", (sid, charge)
-                ).fetchone()
+                active = current(db)
                 self.limits.finish(db, charge, result)
+                if not active:
+                    outcome = "expired"
+                elif completed is not None and isinstance(result, inference.Result):
+                    outcome = result.reply.kind
+                    db.execute(
+                        "UPDATE sessions SET state=?,expires=? WHERE id=?",
+                        (completed.model_dump_json(), time.time() + TTL, sid),
+                    )
+                traces.record(
+                    db,
+                    sid,
+                    turn,
+                    result=result,
+                    outcome=outcome,
+                    seconds=time.monotonic() - started,
+                    repair=attempt.repaired,
+                    trace=trace,
+                )
+                if active and completed is not None:
+                    view = self.view(db, owner, completed, sid)
             log.info(
-                "model=%s outcome=%s seconds=%.2f tokens=%s usd=%s",
+                "model=%s outcome=%s error=%s repair=%s seconds=%.2f tokens=%s usd=%s",
                 inference.MODEL,
                 outcome,
+                type(failure).__name__ if failure else None,
+                attempt.repaired,
                 time.monotonic() - started,
                 result.tokens if result else None,
                 result.cost if result else None,
             )
-        if not active or disconnected:
+        if not active or isinstance(failure, repair.Outdated):
             raise HTTPException(409, "This turn expired. Reload to continue.")
-        if result is None:
+        if isinstance(failure, (AuraError, ValidationError)):
+            raise failure
+        if view is None:
             raise HTTPException(
                 503,
                 "DeepSeek could not answer. Retry or use local commands. Your icon is unchanged.",
             )
-        with self.session(sid, request) as (db, state):
-            self.check_idle(db, sid)
-            if state.revision != turn.base_revision or state.pending:
-                raise HTTPException(409, "The draft changed. Reload to continue.")
-            reply = result.reply
-            state.messages.append(Message(role="user", text=text))
-            if isinstance(reply, inference.Propose) and reply.base_revision != state.revision:
-                raise HTTPException(409, "DeepSeek returned an outdated proposal. Retry.")
-            inference.handle_reply(state, prompt, reply)
-            state.ai_history = (state.ai_history + state.messages[-2:])[-4:]
-            return self.view(db, owner, state, sid)
+        return view
 
 
-def create_app(path: Path | None = None) -> FastAPI:
+def create_app(path: Path | None = None, *, local_development: bool = False) -> FastAPI:
     store = Store(
-        path or Path(os.getenv("AURAGOBLIN_DB", ".local/sessions.db")), inference.configured()
+        path or Path(os.getenv("AURAGOBLIN_DB", ".local/sessions.db")),
+        inference.configured(),
+        local_development=local_development,
     )
 
     imports = ImportRunner(int(os.getenv("AURAGOBLIN_IMPORT_WORKERS", "2")))
@@ -237,15 +310,24 @@ def create_app(path: Path | None = None) -> FastAPI:
             await asyncio.sleep(900)
             await asyncio.to_thread(store.cleanup)
 
+    async def deliver() -> None:
+        while True:
+            await asyncio.sleep(30)
+            with suppress(OSError, sqlite3.Error, ValueError):
+                await asyncio.to_thread(traces.flush, store.path)
+                await asyncio.to_thread(monitoring.flush, store.path)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncGenerator[None]:
         task = asyncio.create_task(cleanup())
+        sender = asyncio.create_task(deliver())
         try:
             yield
         finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            for worker in (task, sender):
+                worker.cancel()
+                with suppress(asyncio.CancelledError):
+                    await worker
 
     app = FastAPI(title="AuraGoblin", lifespan=lifespan)
     app.add_middleware(Admission)
@@ -295,6 +377,7 @@ def create_app(path: Path | None = None) -> FastAPI:
                 label=spell.label,
                 player_class=spell.player_class,
                 ranks=len(spell.ids),
+                effects=effect_names(spell.key),
             )
             for spell in catalog().spells
         ]
@@ -324,7 +407,7 @@ def create_app(path: Path | None = None) -> FastAPI:
         result = imports.convert(data)
         checked = imports.check(result.paste)
         if not checked.normalized:
-            raise AuraError("The converted group failed inspection. Nothing was created.")
+            raise AuraError("The converted copy failed inspection. Nothing was created.")
         draft = Workspace.start(Start(mode="edit", paste=checked.normalized))
         draft.converted = True
         draft.omitted, draft.rebuilt = list(result.omitted), list(result.rebuilt)
@@ -363,11 +446,81 @@ def create_app(path: Path | None = None) -> FastAPI:
         with store.session(sid, request) as (db, state):
             return store.view(db, request.cookies[COOKIE], state, sid)
 
+    @app.get("/sessions/{sid}/allowance")
+    def allowance(sid: str, request: Request) -> Allowance:
+        # Rechecking credit must not refresh session expiry or overwrite a draft.
+        owner = request.cookies.get(COOKIE)
+        with closing(sqlite3.connect(store.path, timeout=10)) as db:
+            if (
+                not owner
+                or not db.execute(
+                    "SELECT 1 FROM sessions WHERE id=? AND owner=? AND expires>?",
+                    (sid, owner, time.time()),
+                ).fetchone()
+            ):
+                raise HTTPException(404, "Session not found or expired.")
+            return store.limits.allowance(db, owner) if store.assistant else Allowance()
+
     @app.post("/sessions/{sid}/turns")
     async def turns(sid: str, data: Turn, request: Request) -> View:
         if data.assisted:
             return await store.assisted(sid, request, data)
         return store.change(sid, request, data)
+
+    @app.get("/catalogue/icon")
+    def icon_schema() -> dict[str, object]:
+        return {
+            "id": catalogue.ID,
+            "schema": catalogue.schema(),
+            "load": catalogue.load_schema(),
+            "displays": catalogue.displays(),
+            "slots": {i: catalogue.slot_label(i) for i in catalogue.equipment_slots()},
+            "game_build": gamedata.current().build,
+            "item_release": gamedata.current().release,
+        }
+
+    @app.get("/catalogue/game")
+    def game_search(
+        kind: gamedata.SearchKind, q: str = Query(min_length=1, max_length=80)
+    ) -> dict[str, object]:
+        db = gamedata.current()
+        return {
+            "build": db.build,
+            "matches": [hit.record() for hit in db.search(kind, [q], limit=24)],
+        }
+
+    @app.post("/sessions/{sid}/customize")
+    def customize(sid: str, data: Customize, request: Request) -> View:
+        with store.session(sid, request) as (db, state):
+            store.check_idle(db, sid)
+            if (
+                state.pending
+                or data.base_revision != state.revision
+                or data.catalogue_id != catalogue.ID
+            ):
+                raise HTTPException(409, "Reload the current draft before editing.")
+            if isinstance(data.design, Create) != state.empty:
+                raise HTTPException(409, "Choose an existing display or start a new draft.")
+            if isinstance(data.design, Edit):
+                state.select(data.design.target)
+            elif isinstance(data.design, Extend) and data.selected_node:
+                state.select(data.selected_node)
+            state.clear_choices()
+            spells: set[str] = set()
+            if isinstance(data.design, Create | Extend):
+                for member in data.design.icons:
+                    if member.spell:
+                        resolve_spell(member.spell)
+                        spells.add(member.spell)
+            state.propose(compile_design(data.design, state.revision, spells, state.layout))
+            return store.view(db, request.cookies[COOKIE], state, sid)
+
+    @app.post("/sessions/{sid}/feedback")
+    def feedback(sid: str, data: traces.Feedback, request: Request) -> View:
+        with store.session(sid, request) as (db, state):
+            if not traces.flag(db, sid, data):
+                raise HTTPException(409, "This response is unavailable or already reported.")
+            return store.view(db, request.cookies[COOKIE], state, sid)
 
     @app.post("/sessions/{sid}/decisions")
     def decisions(sid: str, data: Decision, request: Request) -> View:
@@ -392,7 +545,12 @@ def create_app(path: Path | None = None) -> FastAPI:
                 else "This is a separate copy. Your original stays unchanged."
                 if state.mode == "edit"
                 else "Review the new icon before importing.",
-                instructions="Out of combat, open /fa, choose Import, paste and review the icon.",
+                instructions=" ".join(
+                    (
+                        "Out of combat, open /fa, choose Import, paste and review the displays.",
+                        *client_checks(state.document()),
+                    )
+                ),
             )
 
     @app.delete("/sessions/{sid}", status_code=204)

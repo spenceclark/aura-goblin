@@ -126,7 +126,7 @@ def _command(phrase: str, target: str) -> Operation | None:
                     label=None if kind in ("name", "spell name") else visible,
                 )
         case _:
-            pass
+            pass  # Fall through to exact phrases.
     match phrase:
         case "active only" | "while active":
             return Visibility(op="set_visibility", target=target, mode="active")

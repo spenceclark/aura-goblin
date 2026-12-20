@@ -1,19 +1,22 @@
-"""Revision history for standalone icons and groups."""
+"""Revision history for standalone displays and groups."""
 
 from dataclasses import dataclass
 from typing import Literal
 
 from .codec import encode
 from .compatibility import PACK
-from .copies import external_anchors, is_copy, make_copy, restore
+from .copies import external_anchors, is_copy, make_copy, rename_displays, restore
 from .document import GROUPS, Document, inspect
 from .editing import (
     DEFAULT_POSITION,
     AddAura,
     Arrange,
     MakeCopy,
+    Operation,
     Proposal,
+    Rename,
     Reorder,
+    SetItemSource,
     TrackCooldown,
     TrackSpell,
     apply_icon,
@@ -21,7 +24,16 @@ from .editing import (
     same_displays,
     validate_icon,
 )
-from .groups import apply_group, compare_nodes, is_group, resolve, validate_group
+from .groups import (
+    apply_scoped,
+    compare_nodes,
+    geometry_only,
+    is_group,
+    nodes,
+    resolve,
+    validate_group,
+    validate_standalone,
+)
 from .hud import add_aura, added, arrange, new_member, reorder, reordered
 from .serialization import AuraError
 
@@ -30,19 +42,39 @@ def validate_document(doc: Document) -> None:
     if is_group(doc):
         validate_group(doc)
     else:
-        validate_icon(doc)
+        validate_standalone(doc)
 
 
 def create_document(proposal: Proposal) -> Document:
-    """Build the first requested icon directly, then apply settings and any siblings."""
+    """Build the first requested display directly, then apply settings and any siblings."""
+    if proposal.member_targets or any(isinstance(op, SetItemSource) for op in proposal.operations):
+        raise AuraError("Select an existing item or slot timer before changing its source.")
     first, *rest = proposal.operations
     if isinstance(first, TrackSpell):
-        member = AddAura(op="add_aura", spell=first.spell, unit=first.unit, caster=first.caster)
+        member = AddAura(
+            op="add_aura",
+            spell=first.spell,
+            match_by_duration=first.match_by_duration,
+            effect=first.effect,
+            aura_type=first.aura_type,
+            unit=first.unit,
+            caster=first.caster,
+            display=first.display,
+        )
     elif isinstance(first, TrackCooldown):
-        member = AddAura(op="add_aura", spell=first.spell, kind="cooldown", show=first.show)
+        member = AddAura(
+            op="add_aura",
+            spell=first.spell,
+            source=first.source,
+            kind="cooldown",
+            show=first.show,
+            activation=first.activation,
+            inventory_count=first.inventory_count,
+            display=first.display,
+        )
     else:
         raise AuraError("Describe an icon or HUD to create first.")
-    icon = new_member(member)
+    icon = new_member(member.model_copy(update={"display_name": first.display_name}))
     icon["xOffset"], icon["yOffset"] = DEFAULT_POSITION.x, DEFAULT_POSITION.y
     doc = inspect(encode({"m": "d", "v": 1421, "s": PACK.addon, "d": icon}))
     validate_icon(doc)
@@ -52,6 +84,33 @@ def create_document(proposal: Proposal) -> Document:
 
 
 def apply(doc: Document, proposal: Proposal) -> Document:
+    if doc.newer_schema and any(
+        isinstance(op, AddAura | Arrange | Reorder | MakeCopy | TrackSpell | TrackCooldown | Rename)
+        for op in proposal.operations
+    ):
+        raise AuraError(
+            "This schema supports edits to existing displays only. "
+            "Structure and identities must stay unchanged."
+        )
+    renames = [op for op in proposal.operations if isinstance(op, Rename)]
+    if renames:
+        validate_document(doc)
+        changes = {resolve(doc, op.target).display.name: op.display_name for op in renames}
+        if len(changes) != len(renames):
+            raise AuraError("Choose one name per display.")
+        doc = rename_displays(doc, changes)
+        validate_document(doc)
+        remaining = tuple(op for op in proposal.operations if not isinstance(op, Rename))
+        if not remaining:
+            return doc
+        targets = tuple(
+            t for t in proposal.member_targets if any(op.target == t for op in remaining)
+        )
+        proposal = Proposal(
+            base_revision=proposal.base_revision, operations=remaining, member_targets=targets
+        )
+    if proposal.member_targets:
+        return _revise(doc, proposal)
     structural = [op for op in proposal.operations if isinstance(op, AddAura | Arrange | Reorder)]
     if structural:
         # New icons in order, then at most one arrangement. A single icon may be edited
@@ -92,9 +151,36 @@ def apply(doc: Document, proposal: Proposal) -> Document:
         result = make_copy(doc)
         validate_document(result)
         return result
-    if is_group(doc):
-        return apply_group(doc, proposal.operations)
+    if is_group(doc) or geometry_only(doc):
+        return apply_scoped(doc, proposal.operations)
     return apply_icon(doc, proposal.operations)
+
+
+def _revise(doc: Document, proposal: Proposal) -> Document:
+    """Check member edits against stable IDs before any additions. Publish only the final copy."""
+    if not is_group(doc):
+        raise AuraError("Select a group to revise its members.")
+    edits: dict[str, list[Operation]] = {}
+    additions: list[Operation] = []
+    for op in proposal.operations:
+        if isinstance(op, AddAura | Arrange):
+            additions.append(op)
+        elif additions or isinstance(op, TrackSpell | TrackCooldown | Reorder | MakeCopy):
+            raise AuraError("Revise existing members first, then append and arrange.")
+        else:
+            member = resolve(doc, op.target)
+            if not member.position:
+                raise AuraError("Choose a member of the group.")
+            edits.setdefault(member.id, []).append(op)
+    if tuple(edits) != proposal.member_targets:
+        raise AuraError("The selected members changed. Review the group again.")
+    for changes in edits.values():
+        doc = apply_scoped(doc, tuple(changes))
+    if additions:
+        doc = apply(
+            doc, Proposal(base_revision=proposal.base_revision, operations=tuple(additions))
+        )
+    return doc
 
 
 def compare(before: Document, after: Document, *, undo: bool = False) -> tuple[str, ...]:
@@ -102,11 +188,25 @@ def compare(before: Document, after: Document, *, undo: bool = False) -> tuple[s
 
     With undo, `after` is the earlier revision, so a copy is being taken back.
     """
+    # Align names by UID before checking structure and settings. Use the larger tree's
+    # names so a newly added member can reuse a name freed in this same revision.
+    smaller, larger = (after, before) if undo else (before, after)
+    by_uid = {d.uid: d.name for d in larger.displays if d.uid}
+    changes = {
+        d.name: by_uid[d.uid]
+        for d in smaller.displays
+        if d.uid in by_uid and d.name != by_uid[d.uid]
+    }
+    if changes:
+        aligned = rename_displays(smaller, changes)
+        renamed = tuple(f"{n.label} renamed." for n in nodes(smaller) if n.display.name in changes)
+        settings = compare(before, aligned, undo=True) if undo else compare(aligned, after)
+        return settings + renamed
     prefix: tuple[str, ...] = ()
     if not undo and (grown := added(before, after)) is not None:
         return grown
-    if undo and added(after, before) is not None:
-        return ("Took back the added display.",)
+    if undo and (restored_members := added(after, before, undo=True)) is not None:
+        return restored_members
     if (moved := reordered(before, after)) is not None:
         return moved
     if not same_displays(before, after):
@@ -130,7 +230,7 @@ def compare(before: Document, after: Document, *, undo: bool = False) -> tuple[s
                 "Some displays stay anchored to displays outside this export. Check them in game.",
             )
         after = restored
-    if is_group(before):
+    if is_group(before) or geometry_only(before):
         return prefix + compare_nodes(before, after)
     return prefix + review(before, after)
 

@@ -1,34 +1,18 @@
-"""Experimental player buff icons with a five-second expiry glow."""
+"""Modern aura layouts and the Druid example recipes."""
 
-import secrets
-
-from .codec import ALPHABET, encode
+from . import layouts
 from .compatibility import PACK
-from .document import inspect
+from .duration import TotalDuration
 from .serialization import MutableTable, Table
-
-# SecretAuraRanks.lua, Druid / Rejuvenation. Same-name client matches include
-# extra spells outside the player rank family.
-_REJUVENATION_RANKS = PACK.ranks["Rejuvenation"]
+from .validation import AuraType
 
 
 def rejuvenation() -> str:
-    return expiry_icon("Rejuvenation", "DRUID", _REJUVENATION_RANKS, own_only=True)
+    return expiry_icon("Rejuvenation", "DRUID", PACK.ranks["Rejuvenation"], own_only=True)
 
 
 def moonfire() -> str:
-    # SecretAuraRanks.lua, Druid / Moonfire
-    return expiry_icon(
-        "Moonfire",
-        "DRUID",
-        PACK.ranks["Moonfire"],
-        own_only=True,
-        target=True,
-    )
-
-
-def slice_and_dice() -> str:
-    return expiry_icon("Slice and Dice", "ROGUE", (5171, 6774))
+    return expiry_icon("Moonfire", "DRUID", PACK.ranks["Moonfire"], own_only=True, target=True)
 
 
 def expiry_icon(
@@ -38,17 +22,24 @@ def expiry_icon(
     *,
     own_only: bool = False,
     target: bool = False,
+    aura_type: AuraType | None = None,
+    match_by_duration: TotalDuration | None = None,
 ) -> str:
-    uid = "".join(secrets.choice(ALPHABET) for _ in range(11))
+    # Legacy callers did not specify polarity.
+    aura_type = aura_type or ("debuff" if target else "buff")
     trigger: MutableTable = {
         "type": "secretAura",
         "unit": "target" if target else "player",
-        "debuffType": "HARMFUL" if target else "HELPFUL",
+        "debuffType": "HARMFUL" if aura_type == "debuff" else "HELPFUL",
         "secretShowOn": "showOnActive",
         "secretUseSpellIDs": True,
         "useExactSpellId": True,
         "auraspellids": {i: str(spell_id) for i, spell_id in enumerate(ranks, 1)},
     }
+    if match_by_duration:
+        if ranks:
+            raise ValueError("Choose spell matching or total duration.")
+        trigger.update(match_by_duration.fields())
     if own_only:
         trigger["nativeFilters"] = {"PLAYER": True}
     regions: Table = {
@@ -57,24 +48,7 @@ def expiry_icon(
     }
     glow = next(i for i, part in regions.items() if part["type"] == "subglow")
     icon: Table = {
-        "id": f"{name} • AuraGoblin",
-        "uid": uid,
-        "internalVersion": PACK.schema_version,
-        "tocversion": PACK.interface,
-        "regionType": "icon",
-        "icon": True,
-        "iconSource": -1,
-        "cooldown": True,
-        "width": 48,
-        "height": 48,
-        "anchorFrameType": "SCREEN",
-        "anchorPoint": "CENTER",
-        "selfPoint": "CENTER",
-        "xOffset": 0,
-        "yOffset": -80,
-        "load": {"use_class": True, "class": {"single": player_class, "multi": {}}}
-        if player_class
-        else {},
+        **layouts.icon(name, player_class),
         "triggers": {1: {"trigger": trigger, "untrigger": {}}, "activeTriggerMode": 1},
         "subRegions": regions,
         "conditions": {
@@ -83,16 +57,7 @@ def expiry_icon(
                 "changes": {1: {"property": f"sub.{glow}.glow", "value": True}},
             },
         },
-        "actions": {"init": {}, "start": {}, "finish": {}},
-        "animation": {
-            "start": {"type": "none"},
-            "main": {"type": "none"},
-            "finish": {"type": "none"},
-        },
-        "information": {},
         # Otherwise MigrateAppearance rebuilds legacy elements and drops the glow.
         "blizzardAuraDisplay": {"sharedDisplay": True, "maxIcons": 1},
     }
-    result = encode({"m": "d", "v": 1421, "s": PACK.addon, "d": icon})
-    inspect(result)
-    return result
+    return layouts.export_icon(icon)

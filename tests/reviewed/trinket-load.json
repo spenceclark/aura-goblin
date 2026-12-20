@@ -1,0 +1,46 @@
+{
+  "criteria": "The upper slot drives the timer. A separate count shows healing potions with no minimum. Require combat and alive, exclude mounted.",
+  "expected": "propose",
+  "item_source": {
+    "slot": 13,
+    "type": "equipment_slot"
+  },
+  "offline": {
+    "base_revision": 0,
+    "design": {
+      "icons": [
+        {
+          "inventory_count": 13446,
+          "load": {
+            "alive": true,
+            "combat": true,
+            "mounted": false
+          },
+          "show": "always",
+          "source": {
+            "slot": 13,
+            "type": "equipment_slot"
+          },
+          "type": "cooldown"
+        }
+      ],
+      "type": "create"
+    },
+    "kind": "propose"
+  },
+  "offline_queries": [
+    "Major Healing Potion"
+  ],
+  "request": "Track the cooldown of my upper trinket slot. Keep the icon visible whether on cooldown or not, but only load it in combat while I'm alive and not mounted. Show the number of Major Healing Potions in my bags on that icon, even at zero.",
+  "source": "synthetic:slot-stock-and-load",
+  "stage": "regression",
+  "summary": {
+    "inventory_count": 13446,
+    "load": {
+      "alive": true,
+      "combat": true,
+      "mounted": false
+    },
+    "show": "always"
+  }
+}

@@ -53,7 +53,7 @@ def test_nested_inspection_and_narrow_change() -> None:
 @pytest.mark.parametrize(
     "change, message",
     [
-        ({"internalVersion": 95}, "Schema 95"),
+        ({"internalVersion": -1}, "schema"),
         ({"internalVersion": True}, "schema"),
         ({"uid": "testUID000A"}, "Duplicate"),
         ({"parent": "C"}, "parent"),
