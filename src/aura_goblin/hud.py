@@ -7,12 +7,11 @@ position when a new draft's icon becomes the first member of a new group.
 
 import secrets
 
-from .candidate import expiry_icon
 from .codec import ALPHABET, encode
 from .compatibility import PACK
 from .cooldowns import cooldown_icon
 from .document import Document, inspect
-from .editing import AddAura, Arrange, as_table, recipe_of
+from .editing import AddAura, Arrange, as_table, aura_layout, recipe_of
 from .groups import SIZED, Node, is_group, node_changes, nodes, validate_group
 from .serialization import AuraError, MutableTable, Table, Value, equal
 from .spells import resolve as resolve_spell
@@ -42,14 +41,13 @@ def _unique(name: str, taken: set[str]) -> str:
 
 
 def new_member(op: AddAura) -> MutableTable:
-    label, player_class, ids = resolve_spell(op.spell)
     if op.kind == "cooldown":
+        label, player_class, ids = resolve_spell(op.spell)
         paste = cooldown_icon(label, player_class, ids, op.show)
+        row = dict(as_table(inspect(paste).original["d"]))
     else:
-        paste = expiry_icon(
-            label, player_class, ids, own_only=op.caster == "mine", target=op.unit == "target"
-        )
-    row = dict(as_table(inspect(paste).original["d"]))
+        row = dict(aura_layout(op.spell, op.unit, op.caster))
+        row["uid"] = "".join(secrets.choice(ALPHABET) for _ in range(11))
     row["xOffset"] = row["yOffset"] = 0
     return row
 

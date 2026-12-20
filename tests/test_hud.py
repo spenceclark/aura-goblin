@@ -240,7 +240,7 @@ def test_large_huds_fit_the_chat_context_and_stop_at_the_limit():
         state.propose(
             Proposal(
                 base_revision=state.revision,
-                operations=(AddAura(op="add_aura", spell="paladin/Judgement"),),
+                operations=(AddAura(op="add_aura", spell="paladin/Blessing of Might"),),
             )
         )
     text = (
@@ -279,3 +279,24 @@ def test_a_new_hud_never_repeats_a_display_name():
     propose(state, AddAura(op="add_aura", spell="paladin/Blessing of Might", unit="target"))
     names = [d.name for d in inspect(state.apply(state.proposal)).displays]
     assert len(set(names)) == len(names)
+
+
+def test_judgement_debuffs_use_the_tested_judgement_tracker():
+    from aura_goblin.editing import TrackSpell, recipe_of
+
+    state = Workspace.start(Start(mode="create", recipe="seal"))
+    propose(state, AddAura(op="add_aura", spell="paladin/Judgement", unit="target", caster="any"))
+    rows = inspect(state.apply(state.proposal)).original["c"]
+    added = rows[2]
+    assert (
+        recipe_of(added) == "judgement" and "nativeFilters" not in added["triggers"][1]["trigger"]
+    )
+    assert "20271" not in str(dict(added["triggers"][1]["trigger"]))
+    with pytest.raises(AuraError, match="not a buff on you"):
+        propose(state, AddAura(op="add_aura", spell="paladin/Judgement", unit="player"))
+    draft = Workspace.start(Start(mode="create", recipe="druid"))
+    propose(
+        draft, TrackSpell(op="track_spell", spell="paladin/Judgement", unit="target", caster="mine")
+    )
+    icon = decode(draft.apply(draft.proposal))["d"]
+    assert recipe_of(icon) == "judgement" and icon["width"] == 48

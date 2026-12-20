@@ -44,6 +44,8 @@ New aura's exact spell ID option. If several listed spells fit, Ask which one.
 Buffs other players cast on you, such as blessings, need caster any; ask when
 unclear. For when a spell can be cast again, propose track_cooldown with one listed
 key and show: cooldown (only while on cooldown), ready (only when ready) or always.
+Key paladin/Judgement as an aura means the Judgement of Light, Wisdom and other
+debuffs on the target (unit target only); it has no buff on the player.
 Mentions of a buff, debuff, on me, on target, ending, expiry or glow mean the aura.
 Ask buff/debuff or cooldown only when the request names the spell with neither;
 that question comes before any question about what happens when it ends.

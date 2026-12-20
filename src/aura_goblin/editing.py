@@ -624,25 +624,15 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
         elif isinstance(op, Visibility):
             trigger["secretShowOn"] = SHOW[op.mode]
         elif isinstance(op, TrackSpell):
-            label, player_class, ids = resolve_spell(op.spell)
-            made = as_table(
-                inspect(
-                    expiry_icon(
-                        label,
-                        player_class,
-                        ids,
-                        own_only=op.caster == "mine",
-                        target=op.unit == "target",
-                    )
-                ).original["d"]
-            )
-            if recipe_of(source) not in EXPIRY_LAYOUT:
+            made = aura_layout(op.spell, op.unit, op.caster)
+            if full_switch(source, op):
                 # Another template: start from the spell layout at the same size and place.
                 icon = {**made, **{k: source[k] for k in KEPT_ON_SWITCH}}
                 regions = dict(as_table(icon["subRegions"]))
                 late, red = effects(icon)
             fresh = dict(trigger_of(made))
-            fresh["secretShowOn"] = trigger.get("secretShowOn", "showOnActive")
+            if not full_switch(source, op):
+                fresh["secretShowOn"] = trigger.get("secretShowOn", "showOnActive")
             trigger = fresh
             icon["load"] = {**as_table(made["load"])}
             if "use_never" in as_table(source.get("load")):
@@ -737,6 +727,38 @@ def _edit_cooldown(
 
 
 EXPIRY_LAYOUT: tuple[Recipe, ...] = ("druid", "moonfire", "spell")
+# Catalog spells whose own ID is the cast, not the aura it leaves. Their aura is a tested recipe.
+RECIPE_AURAS = {"paladin/Judgement"}
+
+
+def aura_layout(spell: str, unit: str, caster: str) -> Table:
+    """The icon table for tracking a catalog spell's aura, or "id/<ID>" exactly."""
+    if spell == "paladin/Judgement":
+        if unit != "target":
+            raise AuraError(
+                "Judgement leaves debuffs on your target, not a buff on you. Track those"
+                " debuffs on your target, or Judgement's cooldown."
+            )
+        made = dict(as_table(inspect(judgement_icon()).original["d"]))
+        if caster == "any":
+            trigger = {k: v for k, v in trigger_of(made).items() if k != "nativeFilters"}
+            entries = as_table(made["triggers"])
+            made["triggers"] = {**entries, 1: {**as_table(entries[1]), "trigger": trigger}}
+        return made
+    label, player_class, ids = resolve_spell(spell)
+    paste = expiry_icon(
+        label, player_class, ids, own_only=caster == "mine", target=unit == "target"
+    )
+    return as_table(inspect(paste).original["d"])
+
+
+def full_switch(source: Table, op: Operation) -> bool:
+    """Whether tracking this spell replaces the whole layout rather than the trigger."""
+    return isinstance(op, TrackSpell) and (
+        recipe_of(source) not in EXPIRY_LAYOUT or op.spell in RECIPE_AURAS
+    )
+
+
 KEPT_ON_SWITCH = ("uid", "width", "height", "xOffset", "yOffset")
 
 
@@ -755,7 +777,7 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
                 "set_countdown": ("conditions", "subRegions", "cooldownTextDisabled"),
                 "set_red_countdown": ("conditions", "subRegions", "cooldownTextDisabled"),
                 "track_spell": ("triggers", "load", "id")
-                if recipe_of(original) in EXPIRY_LAYOUT
+                if not full_switch(original, operation)
                 else tuple(str(k) for k in (set(original) | set(updated)) - set(KEPT_ON_SWITCH)),
                 "track_cooldown": tuple(
                     str(k) for k in (set(original) | set(updated)) - set(KEPT_ON_SWITCH)
@@ -770,9 +792,7 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
         raise AuraError("Unexpected change outside the approved settings.")
     if recipe_of(original) == "cooldown" or recipe_of(updated) == "cooldown":
         return  # Cooldown icons keep only the background element; check_icon verified it.
-    if any(isinstance(op, TrackSpell) for op in operations) and (
-        recipe_of(original) not in EXPIRY_LAYOUT
-    ):
+    if any(isinstance(op, TrackSpell) and full_switch(original, op) for op in operations):
         return  # A new draft switched to the spell layout; check_icon verified the result.
     previous = as_table(original["subRegions"])
     current = as_table(updated["subRegions"])

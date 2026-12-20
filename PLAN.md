@@ -382,6 +382,11 @@ model never supplies spell IDs.
   H02 (add a cooldown to the imported seal tracker). Live run on 2026-12-20: all
   21 turns passed first time with prompt 9783006f1cc7, 92,775 tokens and USD 0.0018
   (about 4,400 tokens a turn). Open: an in-game check, removing a member, and a dynamic group option.
+  Game check on 2026-12-20: Spencer's 2-icon HUD showed a Judgement icon that
+  never appeared. It tracked 20271, the Judgement cast, as a target debuff; the
+  debuffs are Judgement of Light, Wisdom and so on. `paladin/Judgement` as an
+  aura now builds the tested Judgement tracker (target only), and the prompt
+  says so.
 - [ ] **Bars and text.**
 
 ## M3 • Public demo
