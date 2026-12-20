@@ -27,6 +27,7 @@ from .editing import (
     Proposal,
     Reorder,
     Resize,
+    Texts,
     TrackCooldown,
     TrackSpell,
     Visibility,
@@ -288,6 +289,24 @@ def interpret(text: str, target: str = "root") -> list[Operation]:
                     else 1
                     if place in ("start", "front", "first", "beginning")
                     else 24,
+                )
+            )
+        elif match := re.fullmatch(
+            r"(hide|remove|show|turn off|turn on|add back) (?:the )?"
+            r"(spell name|name|text labels?|labels?|texts?|words?)(?: texts?| labels?)?"
+            r"(?: (?:from|on) .{1,60})?",
+            phrase,
+        ):
+            show = match[1] in ("show", "turn on", "add back")
+            kind = match[2]
+            operations.append(
+                Texts(
+                    op="set_texts",
+                    target=target,
+                    name=show
+                    if kind in ("spell name", "name", "text", "texts", "word", "words")
+                    else None,
+                    label=show if kind not in ("spell name", "name") else None,
                 )
             )
         elif phrase in ("make a copy", "copy", "separate copy", "make a separate copy"):

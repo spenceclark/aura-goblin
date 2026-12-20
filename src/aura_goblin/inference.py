@@ -59,6 +59,10 @@ when asked for a Judgement debuff tracker on the target without an explicit cast
 (not a Judgement cooldown, and not one added with add_aura), ALWAYS use Ask
 to choose between your own and any Paladin's Judgements, even for an imported
 icon already configured as mine. This does not apply to unrelated edits.
+Besides the countdown, icons may show the spell name and other text labels (such
+as "YOU"); set_texts shows or hides them: name for the spell name, label for the
+others. "Remove the text", "no words" or "hide the label" mean set_texts, not the
+countdown, unless the player names the timer or countdown.
 When new_icon is true the icon settings are recipe defaults the player has not
 chosen yet. A creation request to track a buff that does not say what happens
 when it ends must Ask once whether to disappear on expiry or stay grey, even if

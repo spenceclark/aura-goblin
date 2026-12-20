@@ -75,6 +75,14 @@ class Countdown(_Operation):
     size: int | None = Field(default=None, ge=6, le=80)
 
 
+class Texts(_Operation):
+    """Show or hide an icon's spell name text and its other labels, such as "YOU"."""
+
+    op: Literal["set_texts"]
+    name: bool | None = None
+    label: bool | None = None
+
+
 class WarningColor(_Operation):
     op: Literal["set_red_countdown"]
     below_seconds: int = Field(ge=0, le=3600)
@@ -148,6 +156,7 @@ type Operation = Annotated[
     | Caster
     | Countdown
     | WarningColor
+    | Texts
     | TrackSpell
     | TrackCooldown
     | CooldownShow
@@ -303,6 +312,28 @@ def _timer_index(regions: Table) -> int | None:
         ),
         None,
     )
+
+
+def text_indices(regions: Table, kind: Literal["name", "label"]) -> list[int]:
+    """Text elements other than the countdown: the spell name (%n) or any other label."""
+    found: list[int] = []
+    for index in range(1, len(regions) + 1):
+        region = as_table(regions.get(index))
+        text = region.get("text_text")
+        if region.get("type") != "subtext" or not isinstance(text, str) or text == "%p":
+            continue
+        if ("%n" in text) == (kind == "name"):
+            found.append(index)
+    return found
+
+
+def text_shown(icon: Table, kind: Literal["name", "label"]) -> bool | None:
+    """Whether the icon shows that kind of text; None when it has none."""
+    regions = as_table(icon.get("subRegions"))
+    found = text_indices(regions, kind)
+    if not found:
+        return None
+    return any(as_table(regions[i]).get("text_visible") is True for i in found)
 
 
 def timer_size(icon: Table) -> int | None:
@@ -464,6 +495,18 @@ def recipe_of(icon: Table) -> Recipe:
         expected["conditions"] = conditions
         if "use_never" in as_table(icon.get("load")):
             expected["load"] = {**as_table(template["load"]), "use_never": never_load(icon)}
+        # Name and label texts may be shown or hidden (set_texts); nothing else about them.
+        for i, part in enumerate(parts, 1):
+            seen = regions.get(i)
+            if not isinstance(seen, Mapping):
+                continue
+            if (
+                as_table(part).get("type") == "subtext"
+                and as_table(part).get("text_text") != "%p"
+                and seen.get("text_text") == as_table(part).get("text_text")
+                and isinstance(seen.get("text_visible"), bool)
+            ):
+                parts[i - 1] = {**as_table(part), "text_visible": seen["text_visible"]}
         expected["subRegions"] = dict(enumerate(parts, 1))
         if _matches(icon, expected, "icon"):
             return recipe
@@ -595,9 +638,14 @@ def compare_icons(old: Table, new: Table) -> tuple[str, ...]:
         ("Caster", caster_label(old), caster_label(new)),
         ("Countdown", timer_label(old), timer_label(new)),
         ("Red countdown", effects(old)[1], effects(new)[1]),
+        ("Name text", text_shown(old, "name"), text_shown(new, "name")),
+        ("Label text", text_shown(old, "label"), text_shown(new, "label")),
     ):
         if left != right:
-            if label == "Red countdown":
+            if label in ("Name text", "Label text") and isinstance(right, bool):
+                what = "spell name text" if label == "Name text" else "text label"
+                changes.append(f"{'Shows' if right else 'Hid'} the {what}.")
+            elif label == "Red countdown":
                 changes.append(
                     f"Countdown turns red below {right} seconds."
                     if right
@@ -693,6 +741,20 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
             text["text_fontSize"] = timer_op.size
         regions[timer] = text
         icon["cooldownTextDisabled"] = True
+    for op in operations:
+        if isinstance(op, Texts):
+            for kind, show in (("name", op.name), ("label", op.label)):
+                if show is None:
+                    continue
+                found = text_indices(regions, kind)  # type: ignore[arg-type]
+                if not found:
+                    raise AuraError(
+                        "This icon has no spell name text."
+                        if kind == "name"
+                        else "This icon has no text label besides the countdown and name."
+                    )
+                for index in found:
+                    regions[index] = {**as_table(regions[index]), "text_visible": show}
     icon["subRegions"] = regions
     if any(isinstance(op, Glow | Visibility | Countdown | WarningColor) for op in operations):
         rules: list[Table] = []
@@ -794,6 +856,7 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
                     str(k) for k in (set(original) | set(updated)) - set(KEPT_ON_SWITCH)
                 ),
                 "set_cooldown_show": ("triggers",),
+                "set_texts": ("subRegions",),
             }[operation.op]
         )
     if not equal(
@@ -812,10 +875,24 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
         if any(isinstance(op, Countdown | WarningColor) for op in operations)
         else None
     )
-    if any(
-        key != editable_timer and not equal(value, current[key]) for key, value in previous.items()
-    ):
-        raise AuraError("An existing icon element changed unexpectedly.")
+    toggled = {
+        index
+        for op in operations
+        if isinstance(op, Texts)
+        for kind, show in (("name", op.name), ("label", op.label))
+        if show is not None
+        for index in text_indices(previous, kind)  # type: ignore[arg-type]
+    }
+    for key, value in previous.items():
+        if key == editable_timer:
+            continue
+        old = dict(as_table(value))
+        new = dict(as_table(current[key]))
+        if key in toggled:
+            old.pop("text_visible", None)
+            new.pop("text_visible", None)
+        if not equal(old, new):
+            raise AuraError("An existing icon element changed unexpectedly.")
 
 
 def apply_icon(doc: Document, operations: tuple[Operation, ...]) -> Document:

@@ -28,6 +28,7 @@ from aura_goblin.editing import (
     Proposal,
     Reorder,
     Resize,
+    Texts,
     TrackCooldown,
     TrackSpell,
     recipe_of,
@@ -36,7 +37,7 @@ from aura_goblin.history import History
 from aura_goblin.paladin import judgement_icon, seal_tracker
 from aura_goblin.serialization import equal
 
-CAP = 240000
+CAP = 250000
 EXPECTED = [
     ai.Propose(
         base_revision=0,
@@ -144,11 +145,16 @@ EXPECTED = [
         operations=[Reorder(op="reorder", target="node_4", position=1)],
         rationale="Move Holy Strike first.",
     ),
+    ai.Propose(
+        base_revision=1,
+        operations=[Texts(op="set_texts", target="node_2", label=False)],
+        rationale="Hide the seal's text label.",
+    ),
 ]
 LABELS = ["A01.1", "A01.2", "A02.1", "A02.2", "A03.1", "A03.2", "EX.1", "EX.2", "EX.3"]
 LABELS += ["A04.1", "A05.1", "C01.1", "C02.1", "C02.2", "C03.1", "C04.1", "C05.1"]
-LABELS += ["C06.1", "C07.1", "H01.1", "H02.1", "H03.1", "H04.1"]
-HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+LABELS += ["C06.1", "C07.1", "H01.1", "H02.1", "H03.1", "H04.1", "T01.1"]
+HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
 
 
 class Evaluation:
@@ -513,6 +519,33 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
             before[3]["xOffset"],
         )
 
+        # T01: Spencer's request on 2026-12-20 to remove the seal's text label in his HUD.
+        url = start(mode="create", recipe="seal")
+        r = client.post(
+            url + "/turns",
+            json={
+                "text": "add paladin/Judgement as cooldown always",
+                "turn_id": "localT",
+                "base_revision": 0,
+                "assisted": False,
+                "selected_node": "root",
+            },
+        )
+        r = client.post(
+            url + "/decisions",
+            json={"proposal_id": r.json()["pending"]["id"], "base_revision": 0, "accept": True},
+        )
+        assert r.status_code == 200
+        view = turn(url, "remove the text label from the seal icon", rev=1)
+        r = client.post(
+            url + "/decisions",
+            json={"proposal_id": view["pending"]["id"], "base_revision": 1, "accept": True},
+        )
+        assert r.status_code == 200
+        seal = decode(export(url, 2))["c"][1]["subRegions"]
+        shown = {t["text_text"]: t["text_visible"] for t in seal.values() if t["type"] == "subtext"}
+        assert shown == {"%p": True, "YOU": False, "%n": True}, shown
+
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
         assert not conn.execute("SELECT * FROM flights").fetchall()
@@ -520,7 +553,7 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
     assert sum(row[1] for row in rows) <= CAP
     print(
-        "A01-A05, C01-C07, H01-H04 and example passed. Tokens",
+        "A01-A05, C01-C07, H01-H04, T01 and example passed. Tokens",
         sum(row[0] for row in rows),
         "USD",
         sum(r.cost for r in evaluation.calls),

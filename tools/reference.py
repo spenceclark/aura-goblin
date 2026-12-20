@@ -29,6 +29,7 @@ from aura_goblin.editing import (
     Proposal,
     Reorder,
     Resize,
+    Texts,
     Visibility,
     WarningColor,
     as_table,
@@ -402,6 +403,14 @@ def main() -> None:
     print("Verified added buff and cooldown icons and a row layout in flat, nested and new groups")
     print("Verified a grown group imports as an update, and a new HUD beside a same-named aura")
     print(f"Verified {reordered} reordered groups import (groups with subgroups are refused)")
+    hidden = History.start(seal_icon()).apply(
+        Proposal(base_revision=0, operations=(Texts(op="set_texts", name=False, label=False),))
+    )
+    back = History.start(harness.check_import(hidden.current.paste)).current
+    shown = [r.get("text_visible") for r in as_table(back.original["d"])["subRegions"].values()]
+    if shown.count(False) != 2:
+        raise RuntimeError("Hidden texts did not survive the import")
+    print("Verified hidden name and label texts import and stay editable")
     print("Verified a WeakAuras group converts with approved omissions and valid Modern icons")
     print("Verified a ForeverAuras group keeps, rebuilds and omits displays in one copy")
     for row in cases():

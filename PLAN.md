@@ -407,7 +407,14 @@ model never supplies spell IDs.
   groups only: nested (2000) exports always hold subgroups and are refused.
   Locally: "move it to the start/end/position N" on the selected display. The
   Lua harness imports reordered flat and new groups. H04 is his request: all
-  23 live turns passed first time, 108,685 tokens, USD 0.0020. Live run: 22 turns passed, 97,996
+  23 live turns passed first time, 108,685 tokens, USD 0.0020.
+  Spencer then asked to remove the text label from his seal icon and the local
+  fallback did not understand. `set_texts` shows or hides the spell name text
+  (%n) and other labels such as "YOU", separately from the countdown; recipe
+  matching accepts either state, and the review says "Hid the text label."
+  Locally: "hide/remove/show the name/label/text". The Lua harness imports an
+  icon with both hidden. T01 is his request: all 24 live turns passed first
+  time, 119,469 tokens, USD 0.0022. Live run: 22 turns passed, 97,996
   tokens, USD 0.0017. A03.2 failed twice before that pass (a model proposal
   that differed from the approved edit), unrelated to clarify; watch it.
   Live run: all 22 turns, 98,758 tokens, USD 0.0019; about USD 0.006 today.
