@@ -22,11 +22,11 @@ from . import budget, inference
 from .compatibility import PACK, Pack
 from .conversion import ConvertRequest
 from .diagnostics import MAX_FINDINGS, Report
-from .editing import Proposal
 from .imports import ImportRunner, WorkerBusy, WorkerUnavailable
 from .serialization import AuraError
 from .spells import catalog
 from .throttle import Admission
+from .validation import Digest
 from .workspace import Decision, Input, Message, Navigate, Revision, Start, Turn, View, Workspace
 
 TTL = 86400
@@ -47,7 +47,7 @@ class Inspection(Input):
 
 
 class Rebuild(Inspection):
-    review_id: str = Field(pattern="^[a-f0-9]{64}$")
+    review_id: Digest
     approved_paths: list[str] = Field(min_length=1, max_length=MAX_FINDINGS)
 
 
@@ -163,11 +163,11 @@ class Store:
             if turn.base_revision != state.revision:
                 raise HTTPException(409, "Reload to see the current revision.")
             text = state.validate_turn(turn)
-            if any(answer.label == text for answer in state.answers):
+            if any(answer.label == text for answer in state.choices):
                 # A one-click answer runs locally, without spending tokens.
                 state.turn(turn)
                 return self.view(db, owner, state, sid)
-            state.answers = []
+            state.choices = []
             state.select(turn.selected_node)
             if self.assistant is None:
                 raise HTTPException(503, "DeepSeek is offline. Use local commands.")
@@ -216,18 +216,11 @@ class Store:
             self.check_idle(db, sid)
             if state.revision != turn.base_revision or state.pending:
                 raise HTTPException(409, "The draft changed. Reload to continue.")
-            reply = inference.clarify(state, text, result.reply)
+            reply = result.reply
             state.messages.append(Message(role="user", text=text))
-            if isinstance(reply, inference.Propose):
-                if reply.base_revision != state.revision:
-                    raise HTTPException(409, "DeepSeek returned an outdated proposal. Retry.")
-                state.propose(
-                    Proposal(base_revision=reply.base_revision, operations=tuple(reply.operations))
-                )
-            elif isinstance(reply, inference.Ask):
-                state.say(reply.question)
-            else:
-                state.say(reply.answer)
+            if isinstance(reply, inference.Propose) and reply.base_revision != state.revision:
+                raise HTTPException(409, "DeepSeek returned an outdated proposal. Retry.")
+            inference.handle_reply(state, prompt, reply)
             state.ai_history = (state.ai_history + state.messages[-2:])[-4:]
             return self.view(db, owner, state, sid)
 

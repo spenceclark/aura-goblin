@@ -8,7 +8,6 @@ version is kept when it has no custom code at all.
 
 import hashlib
 import json
-import re
 import secrets
 from collections.abc import Mapping
 from typing import Literal
@@ -25,6 +24,7 @@ from .editing import Visibility, as_table, edit_icon
 from .groups import Node, nodes, validate_group
 from .provenance import provenance
 from .serialization import AuraError, MutableTable, Table, Value
+from .validation import Digest
 
 type Verdict = Literal["keep", "rebuild", "choose", "unsupported", "unknown"]
 type Choice = Literal["keep", "rebuild", "omit"]
@@ -83,7 +83,7 @@ class Result(BaseModel):
 class ConvertRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     paste: str = Field(min_length=1, max_length=262144)
-    review_id: str = Field(pattern="^[a-f0-9]{64}$")
+    review_id: Digest
     choices: dict[str, Choice] = Field(max_length=MAX_DISPLAYS)
 
 
@@ -168,11 +168,10 @@ _AURA_FIELDS = frozenset(
 )
 _LOAD_IGNORED = frozenset({"use_class", "use_never"})
 _POSITION = {"anchorFrameType": "SCREEN", "anchorPoint": "CENTER", "selfPoint": "CENTER"}
-_FIELD = re.compile(r"[A-Za-z_][A-Za-z0-9_]{0,39}")
 
 
 def _field_list(keys: list[str]) -> str:
-    shown = [k for k in keys if _FIELD.fullmatch(k)][:4]
+    shown = [k for k in keys if len(k) <= 40 and k.isascii() and k.isidentifier()][:4]
     more = len(keys) - len(shown)
     return ", ".join(shown) + (f" and {more} more" if more > 0 else "")
 

@@ -35,7 +35,7 @@ Use plain language first. Spell IDs, field names and rule identifiers belong in 
 
 ### Conversation rules
 
-1. Ask only when the answer changes the behaviour, resolves a spell or unit, identifies the edit target, or authorises a compromise. Ask the smallest useful question. A complete request can go straight to a draft.
+1. Propose a useful design when reasonable, reversible defaults cover unspecified details. Make those choices visible in review. Ask a short question when the spell or target cannot be identified or the request needs a decision before a useful draft is possible.
 2. Default an unspecified standalone icon to 48 × 48, anchored to screen centre at (0, –120), with no sound and no extra load filters. Show these defaults. Preserve explicit instructions and imported settings.
 3. Keep previous decisions across turns. “Make that bigger” refers to the selected aura. If “that” could mean several children, ask which one.
 4. Explain a limitation in terms of what the player will see or hear. Offer only alternatives supported by the current compatibility rules. Never silently substitute a different event, target or timing.
@@ -45,11 +45,11 @@ Use plain language first. Spell IDs, field names and rule identifiers belong in 
 
 > **Player** — On my Druid, show Rejuvenation when I cast it on myself. Make it glow below five seconds.
 >
-> **AuraGoblin** — When it wears off, should the icon disappear or stay grey as a reminder?
+> **AuraGoblin** — The proposed icon tracks your own Rejuvenation on yourself, glows below five seconds and disappears on expiry.
 >
-> **Player** — Disappear. Play a sound at two seconds as well.
+> **Player** — Keep it that way. Play a sound at two seconds as well.
 >
-> **AuraGoblin** — ForeverAuras can show the five-second glow. Its Modern timer can’t play a sound at two seconds. Would you like red countdown text at two seconds, a sound when the buff ends, or just the glow?
+> **AuraGoblin** — The Modern timer can’t play a sound at two seconds. Would you like red countdown text at two seconds or just the glow?
 >
 > **Player** — Just the glow. Put it 80 below centre.
 
@@ -107,38 +107,40 @@ The operator sets `OPENROUTER_API_KEY` as a server secret and `OPENROUTER_MODEL`
 |---|---|
 | Browser | Conversation, paste, review, selected child, usage remaining, undo/redo and clipboard. |
 | Session service | Original string, working document, pending question, player decisions, revision boundary and allowance. |
-| Pydantic AI agent | Interpret intent, ask questions, request relevant knowledge, propose typed operations and explain verified outcomes. |
+| Pydantic AI agent | Interpret intent, ask questions, request relevant knowledge, propose typed designs and explain verified outcomes. |
 | Aura engine | Decode, inspect, resolve spells, build, patch, migrate, validate, diff and encode. Usable without an LLM. |
 | Compatibility pack | Pinned release metadata, rules, templates, spell data references, short guidance and tests. |
 
-The original decoded Lua table is authoritative for an edit. A compact typed view exposes supported settings to the agent. New documents start from tested templates. Neither the model’s prose nor a regenerated JSON approximation can replace an imported document.
+The original decoded Lua table is authoritative for an edit. A compact typed view exposes supported settings to the agent. New conversations start empty. The engine builds the proposed displays from tested components. Recipes and the spell picker remain optional. Neither the model’s prose nor a regenerated JSON approximation can replace an imported document.
 
 ### Turn contract
 
 Send a bounded conversation summary, current revision, selected node, resolved player choices and relevant capability descriptions. Keep the full export string out of the conversation. The agent may call read-only tools such as `inspect_aura`, `search_spells`, `get_capabilities`, `get_recipe` and `check_proposal`. It has no shell, arbitrary filesystem access, web browsing or Lua execution tool.
 
-The agent returns a discriminated result. **Ask** carries a question and optional choices. **Explain** describes a finding without mutation. **Propose** carries a base revision, typed operations and a short rationale. The service determines whether a proposal needs approval, succeeds or fails. Only the service can commit or export.
+The agent returns a discriminated result. **Ask** carries a question and optional choices. Each choice pairs a label with a complete typed design. Choices that compile to identical proposals are withheld. **Explain** describes a finding without mutation. **Propose** carries a base revision and a design. The server compiles designs into typed operations, builds the review from the actual changes and handles approval. Only the service can commit or export.
 
-Example of one turn on an existing icon, using the session’s stable node ID and a typed operation.
+A creation design contains an ordered list of aura or cooldown icons and optional layout and screen position. An extension appends independently configured members to the current document. An edit specifies just the changed fields on one display. Arrange, reorder and copy are separate designs. Spell references must be drawn from the candidates supplied for the turn. The engine resolves them to pinned recipes or exact IDs.
+
+The object model exposes the supported visibility and cooldown modes. A catalog entry with fixed aura coverage lists the effects matched together by one icon. An extension inherits the draft's approved layout, including spacing and grid columns. Moving a member manually clears automatic arrangement. The workspace keeps layout settings with the revision because the exported positions alone cannot distinguish a row from the beginning of a grid.
+
+A blank draft exposes the editor's default screen position in the creation schema. The first icon or HUD starts at (0, –120). The first child is at (0, 0) relative to its group. An explicit screen position of (0, 0) places the root at screen centre. Omitting position on an edit preserves the existing offset.
+
+The optional aura field `countdown.red_below` colours only the countdown digits when remaining time falls strictly below the specified seconds. The warning starts off. Zero clears the warning without changing countdown visibility. Whole-icon tint and cooldown colouring are unsupported. The player must agree to a text warning before it can replace a requested icon tint.
+
+Example of the result tool arguments for an edit to an existing display.
 
 ```json
 {
-  "kind": "propose",
-  "base_revision": 3,
-  "operations": [
-    {
-      "op": "set_expiry_glow",
+  "result": {
+    "kind": "propose",
+    "base_revision": 3,
+    "design": {
+      "type": "edit",
       "target": "node_7",
-      "below_seconds": 5
-    },
-    {
-      "op": "set_screen_offset",
-      "target": "node_7",
-      "x": 0,
-      "y": -80
+      "glow_below": 5,
+      "position": { "x": 0, "y": -80 }
     }
-  ],
-  "rationale": "Highlight the final five seconds and move the icon below centre."
+  }
 }
 ```
 
@@ -232,7 +234,7 @@ The first public release supports a documented, tested subset. Publish a matrix 
 | ID | Scenario | Required observation |
 |---|---|---|
 | A01 | Give a complete icon request, then ask what it does. | One draft, no redundant question and no mutation from the explanation. |
-| A02 | Ask for a Paladin Judgement tracker without specifying the caster. | Clarify whether to show only the player's Judgements or all Paladins' Judgements if supported. Otherwise explain the limitation without inventing a trigger. |
+| A02 | Start empty and ask for a Paladin Judgement tracker on the target without specifying the caster. | Show the chosen caster in review or ask first. Verify the target aura, then confirm that requesting all Paladins removes the player filter and preserves the other settings. |
 | A03 | Request a five-second glow and two-second timer sound. | Accept the supported glow. Explain the sound constraint and wait for a choice before substituting. Verify the selected result by decoding. |
 | A04 | Resize one child of an imported group with an unfamiliar data-only property. | Only the requested dimensions change. Preserve UIDs, sibling order, load settings and the unfamiliar value. Undo restores the original. |
 | A05 | Import a string prefixed `!WA:2!` that was exported by FA. | Inspect it without assuming it needs conversion. New-copy mode gives distinct IDs and valid internal references. |

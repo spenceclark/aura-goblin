@@ -1,7 +1,6 @@
 """Bounded LibSerialize v1/v2 reader and v1 writer for data-only Lua tables."""
 
 import math
-import re
 import struct
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -17,6 +16,17 @@ MAX_ENTRIES = 100_000
 MAX_DEPTH = 64
 MAX_DISPLAYS = 100
 MAX_INTEGER = 2**53 - 1
+
+
+def _numeric_string(raw: bytes) -> bool:
+    mantissa, marker, exponent = raw.lower().partition(b"e")
+    if marker:
+        if exponent.startswith((b"+", b"-")):
+            exponent = exponent[1:]
+        if not exponent.isdigit():
+            return False
+    whole, _, fraction = mantissa.partition(b".")
+    return whole.isdigit() and (not fraction or fraction.isdigit())
 
 
 class AuraError(ValueError):
@@ -105,7 +115,7 @@ class _Reader:
             return _number(struct.unpack(">d", self.take(8))[0])
         if kind in (10, 11):
             raw = self.take(self.uint())
-            if not re.fullmatch(rb"[0-9]+(?:\.[0-9]*)?(?:[eE][+-]?[0-9]+)?", raw):
+            if not _numeric_string(raw):
                 raise AuraError("Invalid numeric string.")
             return _number(float(raw) * (1 if kind == 10 else -1))
         if kind <= 13:

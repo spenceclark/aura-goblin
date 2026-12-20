@@ -1,6 +1,5 @@
 """Offline turn handling. Only complete, recognised instructions may propose edits."""
 
-import re
 from typing import Literal, Self
 from uuid import uuid4
 
@@ -8,45 +7,37 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from . import cooldowns
 from .codec import encode
+from .commands import interpret
 from .compatibility import PACK, Recipe
 from .cooldowns import cooldown_icon
 from .copies import is_copy
 from .document import Document
 from .editing import (
-    NODE,
+    DEFAULT_POSITION,
     VISIBILITY,
     AddAura,
     Arrange,
-    Caster,
-    CooldownShow,
-    Countdown,
-    Glow,
-    MakeCopy,
     Offset,
-    Operation,
     Proposal,
-    Reorder,
-    Resize,
-    Texts,
     TrackCooldown,
     TrackSpell,
-    Visibility,
-    WarningColor,
     as_table,
     caster_label,
     effects,
     never_load,
     recipe_of,
+    text_shown,
     timer_label,
     trigger_of,
     visibility,
 )
 from .groups import is_group, nodes, recipe_icon, resolve
-from .history import History, compare
+from .history import History, compare, create_document
 from .recipes import RECIPES
 from .serialization import AuraError, Table
 from .spells import MAX_SPELL_ID, family, spell_icon
 from .spells import resolve as resolve_spell
+from .validation import NodeId, TurnId
 
 type Mode = Literal["create", "edit"]
 
@@ -73,9 +64,9 @@ class Revision(Input):
 
 class Turn(Revision):
     assisted: bool = False
-    turn_id: str = Field(pattern=r"^[a-zA-Z0-9_-]{1,80}$")
-    selected_node: str = Field(default="root", pattern=NODE)
-    text: str = Field(min_length=1, max_length=300)
+    turn_id: TurnId
+    selected_node: NodeId = "root"
+    text: str = Field(min_length=1, max_length=1200)
 
 
 class Decision(Revision):
@@ -102,6 +93,8 @@ class Summary(BaseModel):
     countdown: str
     red_below: float | None
     glow: float | None
+    name: bool | None = None
+    label: bool | None = None
     never_load: bool
     addon: str | None
     description: str
@@ -127,11 +120,14 @@ class Message(BaseModel):
     text: str
 
 
-class Answer(BaseModel):
-    """A one-click reply to a question, and the local command it runs."""
+class AnswerLabel(BaseModel):
+    label: str = Field(min_length=1, max_length=80)
 
-    label: str = Field(max_length=80)
-    command: str = Field(max_length=200)
+
+class Answer(AnswerLabel):
+    """A server-held choice bound to the revision that was shown."""
+
+    proposal: Proposal
 
 
 class Pending(BaseModel):
@@ -147,6 +143,7 @@ class View(BaseModel):
     id: str
     revision: int
     mode: Mode
+    empty: bool
     summary: Summary | None
     selected: str = "root"
     addon: str | None = None
@@ -156,7 +153,7 @@ class View(BaseModel):
     rebuilt: list[str] = Field(default_factory=list[str])
     nodes: list[NodeView] = Field(default_factory=list["NodeView"])
     messages: list[Message]
-    answers: list[Answer] = Field(default_factory=list[Answer])
+    answers: list[AnswerLabel] = Field(default_factory=list[AnswerLabel])
     pending: Pending | None
     can_undo: bool
     can_redo: bool
@@ -164,181 +161,18 @@ class View(BaseModel):
     latest: tuple[str, ...]
 
 
-ADD = re.compile(
-    r"(?P<verb>add|track) (?P<key>[a-z]+/[^/]+(?:/[^/]+)?|id/\d{1,10}) as "
-    r"(?:(?P<unit>buff|debuff) from (?P<caster>mine|any)|cooldown (?P<show>cooldown|ready|always))"
-)
-
-
-def interpret(text: str, target: str = "root") -> list[Operation]:
-    # The spell picker's "add to this aura" form. Keys keep their case.
-    if match := ADD.fullmatch(text.strip()):
-        cooldown = match["show"] is not None
-        if match["verb"] == "track" and cooldown:
-            return [TrackCooldown(op="track_cooldown", spell=match["key"], show=match["show"])]  # type: ignore[arg-type]
-        if match["verb"] == "track":
-            return [
-                TrackSpell(
-                    op="track_spell",
-                    spell=match["key"],
-                    unit="target" if match["unit"] == "debuff" else "player",
-                    caster="mine" if match["caster"] == "mine" else "any",
-                )
-            ]
-        return [
-            AddAura(
-                op="add_aura",
-                spell=match["key"],
-                kind="cooldown" if cooldown else "aura",
-                unit="target" if match["unit"] == "debuff" else "player",
-                caster="mine" if match["caster"] == "mine" else "any",
-                show=match["show"] or "always",  # type: ignore[arg-type]
-            )
-        ]
-    operations: list[Operation] = []
-    for phrase in re.split(r"\s*(?:,|\band\b)\s*", text.lower().strip().rstrip(".")):
-        if match := re.fullmatch(
-            r"(?:resize|size|make it)(?: to)? (\d{1,4})(?:\s*[x×]\s*(\d{1,4}))?(?: ?px)?", phrase
-        ):
-            operations.append(
-                Resize(
-                    op="resize",
-                    target=target,
-                    width=int(match[1]),
-                    height=int(match[2] or match[1]),
-                )
-            )
-        elif match := re.fullmatch(
-            r"(?:glow|set glow)(?: below| at| to)? (\d{1,4})(?: ?s| seconds?)?", phrase
-        ):
-            operations.append(
-                Glow(op="set_expiry_glow", target=target, below_seconds=int(match[1]))
-            )
-        elif match := re.fullmatch(r"(?:move|offset)(?: to)? (-?\d{1,5}) (-?\d{1,5})", phrase):
-            operations.append(
-                Offset(op="set_screen_offset", target=target, x=int(match[1]), y=int(match[2]))
-            )
-        elif match := re.fullmatch(
-            r"(?:move|put)(?: it)? (\d{1,5}) (below|above) cent(?:er|re)", phrase
-        ):
-            operations.append(
-                Offset(
-                    op="set_screen_offset",
-                    target=target,
-                    x=0,
-                    y=int(match[1]) * (-1 if match[2] == "below" else 1),
-                )
-            )
-        elif phrase in (
-            "active only",
-            "while active",
-            "missing only",
-            "only when missing",
-            "grey when missing",
-            "gray when missing",
-            "always",
-        ):
-            operations.append(
-                Visibility(
-                    op="set_visibility",
-                    target=target,
-                    mode="active"
-                    if "active" in phrase
-                    else "missing"
-                    if "only" in phrase
-                    else "always",
-                )
-            )
-        elif phrase in ("while on cooldown", "on cooldown", "when ready", "always shown"):
-            operations.append(
-                CooldownShow(
-                    op="set_cooldown_show",
-                    target=target,
-                    show="cooldown"
-                    if "cooldown" in phrase
-                    else "ready"
-                    if "ready" in phrase
-                    else "always",
-                )
-            )
-        elif match := re.fullmatch(
-            r"(?:arrange|line up)(?: (?:them|it|icons))?(?: (?:in|as))?(?: an?)? (row|column|grid)"
-            r"(?: (?:with |of )?(\d{1,3})(?: ?px)?(?: spacing| gap| apart)?)?",
-            phrase,
-        ):
-            operations.append(
-                Arrange(
-                    op="arrange",
-                    target=target,
-                    layout=match[1],  # type: ignore[arg-type]
-                    spacing=int(match[2]) if match[2] else 4,
-                )
-            )
-        elif match := re.fullmatch(
-            r"move (?:it|this(?: one)?|this icon|the icon)? ?to (?:the )?"
-            r"(start|front|first|beginning|end|back|last|position (\d{1,2}))(?: of the group)?",
-            phrase,
-        ):
-            place = match[1]
-            operations.append(
-                Reorder(
-                    op="reorder",
-                    target=target,
-                    position=int(match[2])
-                    if match[2]
-                    else 1
-                    if place in ("start", "front", "first", "beginning")
-                    else 24,
-                )
-            )
-        elif match := re.fullmatch(
-            r"(hide|remove|show|turn off|turn on|add back) (?:the )?"
-            r"(spell name|name|text labels?|labels?|texts?|words?)(?: texts?| labels?)?"
-            r"(?: (?:from|on) .{1,60})?",
-            phrase,
-        ):
-            show = match[1] in ("show", "turn on", "add back")
-            kind = match[2]
-            operations.append(
-                Texts(
-                    op="set_texts",
-                    target=target,
-                    name=show
-                    if kind in ("spell name", "name", "text", "texts", "word", "words")
-                    else None,
-                    label=show if kind not in ("spell name", "name") else None,
-                )
-            )
-        elif phrase in ("make a copy", "copy", "separate copy", "make a separate copy"):
-            operations.append(MakeCopy(op="make_copy", target=target))
-        elif phrase in ("mine only", "any caster"):
-            operations.append(
-                Caster(
-                    op="set_caster",
-                    target=target,
-                    caster="mine" if phrase == "mine only" else "any",
-                )
-            )
-        elif match := re.fullmatch(r"(?:timer|countdown) (off|on|\d{1,3})(?: ?px)?", phrase):
-            operations.append(
-                Countdown(
-                    op="set_countdown",
-                    target=target,
-                    visible=match[1] != "off",
-                    size=int(match[1]) if match[1].isdigit() else None,
-                )
-            )
-        elif match := re.fullmatch(r"red (?:below )?(off|\d{1,4})(?: ?s| seconds?)?", phrase):
-            operations.append(
-                WarningColor(
-                    op="set_red_countdown",
-                    target=target,
-                    below_seconds=0 if match[1] == "off" else int(match[1]),
-                )
-            )
-        else:
-            return []
-    return operations
+def blocked_input(text: str) -> bool:
+    lower = text.lower()
+    if any(marker in lower for marker in ("!wa:", "!fa:", "aura_env", "sk-or-")):
+        return True
+    if "function(" in "".join(lower.split()):
+        return True
+    run = 0
+    for c in text:
+        run = run + 1 if (c.isascii() and c.isalnum()) or c in "()" else 0
+        if run >= 90:
+            return True
+    return False
 
 
 class Workspace(BaseModel):
@@ -347,27 +181,37 @@ class Workspace(BaseModel):
     pack_id: str = "fa-1.4.73-m1-cae22b143b80"
     ai_history: list[Message] = Field(default_factory=list[Message])
     mode: Mode
-    versions: list[str]
+    # None represents the blank revision before the first creation is accepted.
+    versions: list[str | None]
+    # Exported offsets alone can't distinguish a short row from a partially filled grid.
+    layouts: dict[int, Arrange] = Field(default_factory=dict[int, Arrange])
     cursor: int = 0
     revision: int = 0
     messages: list[Message] = Field(default_factory=list[Message])
     proposal: Proposal | None = None
     pending: Pending | None = None
     latest: tuple[str, ...] = ()
-    selected: str = Field(default="root", pattern=NODE)
+    selected: NodeId = "root"
     # A conversion is always a new copy. Labels only, never imported names.
     omitted: list[str] = Field(default_factory=list[str])
     rebuilt: list[str] = Field(default_factory=list[str])
     converted: bool = False
     # One-click replies to the last question; any new turn replaces them.
-    answers: list[Answer] = Field(default_factory=list[Answer])
+    choices: list[Answer] = Field(default_factory=list[Answer])
 
     @classmethod
     def start(cls, request: Start, *, separate: bool = False) -> Self:
         if request.recipe != "spell" and (
-            request.spell or request.spell_id or request.track != "aura"
+            request.spell is not None or request.spell_id is not None or request.track != "aura"
         ):
             raise AuraError("A spell can only be chosen for the any-spell icon.")
+        if (
+            request.mode == "create"
+            and request.recipe is None
+            and request.paste is None
+            and not separate
+        ):
+            return cls(mode="create", versions=[None], pack_id=PACK.id)
         if request.mode == "edit" and request.paste and request.recipe is None:
             paste = request.paste
         elif request.track == "cooldown" and request.mode == "create" and request.paste is None:
@@ -382,7 +226,7 @@ class Workspace(BaseModel):
                 target=request.unit == "target",
                 own_only=request.caster == "mine",
             )
-        elif request.mode == "create" and request.recipe and request.paste is None:
+        elif request.mode == "create" and request.recipe in RECIPES and request.paste is None:
             paste = RECIPES[request.recipe]()
         else:
             raise AuraError("Choose a recipe to create, or paste an icon or group to edit.")
@@ -390,7 +234,10 @@ class Workspace(BaseModel):
         if request.mode == "create":
             # Game examples can already have a player-selected position.
             icon = as_table(original["d"])
-            original = {**original, "d": {**icon, "xOffset": 0, "yOffset": -120}}
+            original = {
+                **original,
+                "d": {**icon, "xOffset": DEFAULT_POSITION.x, "yOffset": DEFAULT_POSITION.y},
+            }
             paste = encode(original)
         if separate:
             if request.mode != "create" or not request.recipe:
@@ -406,16 +253,37 @@ class Workspace(BaseModel):
         self.messages.append(Message(role="assistant", text=text))
         self.messages = self.messages[-40:]
 
+    @property
+    def empty(self) -> bool:
+        return self.versions[self.cursor] is None
+
+    @property
+    def layout(self) -> Arrange | None:
+        return self.layouts.get(self.cursor)
+
+    def _next_layout(self, proposal: Proposal) -> Arrange | None:
+        for op in reversed(proposal.operations):
+            if isinstance(op, Arrange):
+                return op.model_copy(update={"target": "root"})
+            if isinstance(op, Offset) and op.target not in ("root", "node_1"):
+                # A hand-positioned member must not snap back on the next append.
+                return None
+        return self.layout
+
     def current(self) -> History:
         if self.pack_id != PACK.id:
             raise AuraError(
                 "This draft needs its original compatibility pack. Its saved revision is unchanged."
             )
-        return History.start(self.versions[self.cursor])
+        paste = self.versions[self.cursor]
+        if paste is None:
+            raise AuraError("Create and apply an icon or HUD first.")
+        return History.start(paste)
 
     def separate(self) -> bool:
         """The working revision has fresh identities, so it imports beside the original."""
-        return is_copy(History.start(self.versions[0]).current, self.document())
+        original = self.versions[0]
+        return original is not None and is_copy(History.start(original).current, self.document())
 
     def export_paste(self) -> str:
         # Revalidate the working revision, never feed the raw import back into the API codec.
@@ -449,6 +317,8 @@ class Workspace(BaseModel):
         return text
 
     def node_views(self) -> list[NodeView]:
+        if self.empty:
+            return []
         doc = self.document()
         if not is_group(doc):
             return []
@@ -483,29 +353,40 @@ class Workspace(BaseModel):
         return views
 
     def view(self, sid: str) -> View:
-        selected = resolve(self.document(), self.selected)
+        doc = None if self.empty else self.document()
+        selected = resolve(doc, self.selected) if doc else None
+        original = self.versions[0]
         return View(
             id=sid,
             revision=self.revision,
             mode=self.mode,
-            summary=self.summary() if recipe_icon(selected) else None,
-            selected=selected.id,
-            addon=self.document().addon_version,
+            empty=self.empty,
+            summary=self.summary() if selected and recipe_icon(selected) else None,
+            selected=selected.id if selected else "root",
+            addon=doc.addon_version if doc else None,
             separate=self.mode == "edit" and (self.converted or self.separate()),
             converted=self.converted,
             omitted=self.omitted,
             rebuilt=self.rebuilt,
             nodes=self.node_views(),
             messages=self.messages,
-            answers=self.answers,
+            answers=[AnswerLabel(label=c.label) for c in self.choices],
             pending=self.pending,
             can_undo=self.cursor > 0,
             can_redo=self.cursor + 1 < len(self.versions),
-            changes=compare(History.start(self.versions[0]).current, self.document()),
+            changes=compare(History.start(original).current, doc)
+            if original and doc
+            else creation_review(doc)
+            if doc
+            else (),
             latest=self.latest,
         )
 
     def apply(self, proposal: Proposal) -> str:
+        if self.empty:
+            if proposal.base_revision != self.revision or self.pack_id != PACK.id:
+                raise AuraError("This draft changed. Reload before creating an aura.")
+            return create_document(proposal).paste
         if self.mode != "create" and any(
             isinstance(op, TrackSpell | TrackCooldown) for op in proposal.operations
         ):
@@ -525,26 +406,30 @@ class Workspace(BaseModel):
         if self.pending:
             raise AuraError("Apply or discard the pending change first.")
         text = request.text.strip()
-        if not text or re.search(
-            r"!(?:WA|FA):|[a-zA-Z0-9()]{90}|\bfunction\s*\(|\baura_env\b|\bsk-or-", text, re.I
-        ):
+        if not text or blocked_input(text):
             raise AuraError("Use Import for an export string. Enter a short instruction here.")
         return text
 
     def select(self, target: str) -> None:
+        if self.empty:
+            if target != "root":
+                raise AuraError("There are no displays to select yet.")
+            return
         self.selected = resolve(self.document(), target).id
 
     def turn(self, request: Turn) -> None:
         text = self.validate_turn(request)
         self.select(request.selected_node)
-        answer = next((a for a in self.answers if a.label == text), None)
-        self.answers = []
+        answer = next((a for a in self.choices if a.label == text), None)
+        self.choices = []
         self.messages.append(Message(role="user", text=text))
         if answer:
             self.ai_history = (self.ai_history + self.messages[-1:])[-4:]
-            operations = interpret(answer.command, "root")
-            self.propose(
-                Proposal(base_revision=request.base_revision, operations=tuple(operations))
+            self.propose(answer.proposal)
+            return
+        if self.empty:
+            self.say(
+                "Use DeepSeek for free chat, or start locally with a recipe or the spell picker."
             )
             return
         if text.lower().rstrip("?") in {
@@ -561,31 +446,44 @@ class Workspace(BaseModel):
                 "Try ‘grey when missing’, ‘countdown 22’, ‘red below 2s’ or the command guide. Nothing changed."
             )
             return
+        if self.layout and all(isinstance(op, AddAura) for op in operations):
+            operations = [*operations, self.layout]
         proposal = Proposal(base_revision=request.base_revision, operations=tuple(operations))
         self.propose(proposal)
 
     def propose(self, proposal: Proposal) -> None:
         result = self.apply(proposal)
-        changes = compare(self.document(), History.start(result).current)
+        after = History.start(result).current
+        changes = creation_review(after) if self.empty else compare(self.document(), after)
+        if not changes and (layout := self._next_layout(proposal)) and layout != self.layout:
+            # The first row of a grid can occupy exactly the current row's slots.
+            columns = f", {layout.columns} columns" if layout.layout == "grid" else ""
+            changes = (
+                f"Use a {layout.layout}{columns} with {layout.spacing} px spacing for future additions.",
+            )
         if not changes:
             self.say("Those settings already match your icon.")
             return
         self.pending = Pending(id=uuid4().hex, changes=changes)
         self.proposal = proposal
-        self.say(" ".join(changes))
+        self.say("\n".join(changes))
 
     def decide(self, request: Decision) -> None:
         if not self.pending or self.pending.id != request.proposal_id or not self.proposal:
             raise AuraError("That proposal is no longer available.")
         if request.accept:
             updated = self.apply(self.proposal)
+            layout = self._next_layout(self.proposal)
+            self.layouts = {i: value for i, value in self.layouts.items() if i <= self.cursor}
             self.versions = self.versions[: self.cursor + 1] + [updated]
             self.cursor += 1
+            if layout:
+                self.layouts[self.cursor] = layout
             self.revision += 1
             self.latest = self.pending.changes
             self.say("Applied. You can undo this edit or copy the updated import string.")
         else:
-            self.say("Discarded. The icon is unchanged.")
+            self.say("Discarded. The draft is unchanged.")
         self.pending = self.proposal = None
 
     def navigate(self, request: Navigate) -> None:
@@ -594,16 +492,42 @@ class Workspace(BaseModel):
         index = self.cursor + (-1 if request.direction == "undo" else 1)
         if not 0 <= index < len(self.versions):
             raise AuraError("No revision in that direction.")
-        self.latest = compare(
-            self.document(),
-            History.start(self.versions[index]).current,
-            undo=request.direction == "undo",
-        )
+        paste = self.versions[index]
+        if paste is None:
+            self.latest = ("Back to an empty workspace.",)
+            self.selected = "root"
+        else:
+            destination = History.start(paste).current
+            self.latest = (
+                creation_review(destination)
+                if self.empty
+                else compare(self.document(), destination, undo=request.direction == "undo")
+            )
+            if self.selected not in {node.id for node in nodes(destination)}:
+                self.selected = "root"
+        self.choices = []
         self.cursor = index
         self.revision += 1
         self.say(
             ("Undone. " if request.direction == "undo" else "Restored. ") + " ".join(self.latest)
         )
+
+
+def creation_review(doc: Document) -> tuple[str, ...]:
+    """Describe the actual generated displays before the first commit."""
+    root, *children = nodes(doc)
+    lines: list[str] = []
+    if children:
+        lines.append(
+            f"HUD with {len(children)} icons at ({root.data['xOffset']}, {root.data['yOffset']})."
+        )
+    for index, node in enumerate(children or [root], 1):
+        icon = summarize(node.data, doc.addon_version)
+        prefix = f"{index}. " if children else ""
+        lines.append(
+            f"{prefix}{icon.description} Size {icon.width:g} × {icon.height:g} px at ({icon.x:g}, {icon.y:g})."
+        )
+    return tuple(lines)
 
 
 def spell_label(icon: Table) -> str:
@@ -715,6 +639,8 @@ def summarize(icon: Table, addon: str | None) -> Summary:
         caster=caster_label(icon) if target or recipe in ("druid", "spell") else "Self",
         visibility=VISIBILITY[mode],
         countdown=timer,
+        name=text_shown(icon, "name"),
+        label=text_shown(icon, "label"),
         red_below=red,
         width=numeric("width"),
         height=numeric("height"),

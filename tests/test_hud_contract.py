@@ -1,0 +1,211 @@
+"""Checked object-model capabilities and revision-specific HUD layouts."""
+
+import json
+
+import pytest
+from pydantic import ValidationError
+
+from aura_goblin import cooldowns
+from aura_goblin import inference as ai
+from aura_goblin.codec import decode
+from aura_goblin.editing import VISIBILITY, effects, timer_label, trigger_of
+from aura_goblin.paladin import seal_tracker
+from aura_goblin.serialization import AuraError
+from aura_goblin.workspace import Decision, Navigate, Start, Turn, Workspace
+
+READY = dict(type="cooldown", spell="paladin/Judgement", show="ready")
+AURA = dict(type="aura", spell="paladin/Judgement", unit="target", caster="mine")
+
+
+def propose(state, **design):
+    reply = ai.Propose.model_validate(dict(base_revision=state.revision, design=design))
+    ai.handle_reply(state, ai.context(state, "Judgement"), reply)
+    assert state.pending
+
+
+def decide(state, accept=True):
+    state.decide(
+        Decision(base_revision=state.revision, proposal_id=state.pending.id, accept=accept)
+    )
+    return decode(state.export_paste())
+
+
+@pytest.mark.parametrize("icons", [[READY], [AURA], [READY, AURA]])
+@pytest.mark.parametrize("position", [None, {"x": 0, "y": 0}, {"x": -17, "y": 34}])
+def test_create_position_is_a_screen_default_and_can_be_overridden(icons, position):
+    state = Workspace.start(Start(mode="create"))
+    data = json.loads(ai.context(state, "Judgement"))
+    default = data["capabilities"]["creation_defaults"]["position"]
+    assert default == {"x": 0, "y": -120}
+    assert data["capabilities"]["creation_defaults"]["aura"]["countdown"]["red_below"] is None
+    propose(state, type="create", icons=icons, **({"position": position} if position else {}))
+    result = decide(state)
+    root = result["d"]
+    assert {"x": root["xOffset"], "y": root["yOffset"]} == (position or default)
+    if "c" in result:
+        first = result["c"][1]
+        assert (first["xOffset"], first["yOffset"]) == (0, 0)
+    assert "creation_defaults" not in json.loads(ai.context(state, "Change it"))["capabilities"]
+    propose(
+        state,
+        type="edit",
+        target="node_2" if "c" in result else "root",
+        size={"width": 54, "height": 54},
+    )
+    changed = decide(state)["d"]
+    assert (changed["xOffset"], changed["yOffset"]) == (root["xOffset"], root["yOffset"])
+
+
+def test_red_warning_belongs_to_countdown_text_and_can_be_cleared_independently():
+    state = Workspace.start(Start(mode="create"))
+    propose(state, type="create", icons=[AURA | dict(countdown=dict(size=22, red_below=3))])
+    icon = decide(state)["d"]
+    assert effects(icon) == (None, 3) and timer_label(icon) == "22 px"
+    data = json.loads(ai.context(state, "Change it"))
+    assert data["capabilities"]["red_warning"] == {
+        "icon": False,
+        "aura_countdown_text": True,
+        "cooldown": False,
+    }
+    assert "red_below" not in data["capabilities"]["selected_fields"]
+    assert "red_below" not in data["icon"]
+    assert data["icon"]["countdown"] == {"visible": True, "size": 22, "red_below": 3}
+    propose(state, type="edit", target="root", countdown={"red_below": 0})
+    cleared = decide(state)["d"]
+    assert effects(cleared) == (None, None) and timer_label(cleared) == "22 px"
+    propose(state, type="edit", target="root", countdown={"visible": False})
+    assert timer_label(decide(state)["d"]) == "Off"
+    # A colour-only reset on an already hidden timer is a no-op.
+    reply = ai.Propose.model_validate(
+        dict(
+            base_revision=state.revision,
+            design=dict(type="edit", target="root", countdown={"red_below": 0}),
+        )
+    )
+    ai.handle_reply(state, ai.context(state, "Clear warning"), reply)
+    assert not state.pending and state.summary().countdown == "Off"
+
+
+def test_invalid_warning_targets_cannot_be_compiled_as_text_changes():
+    state = Workspace.start(Start(mode="create"))
+    for icon in (AURA | dict(red_below=2), READY | dict(countdown=dict(red_below=2))):
+        with pytest.raises(ValidationError):
+            propose(state, type="create", icons=[icon])
+    with pytest.raises(AuraError):
+        propose(
+            state, type="create", icons=[AURA | dict(countdown=dict(visible=False, red_below=2))]
+        )
+    assert state.empty and not state.pending
+
+
+def test_group_text_fields_are_attached_to_their_members():
+    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    root, seal, other = json.loads(ai.context(state, "Show the labels"))["group"]
+    assert seal["name"] is True and seal["label"] is True
+    assert "label" not in root and "label" not in other
+    propose(state, type="edit", target=seal["id"], label=False, countdown={"red_below": 2})
+    decide(state)
+    root, seal, other = json.loads(ai.context(state, "Show the labels"))["group"]
+    assert seal["label"] is False and seal["name"] is True
+    assert seal["countdown"] == {"red_below": 2}
+    assert "countdown" not in root and "countdown" not in other
+
+
+def test_coverage_matches_the_complete_trigger_and_choices_are_distinct():
+    state = Workspace.start(Start(mode="create"))
+    prompt = ai.context(state, "Judgement")
+    data = json.loads(prompt)
+    types = data["capabilities"]["tracking"]
+    assert types["cooldown"]["show"] == cooldowns.SHOW_LABEL
+    assert types["aura"]["visibility"] == VISIBILITY
+    entry = next(x for x in data["spells"] if x["key"] == READY["spell"])
+    question = ai.Ask.model_validate(
+        dict(
+            question="Which effect?",
+            choices=[
+                dict(label=label, design=dict(type="create", icons=[icon]))
+                for label, icon in [("First", AURA), ("Second", AURA), ("Cooldown", READY)]
+            ],
+        )
+    )
+    ai.handle_reply(state, prompt, question)
+    assert [choice.label for choice in state.choices] == ["Cooldown"]
+    assert state.messages[-1].text == question.question
+    assert state.empty and not state.pending
+    propose(state, type="create", icons=[AURA])
+    trigger = trigger_of(decide(state)["d"])
+    names = list(trigger["auraRankSpellIDs"].values())
+    assert len(names) == 7
+    assert entry["aura"] == dict(
+        unit=trigger["unit"],
+        one_icon_matches_any_of=names,
+        selectable_subset=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("layout", "third"),
+    [
+        (dict(direction="row", spacing=8), (112, 0)),
+        (dict(direction="column", spacing=0), (0, -96)),
+        (dict(direction="grid", spacing=8, columns=2), (0, -56)),
+    ],
+)
+def test_append_inherits_approved_layout_on_reload_and_branch(layout, third):
+    state = Workspace.start(Start(mode="create"))
+    propose(state, type="create", icons=[READY, AURA], layout=layout)
+    assert state.layout is None
+    decide(state)
+    state = Workspace.model_validate_json(state.model_dump_json())
+    assert json.loads(ai.context(state, "Another"))["layout"] == layout
+    propose(state, type="extend", icons=[READY], layout=dict(direction="column", spacing=19))
+    decide(state, False)
+    assert json.loads(ai.context(state, "Another"))["layout"] == layout
+    propose(state, type="extend", icons=[READY])
+    icon = decide(state)["c"][3]
+    assert (icon["xOffset"], icon["yOffset"]) == third
+
+    propose(state, type="arrange", layout=dict(direction="row", spacing=11))
+    decide(state)
+    state.navigate(Navigate(base_revision=state.revision, direction="undo"))
+    assert json.loads(ai.context(state, "Another"))["layout"] == layout
+    state.navigate(Navigate(base_revision=state.revision, direction="redo"))
+    assert state.layout.spacing == 11
+    state.navigate(Navigate(base_revision=state.revision, direction="undo"))
+    propose(state, type="extend", icons=[AURA], layout=dict(direction=layout["direction"]))
+    decide(state)
+    assert json.loads(ai.context(state, "Another"))["layout"] == layout
+    assert not state.view("session").can_redo
+
+
+def test_layout_change_with_identical_first_row_is_reviewable():
+    state = Workspace.start(Start(mode="create"))
+    propose(state, type="create", icons=[READY, AURA], layout=dict(direction="row", spacing=8))
+    original = decide(state)
+    propose(state, type="arrange", layout=dict(direction="grid", columns=2))
+    assert "2 columns" in state.pending.changes[0]
+    assert decide(state) == original
+    propose(state, type="extend", icons=[READY])
+    assert decide(state)["c"][3]["yOffset"] == -56
+
+
+def test_manual_member_move_stops_automatic_arrangement_but_moving_group_keeps_it():
+    state = Workspace.start(Start(mode="create"))
+    propose(state, type="create", icons=[READY, AURA], layout=dict(direction="column", spacing=9))
+    decide(state)
+    propose(state, type="edit", target="node_1", position=dict(x=10, y=-80))
+    decide(state)
+    state.turn(
+        Turn(
+            base_revision=state.revision,
+            turn_id="local",
+            text="add paladin/Judgement as cooldown ready",
+        )
+    )
+    assert decide(state)["c"][3]["yOffset"] == -114
+    propose(state, type="edit", target="node_3", position=dict(x=30, y=5))
+    decide(state)
+    assert "layout" not in json.loads(ai.context(state, "Another"))
+    propose(state, type="extend", icons=[READY])
+    rows = decide(state)["c"]
+    assert (rows[2]["xOffset"], rows[2]["yOffset"]) == (30, 5)

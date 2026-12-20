@@ -65,7 +65,7 @@ def test_invalid_nested_child(change: dict, message: str) -> None:
     root = inspect(fixture("nested")).original
     children = dict(root["c"])
     children[2] = {**children[2], **change}
-    with pytest.raises(AuraError, match=message):
+    with pytest.raises(AuraError, check=lambda error: message in str(error)):
         inspect(encode({**root, "c": children}))
 
 
@@ -79,7 +79,7 @@ def test_group_integrity() -> None:
 def test_display_limit() -> None:
     root = inspect(fixture("flat")).original
     children = {i: {"id": str(i), "regionType": "icon"} for i in range(1, 101)}
-    with pytest.raises(AuraError, match="100 displays"):
+    with pytest.raises(AuraError, check=lambda error: "100 displays" in str(error)):
         inspect(encode({**root, "c": children}))
     del children[100]
     assert len(inspect(encode({**root, "c": children})).displays) == 100

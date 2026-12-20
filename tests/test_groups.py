@@ -78,7 +78,7 @@ def test_recipe_edits_apply_only_to_matching_children():
     seal = decode(glowing.current.paste)["c"][1]
     assert seal["conditions"][1]["check"]["value"] == 3
     assert compare(start.current, glowing.current) == ("Display 2: Added a glow below 3 seconds.",)
-    with pytest.raises(AuraError, match="size and position only"):
+    with pytest.raises(AuraError, check=lambda error: "size and position only" in str(error)):
         start.apply(propose(Glow(op="set_expiry_glow", target="node_3", below_seconds=3)))
 
 
@@ -98,7 +98,7 @@ def test_recipe_edits_apply_only_to_matching_children():
 )
 def test_invalid_group_edits_leave_history_unchanged(operations, message):
     start = History.start(tracker())
-    with pytest.raises(AuraError, match=message):
+    with pytest.raises(AuraError, check=lambda error: message in str(error)):
         start.apply(Proposal(base_revision=0, operations=operations))
     assert start.revision == 0 and len(start.documents) == 1
 
@@ -107,18 +107,18 @@ def test_dynamic_group_members_cannot_move():
     data = decode(seal_tracker())
     paste = encode({**data, "d": {**data["d"], "regionType": "dynamicgroup"}})
     start = History.start(paste)
-    with pytest.raises(AuraError, match="Move the group"):
+    with pytest.raises(AuraError, check=lambda error: "Move the group" in str(error)):
         start.apply(propose(Offset(op="set_screen_offset", target="node_2", x=1, y=1)))
     start.apply(propose(Resize(op="resize", target="node_2", width=40, height=40)))
 
 
 def test_groups_with_custom_code_or_missing_uids_are_inspection_only():
-    with pytest.raises(AuraError, match="Custom code"):
+    with pytest.raises(AuraError, check=lambda error: "Custom code" in str(error)):
         History.start(tracker(customText="function() return 1 end"))
     data = decode(seal_tracker())
     children = dict(data["c"])
     children[1] = {k: v for k, v in children[1].items() if k != "uid"}
-    with pytest.raises(AuraError, match="UID"):
+    with pytest.raises(AuraError, check=lambda error: "UID" in str(error)):
         History.start(encode({**data, "c": children}))
 
 
@@ -163,6 +163,8 @@ def test_a04_group_session_through_the_api(tmp_path):
 
 
 def test_group_model_context_withholds_names():
+    import json
+
     from aura_goblin.inference import context
     from aura_goblin.workspace import Start, Workspace
 
@@ -170,5 +172,6 @@ def test_group_model_context_withholds_names():
     draft.select("node_3")
     prompt = context(draft, "make it bigger")
     assert "AuraGoblin" not in prompt and "zzFuture" not in prompt
-    assert '"selected_node": "node_3"' in prompt and '"group": [' in prompt
-    assert '"recipe": "seal"' in prompt
+    context_data = json.loads(prompt)
+    assert context_data["selected_node"] == "node_3" and context_data["group"]
+    assert any(node.get("recipe") == "seal" for node in context_data["group"])

@@ -1,6 +1,5 @@
 """Detect custom-code fields as data. Only fixed field names and numeric indices leave here."""
 
-import re
 from collections.abc import Iterator, Mapping
 from typing import Literal
 
@@ -9,6 +8,7 @@ from pydantic import BaseModel, ConfigDict
 from .compatibility import PACK
 from .document import Document
 from .serialization import Table, Value
+from .validation import digits
 
 TRIGGER_FIELDS = {
     "customDuration",
@@ -68,7 +68,9 @@ def _field(table: Table, key: str, value: Value, section: str) -> tuple[str, str
         return "LAYOUT", None
     if key == "customAnchor":
         return "ANCHOR", None
-    if key in TRIGGER_FIELDS or re.fullmatch(r"customOverlay[0-9]{1,2}", key):
+    if key in TRIGGER_FIELDS or (
+        key.startswith("customOverlay") and digits(key.removeprefix("customOverlay"), 2)
+    ):
         return "TRIGGER", None
     if section == "actions":
         if key in ACTION_FIELDS:

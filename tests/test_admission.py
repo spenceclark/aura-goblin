@@ -78,11 +78,11 @@ def test_real_worker_normalizes_and_preserves_original(app, monkeypatch):
 
 def test_resource_and_input_limits(monkeypatch):
     runner = imports.ImportRunner(1)
-    with pytest.raises(AuraError, match="256 KiB"):
+    with pytest.raises(AuraError, check=lambda error: "256 KiB" in str(error)):
         runner.check("é" * 140000)
     source = decode(rejuvenation())
     huge = encode({**source, "d": {**source["d"], "id": "a" * 40000}})
-    with pytest.raises(AuraError, match="editable display limit"):
+    with pytest.raises(AuraError, check=lambda error: "editable display limit" in str(error)):
         runner.check(huge)
     with monkeypatch.context() as m:
         m.setattr(imports, "WALL_SECONDS", 0.001)

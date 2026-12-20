@@ -21,9 +21,9 @@ def test_reexport_allows_defaults_but_rejects_drift() -> None:
         return History.start(encode({**data, "d": {**data["d"], **fields}})).current
 
     verify_reexport(original, modified(alpha=1))
-    with pytest.raises(AuraError, match="Size"):
+    with pytest.raises(AuraError, check=lambda error: "Size" in str(error)):
         verify_reexport(original, modified(width=77))
-    with pytest.raises(AuraError, match="different icons"):
+    with pytest.raises(AuraError, check=lambda error: "different icons" in str(error)):
         verify_reexport(original, modified(uid="different01"))
     with pytest.raises(AuraError):
         verify_reexport(original, modified(alpha=0))
@@ -42,13 +42,13 @@ def test_batch_is_one_revision_and_preserves_original() -> None:
     undone = changed.navigate("undo", 1)
     assert undone.current.paste == paste
     assert undone.navigate("redo", 2).current.paste == changed.current.paste
-    with pytest.raises(AuraError, match="Stale"):
+    with pytest.raises(AuraError, check=lambda error: "Stale" in str(error)):
         undone.apply(proposal)
-    with pytest.raises(AuraError, match="Stale"):
+    with pytest.raises(AuraError, check=lambda error: "Stale" in str(error)):
         undone.navigate("redo", 1)
     branch = undone.apply(Proposal(base_revision=2, operations=(MOVE,)))
     assert branch.revision == 3
-    with pytest.raises(AuraError, match="direction"):
+    with pytest.raises(AuraError, check=lambda error: "direction" in str(error)):
         branch.navigate("redo", 3)
     assert review(start.current, branch.current) == (
         "Screen offset changed from (0, -80) to (20, -90).",
@@ -153,8 +153,8 @@ def test_never_load_is_preserved_and_reported() -> None:
     assert review(start.current, changed.current) == ("Size changed from (48, 48) to (64, 64).",)
     enabled = History.start(encode(data)).current
     assert review(enabled, start.current) == ("Never load switched on.",)
-    with pytest.raises(AuraError, match="Never load"):
+    with pytest.raises(AuraError, check=lambda error: "Never load" in str(error)):
         verify_reexport(enabled, start.current)
     broken = {**data, "d": {**data["d"], "load": {**data["d"]["load"], "use_never": 1}}}
-    with pytest.raises(AuraError, match="load settings"):
+    with pytest.raises(AuraError, check=lambda error: "load settings" in str(error)):
         History.start(encode(broken))

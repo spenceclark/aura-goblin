@@ -8,7 +8,28 @@ let busy = false;
 let notice = 0;
 const key = "auragoblin.session";
 const assisted = el("assisted");
+const examples = [
+    ["One icon", "Show my Judgement cooldown only when it's ready."],
+    ["A row of icons", "Make a row with my Judgement cooldown always visible and a Blessing of Might buff on me from any Paladin. Hide the buff when it expires."],
+];
 function describeMode() {
+    if (state.empty) {
+        el("intro").textContent = state.pending
+            ? "Check the settings below before applying your first design."
+            : assisted.checked
+                ? "Describe your first icon or a whole HUD. You can add more as you go."
+                : state.available
+                    ? "Enable DeepSeek to chat, or choose a recipe or spell to start locally."
+                    : "Free chat is offline. Start locally with a recipe or a spell.";
+        box("prompt").placeholder = "What should appear on your screen, and when?";
+        el("privacy").textContent = assisted.checked
+            ? "Your messages go to DeepSeek through OpenRouter. Review the design before applying it."
+            : state.available ? "Local mode. Nothing is sent to DeepSeek." : "Your allowance resets at 00:00 UTC.";
+        el("chatInput").hidden = !assisted.checked;
+        el("suggestions").hidden = !assisted.checked && !state.answers.length;
+        return;
+    }
+    el("chatInput").hidden = el("suggestions").hidden = false;
     el("intro").textContent = state.nodes.length
         ? "Select a display in the group, then describe one change."
         : assisted.checked
@@ -131,6 +152,17 @@ function display(d) {
     if (!state || state.id !== d.id || !d.nodes.some((m) => m.id === selected))
         selected = d.nodes.length ? d.selected : "root";
     state = d;
+    el("workshop").classList.toggle("empty", d.empty);
+    el("inspector").hidden = d.empty;
+    el("headline").textContent = d.empty
+        ? d.pending ? "Review your design" : "What would you like to build?"
+        : "Aura workshop";
+    el("hint").hidden = d.empty;
+    box("prompt").rows = d.empty ? 4 : 2;
+    el("shortcuts").hidden = !!d.pending || (!d.empty && !canAdd());
+    el("recipes").hidden = !d.empty;
+    el("pickSpell").textContent = d.empty ? "Choose a spell" : "Add a spell";
+    el("restore").hidden = !d.empty || !d.can_redo;
     members(d);
     const member = d.nodes.find((m) => m.id === selected);
     el("assistant").hidden = !d.model;
@@ -155,9 +187,9 @@ function display(d) {
                     ? "Separate copy"
                     : d.mode === "edit"
                         ? "Update existing"
-                        : "New icon");
-    el("duplicate").disabled = !!d.pending;
-    if (!a) {
+                        : d.nodes.length ? "New HUD" : "New icon");
+    el("duplicate").disabled = !!d.pending || d.empty;
+    if (!a && member) {
         const m = member;
         el("spell").textContent = m.name;
         el("class").textContent =
@@ -249,6 +281,7 @@ function display(d) {
         ...(values.length ? values : ["No changes"]).map((t) => node("p", t)),
     ]));
     const chat = el("chat");
+    chat.hidden = d.empty && !d.messages.length;
     chat.replaceChildren(...d.messages.map((m) => {
         const wrap = document.createElement("div");
         wrap.className = "message " + m.role;
@@ -266,14 +299,30 @@ function display(d) {
     }));
     el("pending").hidden = !d.pending;
     el("composer").hidden = !!d.pending;
-    chat.scrollTop = chat.scrollHeight;
+    const last = chat.lastElementChild;
+    chat.scrollTop = d.empty && d.pending && last
+        ? last.getBoundingClientRect().top - chat.getBoundingClientRect().top + chat.scrollTop - 16
+        : chat.scrollHeight;
     for (const [id, can] of [
         ["undo", d.can_undo],
         ["redo", d.can_redo],
     ]) {
         el(id).disabled = !can || !!d.pending;
     }
-    el("export").disabled = !!d.pending;
+    el("export").disabled = !!d.pending || d.empty;
+    if (d.empty && !d.answers.length) {
+        el("suggestions").replaceChildren(...(d.messages.length ? [] : examples).map(([title, text]) => {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.textContent = title;
+            button.onclick = () => {
+                box("prompt").value = text;
+                box("prompt").focus();
+            };
+            return button;
+        }));
+        return;
+    }
     const width = a ? a.width : member?.width;
     el("suggestions").replaceChildren(...(d.answers.length
         ? d.answers.map((answer) => answer.label)
@@ -334,7 +383,7 @@ function send(text) {
         const ai = assisted.checked;
         const prompt = box("prompt");
         if (ai)
-            el("privacy").textContent = "DeepSeek is reviewing your icon…";
+            el("privacy").textContent = "DeepSeek is reviewing your request…";
         assisted.disabled = true;
         prompt.readOnly = true;
         try {
@@ -453,7 +502,13 @@ el("duplicate").onclick = () => run(() => change("turns", {
     assisted: false,
     selected_node: selected,
 }));
-el("new").onclick = () => dialog("picker", "New aura");
+el("new").onclick = () => run(async () => {
+    await create();
+    if (assisted.checked)
+        box("prompt").focus();
+});
+el("recipes").onclick = () => dialog("picker", "Choose a recipe");
+el("restore").onclick = () => run(() => change("history", { direction: "redo" }));
 el("import").onclick = () => dialog("paste", "Import ForeverAura");
 el("help").onclick = () => dialog("guide", "Command guide");
 el("reset").onclick = () => dialog("confirm", "Start over");
@@ -469,7 +524,7 @@ modal
     .querySelectorAll("[data-recipe]")
     .forEach((b) => (b.onclick = () => run(() => create(b.dataset.recipe))));
 let spellOptions = null;
-// The catalog is pinned ForeverAuras rank data; spells are only ever picked here.
+// The optional local picker uses the same pinned catalog as chat.
 async function loadSpells() {
     if (!spellOptions)
         spellOptions = await api("", undefined, "GET", "/spells");
@@ -494,12 +549,13 @@ field("spellUnit").onchange = () => {
     el("spellCasterRow").hidden = field("spellUnit").value === "cooldown";
 };
 const canAdd = () => !!state &&
+    !state.empty &&
     !state.pending &&
     (state.mode === "create" || state.nodes.length > 0);
-el("anySpell").onclick = () => run(async () => {
+el("pickSpell").onclick = el("anySpell").onclick = () => run(async () => {
     await loadSpells();
     el("spellAddRow").hidden = !canAdd();
-    el("spellAdd").checked = false;
+    el("spellAdd").checked = canAdd();
     dialog("spellForm", "Any spell");
 });
 el("spellForm").onsubmit = (e) => {
@@ -660,8 +716,11 @@ function inspectPaste(open) {
             list.append(node("p", conversion.blocked));
         for (const item of choices ? [] : report.findings) {
             const row = document.createElement("article");
-            const child = item.path.match(/^c\[(\d+)\]/);
-            const scope = child ? "Child " + child[1] : "Root";
+            const end = item.path.indexOf("]");
+            const child = item.path.startsWith("c[") && end > 2 ? item.path.slice(2, end) : "";
+            const scope = child && [...child].every((c) => c >= "0" && c <= "9")
+                ? "Child " + child
+                : "Root";
             const details = document.createElement("details");
             details.append(node("summary", "Field and rule"), node("code", item.path + " · " + item.rule_id));
             row.append(node("b", scope +
@@ -766,5 +825,5 @@ run(async () => {
                 throw e;
         }
     }
-    await create("druid");
+    await create();
 });

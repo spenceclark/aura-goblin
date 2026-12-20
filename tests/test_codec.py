@@ -62,17 +62,17 @@ def test_extended_lengths_and_references() -> None:
     ],
 )
 def test_invalid_paste(paste: str, message: str) -> None:
-    with pytest.raises(AuraError, match=message):
+    with pytest.raises(AuraError, check=lambda error: message in str(error)):
         decode(paste)
 
 
 def test_deflate_limit_and_trailing_data() -> None:
     compressed = zlib.compress(bytes(MAX_BYTES + 1), wbits=-15)
-    with pytest.raises(AuraError, match="2 MiB"):
+    with pytest.raises(AuraError, check=lambda error: "2 MiB" in str(error)):
         decode("!WA:2!" + _printable(compressed))
     valid = zlib.compress(serialize({"m": "d"}), wbits=-15)
     for broken in (valid[:-1], valid + valid):
-        with pytest.raises(AuraError, match="complete compressed"):
+        with pytest.raises(AuraError, check=lambda error: "complete compressed" in str(error)):
             decode("!WA:2!" + _printable(broken))
 
 
@@ -94,7 +94,7 @@ def test_deflate_limit_and_trailing_data() -> None:
     ],
 )
 def test_malformed_serialization(data: bytes, message: str) -> None:
-    with pytest.raises(AuraError, match=message):
+    with pytest.raises(AuraError, check=lambda error: message in str(error)):
         deserialize(data)
 
 
@@ -107,5 +107,5 @@ def test_reject_lossy_exports() -> None:
 
 def test_display_limit_precedes_reading_the_children() -> None:
     # A single map entry "c" declares 100 children. No child bytes follow.
-    with pytest.raises(AuraError, match="100 displays"):
+    with pytest.raises(AuraError, check=lambda error: "100 displays" in str(error)):
         deserialize(bytes([1, 22, 18, ord("c"), 160, 100]))

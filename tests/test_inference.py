@@ -17,7 +17,7 @@ from aura_goblin import inference as ai
 from aura_goblin.api import create_app
 from aura_goblin.budget import MAX_MICROS
 from aura_goblin.codec import decode, encode
-from aura_goblin.editing import Glow
+from aura_goblin.design import Edit
 from aura_goblin.paladin import seal_icon
 
 TURN = {
@@ -33,8 +33,7 @@ class Fake:
         self.calls = []
         self.reply = ai.Propose(
             base_revision=0,
-            operations=[Glow(op="set_expiry_glow", below_seconds=4)],
-            rationale="Highlight expiry",
+            design=Edit(type="edit", target="root", glow_below=4),
         )
         self.wait = False
         self.started = Event()
@@ -84,17 +83,17 @@ def test_followup_approval_and_accounting(tmp_path, fake):
         assert set(json.loads(fake.calls[0])["icon"]) == {
             "recipe",
             "spell",
-            "width",
-            "height",
-            "x",
-            "y",
-            "glow",
+            "type",
+            "size",
+            "position",
+            "glow_below",
             "unit",
             "visibility",
             "caster",
             "countdown",
-            "red_below",
             "never_load",
+            "name",
+            "label",
         }
         applied = c.post(
             url + "/decisions",
@@ -108,7 +107,7 @@ def test_followup_approval_and_accounting(tmp_path, fake):
         ).json()
         assert answer["revision"] == 1 and answer["pending"] is None
         assert TURN["text"] in fake.calls[1]
-        assert json.loads(fake.calls[1])["icon"]["glow"] == 4
+        assert json.loads(fake.calls[1])["icon"]["glow_below"] == 4
         assert c.get(create(c)).json()["remaining"] == 29000
 
 
@@ -193,18 +192,22 @@ def test_a08_replay_after_failure(tmp_path, fake, monkeypatch, failure, caplog):
 
         def invalid(messages, info):
             calls.append("tool")
-            name = next(t.name for t in info.output_tools if t.name.lower().endswith("propose"))
+            name = info.output_tools[0].name
             return ModelResponse(
                 parts=[
                     ToolCallPart(
                         name,
                         {
-                            "base_revision": 0,
-                            "operations": [
-                                {"op": "resize", "width": 70, "height": 70},
-                                {"op": "patch", "path": "private-marker"},
-                            ],
-                            "rationale": "test",
+                            "result": {
+                                "kind": "propose",
+                                "base_revision": 0,
+                                "design": {
+                                    "type": "edit",
+                                    "target": "root",
+                                    "size": {"width": 70, "height": 70},
+                                    "path": "private-marker",
+                                },
+                            },
                         },
                     )
                 ]
@@ -294,3 +297,52 @@ def test_a10_import_instructions_and_session_isolation(tmp_path, fake, caplog):
         for private in (marker, uid, paste, c.cookies[api.COOKIE]):
             assert private not in fake.calls[0] + caplog.text
         assert TURN["text"] not in caplog.text
+
+
+def test_tool_schema_is_scoped_per_turn_without_mutating_the_shared_agent():
+    from aura_goblin.workspace import Start, Workspace
+
+    agent = ai.DeepSeek("offline-placeholder")
+    schemas = []
+
+    def explain(messages, info):
+        (tool,) = info.output_tools
+        schemas.append(tool.parameters_json_schema["$defs"])
+        return ModelResponse(
+            parts=[ToolCallPart(tool.name, {"result": {"kind": "explain", "answer": "Checked"}})]
+        )
+
+    async def run():
+        new = Workspace.start(Start(mode="create", recipe="seal"))
+        blank = Workspace.start(Start(mode="create"))
+        imported = Workspace.start(Start(mode="edit", paste=seal_icon()))
+        with agent.agent.override(model=FunctionModel(explain)):
+            for state, text in [
+                (new, "Judgement"),
+                (imported, "Judgement"),
+                (blank, "Corruption"),
+                (blank, "Hi"),
+                (new, "Corruption"),
+            ]:
+                result = await agent.respond(ai.context(state, text))
+                assert isinstance(result.reply, ai.Explain)
+
+    asyncio.run(run())
+    before, limited, creation, discussion, after = schemas
+    assert "Create" in creation and "Edit" not in creation
+    assert creation["Create"]["properties"]["position"]["default"] == {"x": 0, "y": -120}
+    assert after["Create"]["properties"]["position"].get("default") is None
+    assert limited["Edit"]["properties"]["position"].get("default") is None
+    assert "red_below" in creation["Timer"]["properties"]
+    for schema in (creation["Aura"], limited["Edit"], creation["Cooldown"]):
+        assert "red_below" not in schema["properties"]
+    assert "countdown" not in creation["Cooldown"]["properties"]
+    assert set(discussion) == {"Ask", "Explain"}
+    assert before["Aura"]["properties"]["spell"]["enum"] == ["paladin/Judgement"]
+    assert after["Cooldown"]["properties"]["spell"]["enum"] == ["warlock/Corruption"]
+    for owner in ("Choice", "Propose"):
+        design = limited[owner]["properties"]["design"]
+        assert set(design["discriminator"]["mapping"]) == {"edit", "copy"}
+    assert "Create" not in limited and "Extend" not in limited and "Aura" not in limited
+    edit = limited["Edit"]["properties"]
+    assert edit["target"]["enum"] == ["root"] and "show" not in edit

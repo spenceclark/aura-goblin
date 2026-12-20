@@ -49,7 +49,7 @@ def test_members_of_a_group_and_local_commands():
 def test_icons_without_that_text_say_so():
     from aura_goblin.candidate import rejuvenation
 
-    with pytest.raises(AuraError, match="no text label"):
+    with pytest.raises(AuraError, check=lambda error: "no text label" in str(error)):
         History.start(rejuvenation()).apply(
             Proposal(base_revision=0, operations=(Texts(op="set_texts", label=False),))
         )

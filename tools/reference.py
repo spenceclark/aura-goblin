@@ -1,7 +1,6 @@
 """Run manually or in CI. Load only digest-checked upstream code and local test stubs."""
 
 import argparse
-import re
 import secrets
 from pathlib import Path
 from typing import Any
@@ -63,7 +62,11 @@ def check_export(path: Path) -> tuple[Document, str]:
 def summary(document: Document) -> str:
     """Omit all user-provided display names, UIDs and unstructured strings."""
     version = document.addon_version or ""
-    if not re.fullmatch(r"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}", version):
+    parts = version.split(".")
+    if not (
+        2 <= len(parts) <= 4
+        and all(1 <= len(p) <= 5 and p.isascii() and p.isdigit() for p in parts)
+    ):
         version = "unknown"
     shape = document.displays[0].region
     if shape in GROUPS:

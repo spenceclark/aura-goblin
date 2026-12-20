@@ -3,8 +3,8 @@
 import argparse
 import hashlib
 import json
-import re
 
+from build_spells import rank_families
 from pins import ADDON, ROOT, SOURCES, source
 
 OUTPUT = ROOT / "src/aura_goblin/packs/fa-1.4.73-m1.json"
@@ -26,33 +26,28 @@ def generate(fetch: bool) -> str:
         if not name.startswith("Lib")
     }
 
-    def numbers(file, pattern):
-        match = re.search(pattern, files[file])
-        if not match:
-            raise ValueError(f"Review extraction for {file}: {pattern}")
-        return list(map(int, re.findall(r"\d+", match[1])))
-
-    ranks = {
-        name: numbers("SecretAuraRanks", r"\{([\d, ]+)\}, -- Druid / " + name + r"\b")
-        for name in ("Moonfire", "Rejuvenation")
-    }
+    families = {}
+    for ids, player_class, name, _ in rank_families(files["SecretAuraRanks"]):
+        families.setdefault((player_class, name), ids)
+    ranks = {name: families["Druid", name] for name in ("Moonfire", "Rejuvenation")}
     judgements = {}
+    data = files["SpellNameData"]
     for name, seed in FAMILIES.items():
-        ranks["Seal of " + name] = numbers(
-            "SecretAuraRanks", r"\{([\d, ]+)\}, -- Paladin / Seal of " + name + r"\b"
-        )
-        if seed not in ranks["Seal of " + name]:
+        key = "Seal of " + name
+        ranks[key] = families["Paladin", key]
+        if seed not in ranks[key]:
             raise ValueError(f"Review seal seed for {name}")
         key = "Judgement of " + name
-        judgements[key] = numbers("SpellNameData", r'\["' + key + r'"\] = \{([\d, ]+)\}')
-    build = numbers("SpellNameData", r'spellNameDataBuild = "(\d+)"')[0]
-    defaults = dict(
-        re.findall(
-            r"^  (\w+) = (true|false),?$",
-            files["Icon"].split("local default = {", 1)[1].split("};", 1)[0],
-            re.M,
-        )
-    )
+        values = data.split('["' + key + '"] = {', 1)[1].split("}", 1)[0]
+        judgements[key] = [int(i) for i in values.split(",")]
+    build = int(data.split('spellNameDataBuild = "', 1)[1].split('"', 1)[0])
+    defaults = {}
+    body = files["Icon"].split("local default = {", 1)[1].split("};", 1)[0]
+    for line in body.splitlines():
+        if line.startswith("  "):
+            key, _, value = line[2:].removesuffix(",").partition(" = ")
+            if key.isidentifier() and value in ("true", "false"):
+                defaults[key] = value
     recipes = {
         "druid": ("Rejuvenation", "DRUID", "player", "m1-druid.txt"),
         "moonfire": ("Moonfire", "DRUID", "target", "m1-moonfire.txt"),

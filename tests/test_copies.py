@@ -86,7 +86,7 @@ def test_copy_of_copy_and_references():
 
 def test_copy_rules():
     start = History.start(seal_tracker())
-    with pytest.raises(AuraError, match="Make the copy first"):
+    with pytest.raises(AuraError, check=lambda error: "Make the copy first" in str(error)):
         start.apply(
             Proposal(
                 base_revision=0,
@@ -96,7 +96,7 @@ def test_copy_rules():
     data = decode(seal_tracker())
     children = dict(data["c"])
     children[1] = {**children[1], "customText": "function() return WeakAuras.GetRegion('x') end"}
-    with pytest.raises(AuraError, match="Copying is blocked"):
+    with pytest.raises(AuraError, check=lambda error: "Copying is blocked" in str(error)):
         make_copy(inspect(encode({**data, "c": children})))
 
 

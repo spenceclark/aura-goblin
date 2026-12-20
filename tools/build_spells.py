@@ -7,24 +7,34 @@ from talentsforever.com (see SpellRankData-LICENSE.txt in the addon).
 import argparse
 import hashlib
 import json
-import re
 
 from pins import ROOT, SOURCES, source
 
 OUTPUT = ROOT / "src/aura_goblin/packs/spells-fa-1.4.73.json"
-FAMILY = re.compile(r"^  \{([\d, ]+)\}, -- ([A-Z][a-z]+) / ([^/\n]+?)(?: / ([^\n]+))?$", re.M)
+
+
+def rank_families(text: str):
+    for line in text.splitlines():
+        if not line.startswith("  {") or "}, -- " not in line:
+            continue
+        ids, description = line[3:].split("}, -- ", 1)
+        player_class, _, label = description.partition(" / ")
+        name, _, variant = label.partition(" / ")
+        if not name or not player_class.istitle():
+            raise ValueError(f"Review rank family {description}")
+        yield [int(i) for i in ids.split(",")], player_class, name, variant
 
 
 def generate(fetch: bool) -> str:
     text = source("SecretAuraRanks", fetch).decode("utf-8-sig")
     spells = []
-    for ids, player_class, name, variant in FAMILY.findall(text):
+    for ids, player_class, name, variant in rank_families(text):
         spells.append(
             dict(
                 player_class=player_class.upper(),
                 name=name.strip(),
                 variant=variant.strip() if variant else None,
-                ids=[int(i) for i in re.findall(r"\d+", ids)],
+                ids=ids,
             )
         )
     if len(spells) < 500:

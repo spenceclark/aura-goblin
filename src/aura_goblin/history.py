@@ -3,21 +3,26 @@
 from dataclasses import dataclass
 from typing import Literal
 
+from .codec import encode
+from .compatibility import PACK
 from .copies import external_anchors, is_copy, make_copy, restore
 from .document import GROUPS, Document, inspect
 from .editing import (
+    DEFAULT_POSITION,
     AddAura,
     Arrange,
     MakeCopy,
     Proposal,
     Reorder,
+    TrackCooldown,
+    TrackSpell,
     apply_icon,
     review,
     same_displays,
     validate_icon,
 )
 from .groups import apply_group, compare_nodes, is_group, resolve, validate_group
-from .hud import add_aura, added, arrange, reorder, reordered
+from .hud import add_aura, added, arrange, new_member, reorder, reordered
 from .serialization import AuraError
 
 
@@ -26,6 +31,24 @@ def validate_document(doc: Document) -> None:
         validate_group(doc)
     else:
         validate_icon(doc)
+
+
+def create_document(proposal: Proposal) -> Document:
+    """Build the first requested icon directly, then apply settings and any siblings."""
+    first, *rest = proposal.operations
+    if isinstance(first, TrackSpell):
+        member = AddAura(op="add_aura", spell=first.spell, unit=first.unit, caster=first.caster)
+    elif isinstance(first, TrackCooldown):
+        member = AddAura(op="add_aura", spell=first.spell, kind="cooldown", show=first.show)
+    else:
+        raise AuraError("Describe an icon or HUD to create first.")
+    icon = new_member(member)
+    icon["xOffset"], icon["yOffset"] = DEFAULT_POSITION.x, DEFAULT_POSITION.y
+    doc = inspect(encode({"m": "d", "v": 1421, "s": PACK.addon, "d": icon}))
+    validate_icon(doc)
+    if not rest:
+        return doc
+    return apply(doc, Proposal(base_revision=proposal.base_revision, operations=tuple(rest)))
 
 
 def apply(doc: Document, proposal: Proposal) -> Document:

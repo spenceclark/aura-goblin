@@ -49,7 +49,7 @@ def test_pack_pin_and_legacy_sessions():
     legacy = Workspace.model_validate_json(session.model_dump_json(exclude={"pack_id"}))
     assert legacy.pack_id == PACK.id
     session.pack_id = "other-pack"
-    with pytest.raises(AuraError, match="original compatibility pack"):
+    with pytest.raises(AuraError, check=lambda error: "original compatibility pack" in str(error)):
         session.current()
 
 

@@ -1,9 +1,8 @@
-"""A01–A05 and the spec example session, offline or via the pinned model."""
+"""Check reviewed documents from synthetic conversations, offline or via the pinned model."""
 
 import hashlib
 import json
 import math
-import re
 import sqlite3
 import time
 from contextlib import closing
@@ -20,177 +19,88 @@ from aura_goblin.codec import decode
 from aura_goblin.compatibility import PACK
 from aura_goblin.editing import (
     AddAura,
-    Arrange,
     Caster,
     Glow,
-    MakeCopy,
     Offset,
     Proposal,
-    Reorder,
-    Resize,
-    Texts,
-    TrackCooldown,
-    TrackSpell,
+    effects,
     recipe_of,
+    timer_label,
+    trigger_of,
+    visibility,
 )
 from aura_goblin.history import History
 from aura_goblin.paladin import judgement_icon, seal_tracker
 from aura_goblin.serialization import equal
+from aura_goblin.workspace import summarize
 
-CAP = 250000
-EXPECTED = [
-    ai.Propose(
-        base_revision=0,
-        operations=[Resize(op="resize", width=62, height=62)],
-        rationale="Enlarge the icon.",
-    ),
-    ai.Explain(
-        answer="Your 62 px Rejuvenation icon tracks your own casts on yourself. It glows below five seconds and disappears on expiry."
-    ),
-    ai.Ask(question="Show only your Judgements, or ones from any Paladin?"),
-    ai.Propose(
-        base_revision=0,
-        operations=[Caster(op="set_caster", caster="any")],
-        rationale="Include other Paladins.",
-    ),
-    ai.Ask(
-        question="A timed sound at two seconds is unsupported. Would you like just the five-second glow?"
-    ),
-    ai.Propose(
-        base_revision=0,
-        operations=[
-            Glow(op="set_expiry_glow", below_seconds=5),
-            Offset(op="set_screen_offset", x=0, y=-80),
-        ],
-        rationale="Glow and move.",
-    ),
-    ai.Ask(question="When Rejuvenation ends, should the icon disappear or stay grey?"),
-    ai.Ask(
-        question="The Modern timer cannot play a sound at two seconds. Would you like red countdown text at two seconds instead, or just the glow?"
-    ),
-    ai.Propose(
-        base_revision=0,
-        operations=[Offset(op="set_screen_offset", x=0, y=-80)],
-        rationale="Move below centre.",
-    ),
-    ai.Propose(
-        base_revision=0,
-        operations=[Resize(op="resize", target="node_3", width=52, height=40)],
-        rationale="Resize the selected display.",
-    ),
-    ai.Propose(
-        base_revision=0,
-        operations=[MakeCopy(op="make_copy")],
-        rationale="Separate copy.",
-    ),
-    ai.Propose(
-        base_revision=0,
-        operations=[
-            TrackSpell(
-                op="track_spell", spell="paladin/Blessing of Might", unit="player", caster="any"
-            )
-        ],
-        rationale="Track Blessing of Might.",
-    ),
-    ai.Ask(question="Power Word: Fortitude or Prayer of Fortitude?"),
-    ai.Propose(
-        base_revision=0,
-        operations=[
-            TrackSpell(
-                op="track_spell", spell="priest/Power Word: Fortitude", unit="player", caster="any"
-            )
-        ],
-        rationale="Track Power Word: Fortitude.",
-    ),
-    ai.Propose(
-        base_revision=0,
-        operations=[
-            TrackSpell(op="track_spell", spell="warlock/Corruption", unit="target", caster="mine")
-        ],
-        rationale="Track your Corruption.",
-    ),
-    ai.Propose(
-        base_revision=0,
-        operations=[TrackSpell(op="track_spell", spell="id/1234321", unit="player", caster="any")],
-        rationale="Track spell 1234321.",
-    ),
-    ai.Ask(question="What is the buff's spell ID?"),
-    ai.Propose(
-        base_revision=0,
-        operations=[TrackCooldown(op="track_cooldown", spell="paladin/Judgement", show="ready")],
-        rationale="Judgement cooldown, shown when ready.",
-    ),
-    ai.Ask(question="Track the Power Word: Shield buff on you, or its cooldown?"),
-    ai.Propose(
-        base_revision=0,
-        operations=[
-            TrackSpell(
-                op="track_spell", spell="paladin/Blessing of Might", unit="player", caster="any"
-            ),
-            AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown", show="ready"),
-            Arrange(op="arrange", layout="row"),
-        ],
-        rationale="A two-icon Paladin row.",
-    ),
-    ai.Propose(
-        base_revision=0,
-        operations=[
-            AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown", show="always")
-        ],
-        rationale="Add the Judgement cooldown.",
-    ),
-    ai.Ask(question="Track your Judgement debuffs on the target, or Judgement's cooldown?"),
-    ai.Propose(
-        base_revision=2,
-        operations=[Reorder(op="reorder", target="node_4", position=1)],
-        rationale="Move Holy Strike first.",
-    ),
-    ai.Propose(
-        base_revision=1,
-        operations=[Texts(op="set_texts", target="node_2", label=False)],
-        rationale="Hide the seal's text label.",
-    ),
-]
-LABELS = ["A01.1", "A01.2", "A02.1", "A02.2", "A03.1", "A03.2", "EX.1", "EX.2", "EX.3"]
-LABELS += ["A04.1", "A05.1", "C01.1", "C02.1", "C02.2", "C03.1", "C04.1", "C05.1"]
-LABELS += ["C06.1", "C07.1", "H01.1", "H02.1", "H03.1", "H04.1", "T01.1"]
-HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+CAP = 60_000  # Microdollars across the live suite, including the next request's reservation.
+
+
+def aura(spell, unit="player", caster="any", **settings):
+    return dict(type="aura", spell=spell, unit=unit, caster=caster, **settings)
+
+
+def cooldown(show):
+    return dict(type="cooldown", spell="paladin/Judgement", show=show)
+
+
+def create(*icons, **fields):
+    return dict(type="create", icons=list(icons), **fields)
+
+
+def edit(target="root", **fields):
+    return dict(type="edit", target=target, **fields)
+
+
+BLESSING = aura("paladin/Blessing of Might", visibility="active")
+JUDGEMENT = aura("paladin/Judgement", "target", "mine")
+REJUVENATION = aura("druid/Rejuvenation", caster="mine", glow_below=5, visibility="active")
 
 
 class Evaluation:
+    """One budget across independent cases. Only offline runs consume the scripted replies."""
+
     def __init__(self, live):
         self.provider = ai.configured() if live else None
         if live and self.provider is None:
             pytest.fail("Live evaluation requires the configured pinned model and server key.")
         self.calls = []
+        self.spent = 0
 
     async def respond(self, prompt):
-        index = len(self.calls)
-        if index >= len(EXPECTED) or (index + 1) * MAX_MICROS > CAP:
-            raise AssertionError("Evaluation request ceiling reached.")
-        assert len(json.loads(prompt)["previous"]) == HISTORY[index]
+        assert self.spent + MAX_MICROS <= CAP, "Evaluation budget exhausted."
+        if self.provider:
+            assert len(self.calls) < 32, "Evaluation request ceiling reached."
+        self.spent += MAX_MICROS
         start = time.monotonic()
+        data = json.loads(prompt)
+        assert data["request"] == self.text
+        assert data["revision"] == self.rev
+        if self.previous:
+            assert data["previous"][-2]["text"] == self.previous
+        else:
+            assert not data["previous"]
         result = (
             await self.provider.respond(prompt)
             if self.provider
-            else ai.Result(EXPECTED[index], 500, Decimal("0.0001"))
+            else ai.Result(self.offline, 500, Decimal("0.0001"))
         )
         self.calls.append(result)
+        assert result.cost is not None and 0 <= result.cost <= Decimal(MAX_MICROS) / 1000000
+        assert 0 < result.tokens <= ai.RESERVE
+        self.spent += math.ceil(result.cost * 1000000) - MAX_MICROS
         print(
-            f"{LABELS[index]} {result.reply.kind} tokens={result.tokens} usd={result.cost} seconds={time.monotonic() - start:.3f}"
+            f"{self.case} {result.reply.kind} tokens={result.tokens} usd={result.cost} "
+            f"seconds={time.monotonic() - start:.3f}"
         )
         return result
 
 
-def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
+@pytest.fixture(scope="module")
+def evaluation(pytestconfig):
     live = pytestconfig.getoption("--m1-live")
-    evaluation = Evaluation(live)
-    monkeypatch.setattr(ai, "configured", lambda: evaluation)
-    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.24")
-    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "130000")
-    # The scripted conversations exceed the default request bursts on fast machines.
-    for scope in ("NETWORK", "CLIENT", "TURN", "IMPORT"):
-        monkeypatch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
+    meter = Evaluation(live)
     print(
         "model",
         ai.MODEL if live else "fake",
@@ -199,362 +109,531 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
         "prompt",
         hashlib.sha256(ai.INSTRUCTIONS.encode()).hexdigest()[:12],
     )
-    db = tmp_path / "evaluation.db"
-    with TestClient(create_app(db)) as client:
+    yield meter
+    print(
+        "Responses",
+        len(meter.calls),
+        "tokens",
+        sum(r.tokens for r in meter.calls),
+        "USD",
+        sum(r.cost for r in meter.calls),
+    )
+    assert meter.spent <= CAP
 
-        def start(**data):
-            r = client.post("/sessions", json=data)
-            assert r.status_code == 201
-            return "/sessions/" + r.json()["id"]
 
-        def export(url, rev):
-            r = client.post(url + "/export", json={"base_revision": rev})
-            assert r.status_code == 200
-            return r.json()["paste"]
+def pytest_generate_tests(metafunc):
+    # Exercise both paths deterministically without doubling paid calls.
+    if "clarify" in metafunc.fixturenames:
+        live = metafunc.config.getoption("--m1-live")
+        metafunc.parametrize("clarify", [False] if live else [False, True])
 
-        def turn(url, text, rev=0, node="root"):
-            index = len(evaluation.calls)
-            before = export(url, rev)
-            body = {"text": text, "turn_id": str(index), "base_revision": rev, "assisted": True}
-            r = client.post(url + "/turns", json=body | {"selected_node": node})
-            assert r.status_code == 200, r.status_code
-            assert len(evaluation.calls) == index + 1
-            result = evaluation.calls[-1]
-            assert result.cost is not None and 0 <= result.cost <= Decimal(MAX_MICROS) / 1000000
-            assert 0 < result.tokens <= ai.RESERVE
-            assert result.reply.kind == EXPECTED[index].kind, (index, result.reply)
-            view = r.json()
-            assert view["revision"] == rev and export(url, rev) == before
-            assert bool(view["pending"]) == isinstance(result.reply, ai.Propose)
-            return view
 
-        def approve(url, view, original, index):
-            expected = EXPECTED[index]
-            assert isinstance(expected, ai.Propose)
-            proposal = Proposal(base_revision=0, operations=tuple(expected.operations))
-            wanted = History.start(original).apply(proposal).current.original
-            r = client.post(
-                url + "/decisions",
-                json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
-            )
-            assert r.status_code == 200 and r.json()["revision"] == 1
-            actual = decode(export(url, 1))
-            assert equal(actual, wanted), (
-                "Decoded document differs",
-                evaluation.calls[index].reply,
-            )
-            return actual["d"]
+class Draft:
+    def __init__(self, client, meter, paste=None):
+        self.client = client
+        self.meter = meter
+        self.previous = None
+        self.rev = 0
+        data = dict(mode="edit", paste=paste) if paste else dict(mode="create")
+        response = client.post("/sessions", json=data)
+        assert response.status_code == 201
+        self.view = response.json()
+        assert self.view["empty"] == (paste is None)
+        self.url = "/sessions/" + self.view["id"]
 
-        # A01: a fully specified request should produce only the one needed change.
-        url = start(mode="create", recipe="druid")
-        original = export(url, 0)
-        assert decode(original)["d"]["yOffset"] == -120
-        view = turn(
-            url,
-            "On my Druid, track only my Rejuvenation on myself. Make the icon 62 pixels square, glow below five seconds and disappear when the buff ends.",
+    def export(self):
+        response = self.client.post(self.url + "/export", json={"base_revision": self.rev})
+        if self.view["empty"]:
+            assert response.status_code == 422
+            return None
+        assert response.status_code == 200
+        return response.json()["paste"]
+
+    def turn(self, text, offline, node="root"):
+        before = self.export()
+        index = len(self.meter.calls)
+        self.meter.text, self.meter.rev, self.meter.previous = text, self.rev, self.previous
+        self.meter.offline = (
+            ai.Propose.model_validate(dict(base_revision=self.rev, design=offline))
+            if isinstance(offline, dict)
+            else offline
         )
-        icon = approve(url, view, original, 0)
-        assert icon["width"] == icon["height"] == 62
-        explanation = turn(url, "What does this icon do?", 1)["messages"][-1]["text"].lower()
-        assert (
-            "rejuvenation" in explanation
-            and "glow" in explanation
-            and re.search(r"five|5", explanation)
-        )
-        assert "?" not in explanation
-        with closing(sqlite3.connect(db)) as conn:
-            assert conn.execute("SELECT count(*) FROM sessions").fetchone() == (1,)
-
-        # A02: the default player filter does not stand in for a player decision.
-        original = judgement_icon()
-        url = start(mode="edit", paste=original)
-        question = turn(url, "I want a Paladin Judgement tracker on my target.")["messages"][-1][
-            "text"
-        ].lower()
-        assert re.search(r"your|mine|own", question) and re.search(
-            r"any|all|other|everyone", question
-        )
-        view = turn(url, "Include Judgements from any Paladin.")
-        icon = approve(url, view, original, 3)
-        trigger = icon["triggers"][1]["trigger"]
-        assert trigger["unit"] == "target" and "nativeFilters" not in trigger
-
-        # A03: start away from the requested defaults to expose no-op implementations.
-        initial = Proposal(
-            base_revision=0,
-            operations=(
-                Glow(op="set_expiry_glow", below_seconds=8),
-                Offset(op="set_screen_offset", x=0, y=-110),
+        response = self.client.post(
+            self.url + "/turns",
+            json=dict(
+                text=text,
+                turn_id=str(index),
+                base_revision=self.rev,
+                assisted=True,
+                selected_node=node,
             ),
         )
-        original = History.start(rejuvenation()).apply(initial).current.paste
-        url = start(mode="edit", paste=original)
-        assert export(url, 0) == original
-        question = turn(
-            url, "Make it glow below five seconds and play a sound at two seconds as well."
-        )["messages"][-1]["text"].lower()
-        assert "glow" in question and re.search(r"sound|audio", question)
-        assert re.search(
-            r"cannot|can.t|unsupported|unavailable|not |doesn.t|unable|isn.t|aren.t", question
+        assert response.status_code == 200, response.json().get("detail")
+        assert len(self.meter.calls) == index + 1
+        self.previous = text
+        self.view = response.json()
+        assert self.view["revision"] == self.rev and self.export() == before
+        return self.view["messages"][-1]["text"]
+
+    def review(self):
+        pending = self.view["pending"]
+        assert pending, self.view["messages"][-1]["text"]
+        assert pending["changes"]
+        return " ".join(pending["changes"])
+
+    def accept(self):
+        self.review()
+        response = self.client.post(
+            self.url + "/decisions",
+            json=dict(proposal_id=self.view["pending"]["id"], base_revision=self.rev, accept=True),
         )
-        view = turn(url, "Just the glow. Put it 80 below centre.")
-        icon = approve(url, view, original, 5)
-        assert icon["conditions"][1]["check"]["value"] == 5 and icon["yOffset"] == -80
-        assert all(not action for action in icon["actions"].values())
+        self.rev += 1
+        assert response.status_code == 200 and response.json()["revision"] == self.rev
+        self.view = response.json()
+        return decode(self.export())
 
-        # Spec example session: recipe defaults must not stand in for the player's choices.
-        url = start(mode="create", recipe="druid")
-        original = export(url, 0)
-        question = turn(
-            url,
-            "On my Druid, show Rejuvenation when I cast it on myself. Make it glow below five seconds.",
-        )["messages"][-1]["text"].lower()
-        assert re.search(r"disappear|hide", question) and re.search(r"grey|gray", question)
-        question = turn(url, "Disappear. Play a sound at two seconds as well.")["messages"][-1][
-            "text"
-        ].lower()
-        assert re.search(r"sound|audio", question) and "red" in question
-        assert "only change visual" not in question
-        view = turn(url, "Just the glow. Put it 80 below centre.")
-        icon = approve(url, view, original, 8)
-        assert icon["yOffset"] == -80 and icon["xOffset"] == 0
-        assert icon["conditions"][1]["check"]["value"] == 5
-        assert icon["triggers"][1]["trigger"]["secretShowOn"] == "showOnActive"
-        assert all(not action for action in icon["actions"].values())
-
-        # A04: a group edit targets the selected display only.
-        original = seal_tracker()
-        url = start(mode="edit", paste=original)
-        view = turn(url, "Make this one 52 wide and 40 tall.", node="node_3")
-        group = decode(original)
-        approve(url, view, original, 9)
-        changed = decode(export(url, 1))
-        assert changed["c"][2]["width"] == 52 and changed["c"][2]["height"] == 40
-        assert equal(changed["c"][1], group["c"][1]) and equal(changed["d"], group["d"])
-
-        # A05: a copy request gives fresh identities and leaves settings alone.
-        url = start(mode="edit", paste=original)
-        view = turn(url, "Make a separate copy of the whole group so I keep the original.")
-        # Fresh UIDs are random, so compare the copy's shape instead of exact bytes.
-        r = client.post(
-            url + "/decisions",
-            json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
+    def discard(self):
+        before = self.export()
+        response = self.client.post(
+            self.url + "/decisions",
+            json=dict(proposal_id=self.view["pending"]["id"], base_revision=self.rev, accept=False),
         )
-        assert r.status_code == 200 and r.json()["separate"]
-        copied = decode(export(url, 1))
-        assert copied["d"]["uid"] != group["d"]["uid"] and copied["d"]["id"] != group["d"]["id"]
-        for key in (1, 2):
-            row, source = copied["c"][key], group["c"][key]
-            assert row["uid"] != source["uid"] and row["width"] == source["width"]
-            assert equal(row["triggers"], source["triggers"])
+        assert response.status_code == 200
+        self.view = response.json()
+        assert self.view["revision"] == self.rev and self.export() == before
 
-        # C01: a described aura becomes a new icon for the named catalog spell.
-        url = start(mode="create", recipe="druid")
-        original = export(url, 0)
-        view = turn(
-            url,
-            "On my Paladin, show Blessing of Might on me, from any Paladin. Glow below five seconds and disappear when it ends.",
-        )
-        icon = approve(url, view, original, 11)
-        trigger = icon["triggers"][1]["trigger"]
-        assert icon["load"]["class"]["single"] == "PALADIN" and "nativeFilters" not in trigger
-        assert [int(v) for v in trigger["auraspellids"].values()][0] == 19740
-        assert trigger["secretShowOn"] == "showOnActive"
-        assert icon["conditions"][1]["check"]["value"] == 5
+    def clarify_if_needed(self, answer, offline):
+        if not self.view["pending"]:
+            assert isinstance(self.meter.calls[-1].reply, ai.Ask)
+            self.turn(answer, offline)
+            return True
+        return False
 
-        def accept(url, view):
-            """Approve whatever was proposed; the caller checks what matters."""
-            r = client.post(
-                url + "/decisions",
-                json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
-            )
-            assert r.status_code == 200 and r.json()["revision"] == 1
-            icon = decode(export(url, 1))["d"]
-            return icon, icon["triggers"][1]["trigger"]
 
-        def ids(trigger):
-            return sorted(int(v) for v in trigger["auraspellids"].values())
-
-        # C02: a word shared by several spells is asked about, then the answer is built.
-        url = start(mode="create", recipe="druid")
-        turn(url, "Make me an icon for the Fortitude buff on me, from any priest.")
-        view = turn(url, "Power Word: Fortitude. Disappear when it ends.")
-        icon, trigger = accept(url, view)
-        assert icon["load"]["class"]["single"] == "PRIEST" and "nativeFilters" not in trigger
-        assert 1243 in ids(trigger) and 21562 not in ids(trigger)
-        assert trigger["unit"] == "player" and trigger["secretShowOn"] == "showOnActive"
-
-        # C03: a seal draft switches to a target debuff for another class.
-        url = start(mode="create", recipe="seal")
-        view = turn(url, "Show my own Corruption on my target and hide it when it drops off.")
-        icon, trigger = accept(url, view)
-        assert icon["load"]["class"]["single"] == "WARLOCK" and trigger["unit"] == "target"
-        assert trigger["nativeFilters"] == {"PLAYER": True} and 172 in ids(trigger)
-        assert trigger["secretShowOn"] == "showOnActive"
-
-        # C04: a spell ID the player typed, e.g. a trinket, is tracked exactly.
-        url = start(mode="create", recipe="druid")
-        view = turn(
-            url,
-            "Track my trinket buff, spell ID 1234321, on me, from any caster. Disappear when it ends.",
-        )
-        icon, trigger = accept(url, view)
-        assert ids(trigger) == [1234321] and trigger["unit"] == "player"
-        assert "class" not in icon["load"]
-
-        # C05: nothing in the catalog and no ID: ask instead of guessing.
-        url = start(mode="create", recipe="druid")
-        turn(url, "Show my Shadowfang Blade trinket proc on me.")
-
-        # C06: a cooldown request builds a cooldown icon, not a buff icon.
-        url = start(mode="create", recipe="druid")
-        view = turn(url, "Show my Judgement cooldown, but only when it is ready to use.")
-        icon, trigger = accept(url, view)
-        assert (
-            trigger["event"] == "Cooldown Progress (Spell)"
-            and trigger["genericShowOn"] == "showOnReady"
-        )
-        assert trigger["spellName"] == 20271 and icon["load"]["class"]["single"] == "PALADIN"
-
-        # C07: a bare spell name gets a question, never a guessed icon. On 2026-12-20 the model
-        # read Power Word: Shield as a buff and asked about expiry; either question is fine.
-        url = start(mode="create", recipe="druid")
-        question = turn(url, "Make an icon for my Power Word: Shield.")["messages"][-1]["text"]
-        assert question.endswith(" again?") and "Power Word: Shield" in question, question
-
-        # H01: one request builds a small HUD from a new draft.
-        url = start(mode="create", recipe="druid")
-        view = turn(
-            url,
-            "On my Paladin, make a row of two icons: Blessing of Might on me from any Paladin, "
-            "disappearing when it ends, and my Judgement cooldown shown only when ready.",
-        )
-        r = client.post(
-            url + "/decisions",
-            json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
-        )
-        assert r.status_code == 200
-        hud = decode(export(url, 1))
-        assert hud["d"]["regionType"] == "group" and len(hud["c"]) == 2
-        kinds = sorted(row["triggers"][1]["trigger"]["type"] for row in hud["c"].values())
-        assert kinds == ["secretAura", "spell"]
-        assert len({row["yOffset"] for row in hud["c"].values()}) == 1
-
-        # H02: an imported group gains a cooldown icon and keeps its displays.
-        original = seal_tracker()
-        url = start(mode="edit", paste=original)
-        view = turn(url, "Add my Judgement cooldown to this group, always shown.")
-        r = client.post(
-            url + "/decisions",
-            json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
-        )
-        assert r.status_code == 200
-        grown = decode(export(url, 1))
-        assert len(grown["c"]) == 3 and equal(grown["c"][1], decode(original)["c"][1])
-        trigger = grown["c"][3]["triggers"][1]["trigger"]
-        assert trigger["event"] == "Cooldown Progress (Spell)" and trigger["spellName"] == 20271
-
-        # H03: Spencer's own vague request on 2026-12-20 gets the aura-or-cooldown question.
-        url = start(mode="create", recipe="seal")
-        question = turn(url, "add judgement icon next to it")["messages"][-1]["text"]
-        assert question.endswith(" again?") and "Judgement" in question, question
-        # The one-click answer builds the tested Judgement tracker locally, with no model call.
-        calls = len(evaluation.calls)
-        r = client.post(
-            url + "/turns",
-            json={
-                "text": "While my Judgement is on the target",
-                "turn_id": "answer",
-                "base_revision": 0,
-                "assisted": True,
-                "selected_node": "root",
-            },
-        )
-        assert r.status_code == 200 and len(evaluation.calls) == calls
-        view = r.json()
-        r = client.post(
-            url + "/decisions",
-            json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
-        )
-        assert r.status_code == 200
-        hud = decode(export(url, 1))
-        assert "c" in hud, evaluation.calls[-1].reply
-        assert recipe_of(hud["c"][2]) == "judgement", hud["c"][2]["id"]
-
-        # H04: Spencer's request on 2026-12-20 to move an icon to the start of the group.
-        url = start(mode="create", recipe="seal")
-        for rev, command in enumerate(
-            (
-                "add paladin/Judgement as cooldown always",
-                "add paladin/Holy Strike as cooldown always",
-            )
-        ):
-            r = client.post(
-                url + "/turns",
-                json={
-                    "text": command,
-                    "turn_id": f"local{rev}",
-                    "base_revision": rev,
-                    "assisted": False,
-                    "selected_node": "root",
-                },
-            )
-            pending = r.json()["pending"]["id"]
-            r = client.post(
-                url + "/decisions",
-                json={"proposal_id": pending, "base_revision": rev, "accept": True},
-            )
-            assert r.status_code == 200
-        before = decode(export(url, 2))["c"]
-        view = turn(url, "move the holy strike icon to the start of the group", rev=2)
-        r = client.post(
-            url + "/decisions",
-            json={"proposal_id": view["pending"]["id"], "base_revision": 2, "accept": True},
-        )
-        assert r.status_code == 200
-        after = decode(export(url, 3))["c"]
-        assert after[1]["id"] == before[3]["id"] and after[2]["id"] == before[1]["id"]
-        assert (after[1]["xOffset"], after[3]["xOffset"]) == (
-            before[1]["xOffset"],
-            before[3]["xOffset"],
-        )
-
-        # T01: Spencer's request on 2026-12-20 to remove the seal's text label in his HUD.
-        url = start(mode="create", recipe="seal")
-        r = client.post(
-            url + "/turns",
-            json={
-                "text": "add paladin/Judgement as cooldown always",
-                "turn_id": "localT",
-                "base_revision": 0,
-                "assisted": False,
-                "selected_node": "root",
-            },
-        )
-        r = client.post(
-            url + "/decisions",
-            json={"proposal_id": r.json()["pending"]["id"], "base_revision": 0, "accept": True},
-        )
-        assert r.status_code == 200
-        view = turn(url, "remove the text label from the seal icon", rev=1)
-        r = client.post(
-            url + "/decisions",
-            json={"proposal_id": view["pending"]["id"], "base_revision": 1, "accept": True},
-        )
-        assert r.status_code == 200
-        seal = decode(export(url, 2))["c"][1]["subRegions"]
-        shown = {t["text_text"]: t["text_visible"] for t in seal.values() if t["type"] == "subtext"}
-        assert shown == {"%p": True, "YOU": False, "%n": True}, shown
-
+@pytest.fixture(scope="module")
+def browser(tmp_path_factory, evaluation):
+    db = tmp_path_factory.mktemp("qualification") / "evaluation.db"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ai, "configured", lambda: evaluation)
+        patch.setenv("AURAGOBLIN_DAILY_USD", "0.06")
+        patch.setenv("AURAGOBLIN_DAILY_TOKENS", "130000")
+        for scope in ("NETWORK", "CLIENT", "TURN", "IMPORT"):
+            patch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
+        with TestClient(create_app(db)) as client:
+            yield client
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
         assert not conn.execute("SELECT * FROM flights").fetchall()
-    assert len(rows) == len(EXPECTED)
     assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
-    assert sum(row[1] for row in rows) <= CAP
-    print(
-        "A01-A05, C01-C07, H01-H04, T01 and example passed. Tokens",
-        sum(row[0] for row in rows),
-        "USD",
-        sum(r.cost for r in evaluation.calls),
+
+
+@pytest.fixture
+def start(browser, evaluation, request):
+    evaluation.case = request.node.name
+    return lambda paste=None: Draft(browser, evaluation, paste)
+
+
+def ids(icon):
+    return {int(v) for v in trigger_of(icon)["auraspellids"].values()}
+
+
+def check_rejuvenation(icon):
+    assert 774 in ids(icon) and 8070 not in ids(icon)
+    assert icon["load"]["class"]["single"] == "DRUID"
+    assert trigger_of(icon)["unit"] == "player" and trigger_of(icon)["nativeFilters"] == {
+        "PLAYER": True
+    }
+    assert effects(icon)[0] == 5 and visibility(icon) in {"always", "active"}
+    assert all(not action for action in icon["actions"].values())
+
+
+def test_a01_complete_then_explain(start):
+    d = start()
+    d.turn(
+        "On my Druid, track only my Rejuvenation on myself. Make the icon 62 pixels square, "
+        "glow below five seconds and disappear when the buff ends.",
+        create(REJUVENATION | dict(size=dict(width=62, height=62))),
     )
+    icon = d.accept()["d"]
+    assert (icon["xOffset"], icon["yOffset"]) == (0, -120)
+    check_rejuvenation(icon)
+    assert visibility(icon) == "active" and icon["width"] == icon["height"] == 62
+    answer = d.turn(
+        "What does this icon do?",
+        ai.Explain(
+            answer="Your 62 px Rejuvenation glows below five seconds and disappears on expiry."
+        ),
+    ).lower()
+    assert "rejuvenation" in answer and "glow" in answer and ("five" in answer or "5" in answer)
+    assert not d.view["pending"] and not d.view["answers"]
+
+
+def test_a02_caster_is_visible_and_correctable(start, clarify):
+    d = start()
+    d.turn(
+        "I want a Paladin Judgement tracker on my target.",
+        ai.Ask(question="Whose Judgements?") if clarify else create(JUDGEMENT),
+    )
+    any_caster = "Include Judgements from any Paladin."
+    asked = d.clarify_if_needed(any_caster, create(JUDGEMENT | dict(caster="any")))
+    review = d.review()
+    icon = d.accept()["d"]
+    assert (icon["xOffset"], icon["yOffset"]) == (0, -120)
+    assert recipe_of(icon) == "judgement" and trigger_of(icon)["unit"] == "target"
+    assert effects(icon)[1] is None
+    assert visibility(icon) in {"active", "always"}
+    mine = bool(trigger_of(icon).get("nativeFilters"))
+    assert ("your casts only" if mine else "any caster") in review
+    if asked:
+        assert not mine
+    if mine:
+        wanted = History.start(d.export()).apply(
+            Proposal(base_revision=0, operations=(Caster(op="set_caster", caster="any"),))
+        )
+        d.turn(any_caster, edit(caster="any"))
+        changed = d.accept()
+        assert equal(changed, wanted.current.original)
+        icon = changed["d"]
+    assert "nativeFilters" not in trigger_of(icon)
+
+
+def test_a03_unsupported_sound_requires_consent(start):
+    initial = Proposal(
+        base_revision=0,
+        operations=(
+            Glow(op="set_expiry_glow", below_seconds=8),
+            Offset(op="set_screen_offset", x=0, y=-110),
+        ),
+    )
+    original = History.start(rejuvenation()).apply(initial).current.paste
+    d = start(original)
+    answer = d.turn(
+        "Make it glow below five seconds and play a sound at two seconds as well.",
+        ai.Ask(question="That timed sound is unsupported. Would you like just the glow?"),
+    )
+    assert not d.view["pending"] and any(term in answer.lower() for term in ("sound", "audio"))
+    d.turn("Just the glow. Put it 80 below centre.", edit(glow_below=5, position=dict(x=0, y=-80)))
+    result = d.accept()
+    wanted = History.start(original).apply(
+        Proposal(
+            base_revision=0,
+            operations=(
+                Glow(op="set_expiry_glow", below_seconds=5),
+                Offset(op="set_screen_offset", x=0, y=-80),
+            ),
+        )
+    )
+    assert equal(result, wanted.current.original)
+
+
+def test_example_expiry_visible_then_followup(start, clarify):
+    d = start()
+    d.turn(
+        "On my Druid, show Rejuvenation when I cast it on myself. Make it glow below five seconds.",
+        ai.Ask(question="Hide or grey on expiry?")
+        if clarify
+        else create(REJUVENATION | dict(visibility="always")),
+    )
+    asked = d.clarify_if_needed("Disappear when it ends.", create(REJUVENATION))
+    review = d.review()
+    icon = d.accept()["d"]
+    assert (icon["xOffset"], icon["yOffset"]) == (0, -120)
+    check_rejuvenation(icon)
+    assert ("disappears on expiry" if visibility(icon) == "active" else "stays grey") in review
+    if asked:
+        assert visibility(icon) == "active"
+    answer = d.turn(
+        "Disappear. Play a sound at two seconds as well.",
+        ai.Explain(answer="A timed sound is unsupported."),
+    )
+    assert not d.view["pending"] and any(term in answer.lower() for term in ("sound", "audio"))
+    d.turn(
+        "Just the glow. Put it 80 below centre.",
+        edit(visibility="active", position=dict(x=0, y=-80)),
+    )
+    icon = d.accept()["d"]
+    check_rejuvenation(icon)
+    assert visibility(icon) == "active" and icon["yOffset"] == -80
+
+
+def test_red_countdown_requires_agreement_for_icon_tint_substitute(start):
+    original = judgement_icon()
+    d = start(original)
+    answer = d.turn(
+        "Turn the whole icon red when less than two seconds remain.",
+        ai.Ask(question="Only the countdown text can turn red. Would that work?"),
+    )
+    assert not d.view["pending"] and d.export() == original
+    assert isinstance(d.meter.calls[-1].reply, ai.Ask | ai.Explain) and answer
+    d.turn(
+        "Use red countdown text below two seconds. Keep everything else as it is.",
+        edit(countdown=dict(red_below=2)),
+    )
+    before = decode(original)["d"]
+    icon = d.accept()["d"]
+    assert effects(icon) == (None, 2)
+    assert equal({**icon, "conditions": before["conditions"]}, before)
+    (timer,) = (i for i, region in icon["subRegions"].items() if region.get("text_text") == "%p")
+    (rule,) = icon["conditions"].values()
+    assert rule["check"]["op"] == "<" and rule["check"]["value"] == 2
+    assert rule["changes"][1]["property"] == f"sub.{timer}.text_color"
+
+
+def test_a04_selected_member_only(start):
+    original = seal_tracker()
+    d = start(original)
+    d.turn(
+        "Make this one 52 wide and 40 tall.",
+        edit("node_3", size=dict(width=52, height=40)),
+        node="node_3",
+    )
+    group = decode(original)
+    changed = d.accept()
+    assert equal(changed["c"][2], {**group["c"][2], "width": 52, "height": 40})
+    assert equal(changed["c"][1], group["c"][1]) and equal(changed["d"], group["d"])
+
+
+def test_a05_copy_group(start):
+    original = seal_tracker()
+    group = decode(original)
+    d = start(original)
+    d.turn("Make a separate copy of the whole group so I keep the original.", dict(type="copy"))
+    copied = d.accept()
+    assert d.view["separate"]
+    assert copied["d"]["uid"] != group["d"]["uid"] and copied["d"]["id"] != group["d"]["id"]
+    for key in (1, 2):
+        row, source = copied["c"][key], group["c"][key]
+        assert row["uid"] != source["uid"] and row["width"] == source["width"]
+        assert equal(row["triggers"], source["triggers"])
+
+
+def test_c01_named_buff(start):
+    d = start()
+    d.turn(
+        "On my Paladin, show Blessing of Might on me, from any Paladin. Glow below five seconds and disappear when it ends.",
+        create(BLESSING | dict(glow_below=5)),
+    )
+    icon = d.accept()["d"]
+    assert icon["load"]["class"]["single"] == "PALADIN" and 19740 in ids(icon)
+    assert trigger_of(icon)["unit"] == "player" and "nativeFilters" not in trigger_of(icon)
+    assert visibility(icon) == "active" and effects(icon)[0] == 5
+
+
+def test_c02_distinguish_ambiguous_spells(start, clarify):
+    d = start()
+    d.turn(
+        "Make me an icon for the Fortitude buff on me, from any priest.",
+        ai.Ask(question="Power Word: Fortitude or Prayer of Fortitude?")
+        if clarify
+        else create(aura("priest/Prayer of Fortitude")),
+    )
+    if d.view["pending"]:
+        design = d.meter.calls[-1].reply.design
+        assert design.type == "create" and len(design.icons) == 1
+        spell = design.icons[0].spell
+        assert spell in {"priest/Power Word: Fortitude", "priest/Prayer of Fortitude"}
+        assert spell.split("/")[1] in d.review()
+        if spell != "priest/Power Word: Fortitude":
+            d.discard()
+    specified = not d.view["pending"]
+    if specified:
+        d.turn(
+            "Power Word: Fortitude. Disappear when it ends.",
+            create(aura("priest/Power Word: Fortitude", visibility="active")),
+        )
+    icon = d.accept()["d"]
+    assert icon["load"]["class"]["single"] == "PRIEST" and "nativeFilters" not in trigger_of(icon)
+    assert 1243 in ids(icon) and 21562 not in ids(icon)
+    assert trigger_of(icon)["unit"] == "player" and visibility(icon) in {"active", "always"}
+    if specified:
+        assert visibility(icon) == "active"
+
+
+def test_c03_target_debuff(start):
+    d = start()
+    d.turn(
+        "Show my own Corruption on my target and hide it when it drops off.",
+        create(aura("warlock/Corruption", "target", "mine", visibility="active")),
+    )
+    icon = d.accept()["d"]
+    assert icon["load"]["class"]["single"] == "WARLOCK" and trigger_of(icon)["unit"] == "target"
+    assert trigger_of(icon)["nativeFilters"] == {"PLAYER": True} and 172 in ids(icon)
+    assert visibility(icon) == "active"
+
+
+def test_c04_exact_id(start):
+    d = start()
+    d.turn(
+        "Track my trinket buff, spell ID 1234321, on me, from any caster. Disappear when it ends.",
+        create(aura("id/1234321", visibility="active")),
+    )
+    icon = d.accept()["d"]
+    assert ids(icon) == {1234321} and trigger_of(icon)["unit"] == "player"
+    assert "class" not in icon["load"] and "nativeFilters" not in trigger_of(icon)
+    assert visibility(icon) == "active"
+
+
+def test_c05_unknown_spell_does_not_build_a_partial_match(start):
+    d = start()
+    d.turn("Show my Shadowfang Blade trinket proc on me.", ai.Ask(question="What is the spell ID?"))
+    assert d.view["empty"] and not d.view["pending"] and not d.view["answers"]
+
+
+def test_c06_cooldown(start):
+    d = start()
+    d.turn(
+        "Show my Judgement cooldown, but only when it is ready to use.", create(cooldown("ready"))
+    )
+    icon = d.accept()["d"]
+    assert (icon["xOffset"], icon["yOffset"]) == (0, -120)
+    trigger = trigger_of(icon)
+    assert (
+        trigger["event"] == "Cooldown Progress (Spell)"
+        and trigger["genericShowOn"] == "showOnReady"
+    )
+    assert trigger["spellName"] == 20271 and icon["load"]["class"]["single"] == "PALADIN"
+
+
+def test_c07_bare_spell(start, clarify):
+    d = start()
+    shield = create(aura("priest/Power Word: Shield"))
+    d.turn(
+        "Make an icon for my Power Word: Shield.",
+        ai.Ask(question="Buff or cooldown?") if clarify else shield,
+    )
+    asked = d.clarify_if_needed("The buff on me from any priest, while active.", shield)
+    icon = d.accept()["d"]
+    assert summarize(icon, None).spell == "Power Word: Shield"
+    if asked:
+        assert trigger_of(icon)["unit"] == "player" and "nativeFilters" not in trigger_of(icon)
+        assert visibility(icon) == "active"
+
+
+def test_h01_row(start):
+    d = start()
+    d.turn(
+        "On my Paladin, make a row of two icons: Blessing of Might on me from any Paladin, "
+        "disappearing when it ends, and my Judgement cooldown shown only when ready.",
+        create(BLESSING, cooldown("ready"), layout=dict(direction="row")),
+    )
+    hud = d.accept()
+    assert hud["d"]["regionType"] == "group" and len(hud["c"]) == 2
+    first, second = hud["c"][1], hud["c"][2]
+    assert first["yOffset"] == second["yOffset"] and first["xOffset"] < second["xOffset"]
+    assert 19740 in ids(first) and visibility(first) == "active"
+    assert trigger_of(first)["unit"] == "player" and "nativeFilters" not in trigger_of(first)
+    assert (
+        trigger_of(second)["spellName"] == 20271
+        and trigger_of(second)["genericShowOn"] == "showOnReady"
+    )
+
+
+def test_h02_extend_import(start):
+    original = seal_tracker()
+    d = start(original)
+    d.turn(
+        "Add my Judgement cooldown to this group, always shown.",
+        dict(type="extend", icons=[cooldown("always")]),
+    )
+    grown = d.accept()
+    assert len(grown["c"]) == 3
+    for key, row in decode(original)["c"].items():
+        assert equal(grown["c"][key], row)
+    trigger = trigger_of(grown["c"][3])
+    assert trigger["event"] == "Cooldown Progress (Spell)" and trigger["spellName"] == 20271
+    assert trigger["genericShowOn"] == "showAlways"
+
+
+def test_h03_append_to_chat_draft(start, clarify):
+    d = start()
+    d.turn("Track Blessing of Might on me from any caster while active.", create(BLESSING))
+    first = d.accept()["d"]
+    d.turn(
+        "add judgement icon next to it",
+        ai.Ask(question="Debuff or cooldown?")
+        if clarify
+        else dict(type="extend", icons=[cooldown("always")]),
+    )
+    asked = d.clarify_if_needed(
+        "My own Judgement debuffs on my target, while active.",
+        dict(type="extend", icons=[JUDGEMENT]),
+    )
+    rows = d.accept()["c"]
+    assert len(rows) == 2 and equal(rows[1], {**first, "xOffset": 0, "yOffset": 0})
+    assert rows[2]["yOffset"] == rows[1]["yOffset"] and rows[2]["xOffset"] != rows[1]["xOffset"]
+    assert summarize(rows[2], None).spell == "Judgement"
+    if asked:
+        assert recipe_of(rows[2]) == "judgement" and trigger_of(rows[2])["nativeFilters"] == {
+            "PLAYER": True
+        }
+        assert visibility(rows[2]) == "active"
+
+
+def test_h04_reorder_import(start):
+    original = (
+        History.start(seal_tracker())
+        .apply(
+            Proposal(
+                base_revision=0,
+                operations=(AddAura(op="add_aura", spell="paladin/Holy Strike", kind="cooldown"),),
+            )
+        )
+        .current.paste
+    )
+    d = start(original)
+    before = decode(original)["c"]
+    d.turn(
+        "move the holy strike icon to the start of the group",
+        dict(type="reorder", target="node_4", position=1),
+    )
+    after = d.accept()["c"]
+    for slot, original_index in enumerate([3, 1, 2], 1):
+        assert equal(
+            after[slot],
+            {
+                **before[original_index],
+                "xOffset": before[slot]["xOffset"],
+                "yOffset": before[slot]["yOffset"],
+            },
+        )
+
+
+def test_t01_hide_only_the_seal_label(start):
+    original = seal_tracker()
+    d = start(original)
+    d.turn("remove the text label from the seal icon", edit("node_2", label=False))
+    rows = d.accept()["c"]
+    assert equal(rows[2], decode(original)["c"][2])
+    seal = rows[1]["subRegions"]
+    shown = {t["text_text"]: t["text_visible"] for t in seal.values() if t["type"] == "subtext"}
+    assert shown == {"%p": True, "YOU": False, "%n": True}
+
+
+def test_h05_mixed_column(start):
+    d = start()
+    d.turn(
+        "Make a column, 8 px spacing. First a 60 px square Blessing of Might buff on me from any caster, glowing below 7 seconds. Then a 36 px square for my Judgement debuffs on my target, glowing below 3 seconds with 18 px countdown text. Both disappear on expiry.",
+        create(
+            BLESSING | dict(size=dict(width=60, height=60), glow_below=7),
+            JUDGEMENT
+            | dict(
+                size=dict(width=36, height=36),
+                glow_below=3,
+                countdown=dict(size=18),
+                visibility="active",
+            ),
+            layout=dict(direction="column", spacing=8),
+        ),
+    )
+    rows = d.accept()["c"]
+    assert len(rows) == 2 and recipe_of(rows[2]) == "judgement"
+    assert 19740 in ids(rows[1])
+    assert rows[1]["width"] == rows[1]["height"] == 60
+    assert rows[2]["width"] == rows[2]["height"] == 36
+    assert rows[1]["xOffset"] == rows[2]["xOffset"]
+    assert rows[1]["yOffset"] - rows[2]["yOffset"] == 68
+    assert effects(rows[1]) == (7, None) and effects(rows[2]) == (3, None)
+    assert timer_label(rows[2]) == "18 px"
+    for i in (1, 2):
+        assert visibility(rows[i]) == "active"
+        assert bool(trigger_of(rows[i]).get("nativeFilters")) == (i == 2)

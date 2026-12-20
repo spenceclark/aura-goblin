@@ -2,7 +2,7 @@ import pytest
 
 from aura_goblin.codec import decode
 from aura_goblin.document import inspect
-from aura_goblin.editing import AddAura, Arrange, Proposal, Resize
+from aura_goblin.editing import AddAura, Arrange, Proposal, Resize, TrackSpell
 from aura_goblin.history import History
 from aura_goblin.paladin import seal_tracker
 from aura_goblin.serialization import AuraError, equal
@@ -20,8 +20,16 @@ def propose(state, *operations):
 
 
 def test_a_new_draft_grows_into_a_group_one_aura_at_a_time():
-    state = Workspace.start(Start(mode="create", recipe="seal"))
-    first = decode(state.versions[0])["d"]
+    state = Workspace.start(Start(mode="create"))
+    propose(
+        state,
+        TrackSpell(
+            op="track_spell", spell="paladin/Seal of Righteousness", unit="player", caster="mine"
+        ),
+    )
+    assert state.empty
+    accept(state)
+    first = decode(state.export_paste())["d"]
     changes = propose(
         state, AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown", show="ready")
     )
@@ -41,7 +49,7 @@ def test_a_new_draft_grows_into_a_group_one_aura_at_a_time():
     )
     assert changes == (
         "Added Display 4: This icon tracks Blessing of Might on yourself (any caster). "
-        "It disappears on expiry. It glows below 5 seconds. Countdown: Client default.",
+        "It disappears on expiry. It glows below 5 seconds. Countdown: Client default. Size 48 x 48 px at (104, 0) in the group.",
     )
     accept(state)
     rows = state.document().original["c"]
@@ -66,7 +74,7 @@ def test_adding_to_flat_and_nested_imports_keeps_every_existing_display():
             assert equal(result.original["c"][i], doc.original["c"][i])
         assert equal(result.original["d"], doc.original["d"])
     standalone = Workspace.start(Start(mode="edit", paste=decode_paste_icon()))
-    with pytest.raises(AuraError, match="Import a group"):
+    with pytest.raises(AuraError, check=lambda error: "Import a group" in str(error)):
         standalone.propose(
             Proposal(
                 base_revision=0, operations=(AddAura(op="add_aura", spell="warlock/Corruption"),)
@@ -96,7 +104,7 @@ def test_arrange_moves_only_member_positions():
                 rest,
                 {k: v for k, v in doc.original["c"][i].items() if k not in ("xOffset", "yOffset")},
             )
-    with pytest.raises(AuraError, match="separate turn"):
+    with pytest.raises(AuraError, check=lambda error: "separate turn" in str(error)):
         history.apply(
             Proposal(
                 base_revision=0,
@@ -163,10 +171,8 @@ def test_since_start_lists_member_edits_with_additions():
     assert lines[1].startswith("Added Display 4:")
 
 
-def test_one_proposal_can_switch_a_draft_and_build_a_whole_bar():
-    from aura_goblin.editing import TrackSpell
-
-    state = Workspace.start(Start(mode="create", recipe="druid"))
+def test_one_proposal_builds_a_whole_bar_from_blank():
+    state = Workspace.start(Start(mode="create"))
     changes = propose(
         state,
         TrackSpell(
@@ -176,12 +182,12 @@ def test_one_proposal_can_switch_a_draft_and_build_a_whole_bar():
         AddAura(op="add_aura", spell="paladin/Blessing of Might"),
         Arrange(op="arrange", layout="row", spacing=2),
     )
-    assert changes[0] == "Started a new group with the icon as Display 2."
+    assert state.empty and changes[0].startswith("HUD with 3 icons")
     assert "Seal of Righteousness" in changes[1]
     accept(state)
     rows = state.document().original["c"]
     assert [rows[i]["xOffset"] for i in (1, 2, 3)] == [0, 50, 100]
-    with pytest.raises(AuraError, match="Arrange once"):
+    with pytest.raises(AuraError, check=lambda error: "Arrange once" in str(error)):
         state.apply(
             Proposal(
                 base_revision=1,
@@ -236,7 +242,7 @@ def test_large_huds_fit_the_chat_context_and_stop_at_the_limit():
     while len(state.document().displays) < MAX_MEMBERS:
         propose(state, AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown"))
         accept(state)
-    with pytest.raises(AuraError, match="at most"):
+    with pytest.raises(AuraError, check=lambda error: "at most" in str(error)):
         state.propose(
             Proposal(
                 base_revision=state.revision,
@@ -257,7 +263,7 @@ def test_structural_changes_refuse_subgroup_targets_and_mixed_anchors():
     paste = (Path(__file__).parents[1] / "examples" / "m0-nested.txt").read_text(encoding="ascii")
     history = History.start(paste)
     for target in ("node_3", "node_4"):
-        with pytest.raises(AuraError, match="top-level group"):
+        with pytest.raises(AuraError, check=lambda error: "top-level group" in str(error)):
             history.apply(
                 Proposal(
                     base_revision=0,
@@ -270,7 +276,7 @@ def test_structural_changes_refuse_subgroup_targets_and_mixed_anchors():
     from aura_goblin.codec import encode
 
     mixed = History.start(encode({**tracker, "c": children}))
-    with pytest.raises(AuraError, match="anchor points"):
+    with pytest.raises(AuraError, check=lambda error: "anchor points" in str(error)):
         mixed.apply(Proposal(base_revision=0, operations=(Arrange(op="arrange", layout="row"),)))
 
 
@@ -282,9 +288,16 @@ def test_a_new_hud_never_repeats_a_display_name():
 
 
 def test_judgement_debuffs_use_the_tested_judgement_tracker():
-    from aura_goblin.editing import TrackSpell, recipe_of
+    from aura_goblin.editing import recipe_of
 
-    state = Workspace.start(Start(mode="create", recipe="seal"))
+    state = Workspace.start(Start(mode="create"))
+    propose(
+        state,
+        TrackSpell(
+            op="track_spell", spell="paladin/Blessing of Might", unit="player", caster="any"
+        ),
+    )
+    accept(state)
     propose(state, AddAura(op="add_aura", spell="paladin/Judgement", unit="target", caster="any"))
     rows = inspect(state.apply(state.proposal)).original["c"]
     added = rows[2]
@@ -292,9 +305,9 @@ def test_judgement_debuffs_use_the_tested_judgement_tracker():
         recipe_of(added) == "judgement" and "nativeFilters" not in added["triggers"][1]["trigger"]
     )
     assert "20271" not in str(dict(added["triggers"][1]["trigger"]))
-    with pytest.raises(AuraError, match="not a buff on you"):
+    with pytest.raises(AuraError, check=lambda error: "not a buff on you" in str(error)):
         propose(state, AddAura(op="add_aura", spell="paladin/Judgement", unit="player"))
-    draft = Workspace.start(Start(mode="create", recipe="druid"))
+    draft = Workspace.start(Start(mode="create"))
     propose(
         draft, TrackSpell(op="track_spell", spell="paladin/Judgement", unit="target", caster="mine")
     )
@@ -341,7 +354,7 @@ def test_moving_works_in_flat_imports_and_locally_and_refuses_subgroups():
         history.current.original["c"][2]["id"],
         history.current.original["c"][1]["id"],
     ]
-    with pytest.raises(AuraError, match="already in that place"):
+    with pytest.raises(AuraError, check=lambda error: "already in that place" in str(error)):
         history.apply(
             Proposal(
                 base_revision=0, operations=(Reorder(op="reorder", target="node_2", position=1),)

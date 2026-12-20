@@ -47,7 +47,9 @@ def test_a06_approved_partial_copy_has_no_unresolved_dependency():
     doc = inspect(weakauras_group())
     conversion = assess(doc)
     keep_badge = approve(conversion, node_5="rebuild")
-    with pytest.raises(AuraError, match="Display 5 is anchored to or glows Display 2"):
+    with pytest.raises(
+        AuraError, check=lambda error: "Display 5 is anchored to or glows Display 2" in str(error)
+    ):
         convert(doc, keep_badge, conversion.review_id)
     result = convert(doc, approve(conversion), conversion.review_id)
     assert result.omitted == ["Display 2", "Display 5"]
@@ -71,14 +73,14 @@ def test_conversion_rejects_stale_or_invalid_choices():
     doc = inspect(weakauras_group())
     conversion = assess(doc)
     choices = approve(conversion)
-    with pytest.raises(AuraError, match="exact import"):
+    with pytest.raises(AuraError, check=lambda error: "exact import" in str(error)):
         convert(doc, choices, "0" * 64)
-    with pytest.raises(AuraError, match="cannot be set to rebuild"):
+    with pytest.raises(AuraError, check=lambda error: "cannot be set to rebuild" in str(error)):
         convert(doc, {**choices, "node_2": "rebuild"}, conversion.review_id)
-    with pytest.raises(AuraError, match="every display"):
+    with pytest.raises(AuraError, check=lambda error: "every display" in str(error)):
         convert(doc, {"node_2": "omit"}, conversion.review_id)
     everything = dict.fromkeys(choices, "omit")
-    with pytest.raises(AuraError, match="nothing to copy"):
+    with pytest.raises(AuraError, check=lambda error: "nothing to copy" in str(error)):
         convert(doc, everything, conversion.review_id)
 
 

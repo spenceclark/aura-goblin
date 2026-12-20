@@ -46,13 +46,13 @@
         </button>
       </nav>
     </header>
-    <main>
+    <main id="workshop" class="empty">
       <article>
         <div class="scene">
           <div>
             <small>FOREVERAURAS</small>
-            <h1>Aura workshop</h1>
-            <p id="intro">Edit a single icon with local commands.</p>
+            <h1 id="headline">What would you like to build?</h1>
+            <p id="intro">Describe one icon or a whole HUD.</p>
           </div>
           <img src="/goblin.svg" alt="" />
         </div>
@@ -64,7 +64,7 @@
             ><button class="primary" id="accept">Apply changes</button>
           </div>
         </section>
-        <form id="composer">
+        <form id="composer" hidden>
           <div id="assistant" hidden>
             <div>
               <label
@@ -75,25 +75,30 @@
             <p id="privacy" role="status"></p>
           </div>
           <div id="suggestions"></div>
-          <div class="input">
+          <div class="input" id="chatInput">
             <textarea
               id="prompt"
-              aria-label="Describe your edit"
-              maxlength="300"
+              aria-label="Describe an aura, HUD or edit"
+              maxlength="1200"
               rows="2"
-              placeholder="Try “size 64 and glow below 4 seconds”"
+              placeholder="Describe your first icon or a whole HUD…"
             ></textarea
             ><button class="primary" aria-label="Send" id="submit">
               <svg><use href="#send" /></svg>
             </button>
           </div>
-          <div class="hint">
+          <div class="hint" id="hint">
             <button type="button" id="help">Command guide</button
             ><span>Enter to send</span>
           </div>
         </form>
+        <div id="shortcuts" hidden>
+          <button id="recipes">Browse recipes</button>
+          <button id="pickSpell">Choose a spell</button>
+          <button id="restore" hidden>Redo creation</button>
+        </div>
       </article>
-      <aside>
+      <aside id="inspector" hidden>
         <div class="heading">
           <h2>Current aura</h2>
           <span id="revision"></span>
@@ -154,7 +159,7 @@
         <button data-recipe="judgement">
           <img src="/judgement.svg" alt="" />Paladin · Judgement
         </button>
-        <p>Any spell · buff or debuff from the ForeverAuras rank list</p>
+        <p>Any spell · aura or cooldown</p>
         <button type="button" id="anySpell">
           <img src="/goblin.svg" alt="" />Choose a spell…
         </button>

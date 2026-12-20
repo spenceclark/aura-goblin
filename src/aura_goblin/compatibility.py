@@ -7,6 +7,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from .validation import Digest
+
 type Recipe = Literal["druid", "seal", "moonfire", "judgement", "spell", "cooldown"]
 
 
@@ -16,7 +18,7 @@ class Record(BaseModel):
 
 class Source(Record):
     path: str
-    sha256: str = Field(pattern="^[a-f0-9]{64}$")
+    sha256: Digest
 
 
 class Rule(Record):

@@ -13,20 +13,18 @@ from .compatibility import PACK, Recipe
 from .document import Display, Document, inspect
 from .paladin import countdown_text, judgement_icon, seal_icon
 from .serialization import AuraError, MutableTable, Table, Value, equal
-from .spells import CLASSES, check_ids, family
+from .spells import AURA_RECIPES, CLASSES, check_ids, family
 from .spells import resolve as resolve_spell
+from .validation import NodeId, SpellKey
 
 
 class _Strict(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
 
-NODE = r"^(?:root|node_[1-9][0-9]{0,2})$"
-
-
 class _Operation(_Strict):
     # The session's stable display ID. "root" is the export's top display.
-    target: str = Field(default="root", pattern=NODE)
+    target: NodeId = "root"
 
 
 class Resize(_Operation):
@@ -39,6 +37,9 @@ class Offset(_Operation):
     op: Literal["set_screen_offset"]
     x: int
     y: int
+
+
+DEFAULT_POSITION = Offset(op="set_screen_offset", x=0, y=-120)
 
 
 class Glow(_Operation):
@@ -92,7 +93,7 @@ class TrackSpell(_Operation):
     """Point a new icon at a catalog spell, or "id/<ID>" the player typed. New drafts only."""
 
     op: Literal["track_spell"]
-    spell: str = Field(min_length=3, max_length=120, pattern=r"^[a-z]+/[^/]+(?:/[^/]+)?$")
+    spell: SpellKey
     unit: Literal["player", "target"]
     caster: Literal["mine", "any"]
 
@@ -101,7 +102,7 @@ class TrackCooldown(_Operation):
     """Turn a new draft into a cooldown icon for a catalog spell or "id/<ID>". New drafts only."""
 
     op: Literal["track_cooldown"]
-    spell: str = Field(min_length=3, max_length=120, pattern=r"^[a-z]+/[^/]+(?:/[^/]+)?$")
+    spell: SpellKey
     show: cooldowns.Show
 
 
@@ -112,15 +113,21 @@ class CooldownShow(_Operation):
     show: cooldowns.Show
 
 
+MemberEdit = Annotated[
+    Resize | Glow | Countdown | Visibility | WarningColor, Field(discriminator="op")
+]
+
+
 class AddAura(_Operation):
     """Build a new icon inside the group, for a catalog key or "id/<ID>"."""
 
     op: Literal["add_aura"]
-    spell: str = Field(min_length=3, max_length=120, pattern=r"^[a-z]+/[^/]+(?:/[^/]+)?$")
+    spell: SpellKey
     kind: Literal["aura", "cooldown"] = "aura"
     unit: Literal["player", "target"] = "player"
     caster: Literal["mine", "any"] = "any"
     show: cooldowns.Show = "always"
+    settings: tuple[MemberEdit, ...] = Field(default=(), max_length=5)
 
 
 class Arrange(_Operation):
@@ -168,9 +175,13 @@ type Operation = Annotated[
 ]
 
 
+MAX_MEMBERS = 24  # One group root and up to 23 icons.
+
+
 class Proposal(_Strict):
     base_revision: int = Field(ge=0)
-    operations: tuple[Operation, ...] = Field(min_length=1, max_length=7)
+    # One operation per icon, five first-icon settings, position and layout.
+    operations: tuple[Operation, ...] = Field(min_length=1, max_length=MAX_MEMBERS + 6)
 
 
 def as_table(value: Value | None) -> Table:
@@ -670,6 +681,8 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
         recipe_of(source) == "cooldown" and not any(isinstance(op, TrackSpell) for op in operations)
     ):
         return _edit_cooldown(source, operations, switch)
+    if any(isinstance(op, CooldownShow) for op in operations):
+        raise AuraError("Cooldown visibility requires a cooldown icon.")
     regions = dict(as_table(icon["subRegions"]))
     late, red = effects(icon) if recipe_of(source) != "cooldown" else (None, None)
     trigger = dict(trigger_of(icon))
@@ -800,13 +813,11 @@ def _edit_cooldown(
 
 
 EXPIRY_LAYOUT: tuple[Recipe, ...] = ("druid", "moonfire", "spell")
-# Catalog spells whose own ID is the cast, not the aura it leaves. Their aura is a tested recipe.
-RECIPE_AURAS = {"paladin/Judgement"}
 
 
 def aura_layout(spell: str, unit: str, caster: str) -> Table:
     """The icon table for tracking a catalog spell's aura, or "id/<ID>" exactly."""
-    if spell == "paladin/Judgement":
+    if AURA_RECIPES.get(spell) == "judgement":
         if unit != "target":
             raise AuraError(
                 "Judgement leaves debuffs on your target, not a buff on you. Track those"
@@ -828,7 +839,7 @@ def aura_layout(spell: str, unit: str, caster: str) -> Table:
 def full_switch(source: Table, op: Operation) -> bool:
     """Whether tracking this spell replaces the whole layout rather than the trigger."""
     return isinstance(op, TrackSpell) and (
-        recipe_of(source) not in EXPIRY_LAYOUT or op.spell in RECIPE_AURAS
+        recipe_of(source) not in EXPIRY_LAYOUT or op.spell in AURA_RECIPES
     )
 
 

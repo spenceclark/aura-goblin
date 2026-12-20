@@ -10,7 +10,6 @@ display's UID. A frame target that names a display inside the export is rewritte
 its frame type, so a copy never points back at the original.
 """
 
-import re
 import secrets
 from collections.abc import Iterator, Mapping
 
@@ -19,9 +18,9 @@ from .custom_code import findings
 from .document import Document, inspect
 from .editing import as_table
 from .serialization import AuraError, MutableTable, Table, Value, equal
+from .validation import digits
 
 PREFIXES = ("WeakAuras:", "ForeverAuras:")
-_SUFFIX = re.compile(r" \(copy(?: [0-9]{1,3})?\)$")
 
 
 def records(original: Table) -> Iterator[Table]:
@@ -166,7 +165,10 @@ def rename(original: Table, names: Mapping[str, str], uids: Mapping[str, str]) -
 
 
 def _fresh_name(name: str, taken: set[str]) -> str:
-    base = _SUFFIX.sub("", name)
+    base = name.removesuffix(" (copy)")
+    prefix, sep, suffix = name.rpartition(" (copy ")
+    if sep and suffix.endswith(")") and digits(suffix[:-1], 3):
+        base = prefix
     candidate = base + " (copy)"
     number = 2
     while candidate in taken:

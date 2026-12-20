@@ -72,5 +72,5 @@ def test_every_case_reaches_the_target_without_touching_identity():
     ],
 )
 def test_unknown_inputs_are_refused(fields, message):
-    with pytest.raises(AuraError, match=message):
+    with pytest.raises(AuraError, check=lambda error: message in str(error)):
         migrate({**cases()[0], **fields})

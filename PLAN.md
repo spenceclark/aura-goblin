@@ -7,6 +7,35 @@ a web server, a model account or a game installation.
 Judgements and groups. Use Druid for self-cast Rejuvenation and target Moonfire.
 Use each class to check that the other class's auras stay unloaded.
 
+## Current position
+
+The 20 December 2026 review estimated **80–85% of the core product** and
+**65–70% of the public release** complete. These are engineering estimates.
+These estimates predate the builder and item work. The [remaining work](#remaining-work)
+lists seven priorities in delivery order. **Build the schema-driven
+ForeverAuras builder next.** Item, consumable and equipment-slot cooldowns
+are its first major feature, followed by bars and standalone text.
+
+| Area | Estimated completion | Remaining work |
+|---|---:|---|
+| Import/export codec | 100% | Maintain compatibility as the addon changes |
+| Document model, validation and history | 95% | Cover additional edge cases |
+| Conversational AI and typed designs | 85% | Improve clarification and recover from invalid proposals |
+| Schema-driven FA builder | Planned | Extract a versioned catalogue offline and let the agent discover and combine native capabilities |
+| Buff and debuff icons | 95% | Finish in-game verification |
+| Spell resolution | 80% | Expand cast-to-effect mappings |
+| Spell cooldown icons | 85% | Verify ranks and behaviour in combat |
+| Item, consumable and equipment-slot cooldowns | Planned | Build native item and slot trackers and verify combat behaviour |
+| Groups and HUD creation | 90% | Check larger HUDs and make group editing more flexible |
+| WeakAura conversion | 80% | Support more conversion patterns |
+| Bars and standalone text | 10% | Create and edit both display types |
+| Browser workspace | 85% | Polish the interface and test usability |
+| Budget, privacy and isolation | 85% | Harden the production deployment |
+| Deployment and distribution | 25% | Package, document and review licensing |
+
+The milestone notes below preserve earlier test results and design decisions.
+The current checklist takes precedence where the implementation has changed.
+
 ## M0 • Prove compatibility first
 
 **Complete.** The player confirmed both trackers worked in game. All three real
@@ -294,9 +323,9 @@ groups (Modernize steps 93 and 94) is left as a candidate.
 
 ## M2b • Your own auras
 
-New auras are limited to the four tested templates. Before the public demo, let
-players build their own, smallest step first. The player picks the spell; the
-model never supplies spell IDs.
+M2b extended creation beyond the original four templates. The player picks
+the spell and the engine resolves its IDs. The [model-driven design](#m2b--model-driven-designs)
+supersedes the earlier assisted command and prompt behaviour recorded here.
 
 - [x] **Buff and debuff icons for any spell.** Pick a class and spell from the
   pinned `SecretAuraRanks.lua` rank families (or type an exact spell ID), for
@@ -324,15 +353,15 @@ model never supplies spell IDs.
   USD 0.00069. Game check on 2026-12-20: asked to build Blessing of Might and
   Righteous Fury icons in chat, import them and check they show while the buff
   is up, Spencer reported "works".
-- [ ] **Chat creation gaps.** Any new draft (seal and Judgement included) can
+- [x] **Chat creation and spell selection.** Any new draft (seal and Judgement included) can
   switch to a spell layout, keeping its size and position. Spell IDs of 4 to 10
   digits the player types are offered as `id/<number>` keys for items and
   racials outside the catalog. The model treats word-only matches that are not
   the named spell as no match. A Rejuvenation draft set to any caster becomes a
   spell icon and keeps its caster control. Qualification adds C02 (several
   Fortitude spells, ask then build), C03 (seal draft to own Corruption on the
-  target), C04 (typed ID) and C05 (no match, ask). Open: the live run.
-- [ ] **Cooldown icons** for your own spells. Built on 2026-12-20:
+  target), C04 (typed ID) and C05 (no match, ask). Live qualification remains in priority 6.
+- [x] **Build cooldown icons** for your own spells. Built on 2026-12-20:
   [`cooldowns.py`](src/aura_goblin/cooldowns.py) builds a Cooldown Progress
   (Spell) icon whose trigger fields match a cooldown icon Spencer exported from
   the game with ForeverAuras 1.4.74 (it tracks 20421, Seal of Fury, so it shows
@@ -352,10 +381,8 @@ model never supplies spell IDs.
   Shield as a buff and asked about expiry rather than buff or cooldown, so C07
   now accepts either question. Class-less icons accept the empty class choice the
   game adds on export. The chat context marks word-only spell matches as
-  partial. Open: the live run and an in-game check of a ranked
-  spell in combat, on cooldown and ready. Candidate: rebuild WeakAuras cooldown
-  icons (classic-2) in conversion.
-- [ ] **Build a HUD.** Requested by Spencer on 2026-12-20: describe more than one
+  partial. Priority 6 covers the remaining live and in-game checks.
+- [x] **Build a HUD.** Requested by Spencer on 2026-12-20: describe more than one
   aura and build a HUD up over several sessions. The export is the save file:
   paste the HUD group back in next time. Built on 2026-12-20 in
   [`hud.py`](src/aura_goblin/hud.py): `add_aura` builds a buff, debuff or
@@ -422,12 +449,358 @@ model never supplies spell IDs.
   tokens, USD 0.0017. A03.2 failed twice before that pass (a model proposal
   that differed from the approved edit), unrelated to clarify; watch it.
   Live run: all 22 turns, 98,758 tokens, USD 0.0019; about USD 0.006 today.
-- [ ] **Bars and text.**
 
-## M3 • Public demo
+### M2b • Model-driven designs
 
-Check expiry, deletion, privacy, throttling, spend limits and provider outages.
-Review worker filesystem and network permissions, proxy trust and limits
-across replicas before enabling public access.
-Publish the tested compatibility matrix, operator guide and container after
-the full acceptance suite, game checks, budgeted model evaluation and licence review.
+The earlier prompt results above describe the previous implementation. This
+section supersedes the language rules, command-based answers and operation
+list used by the assisted editor.
+
+- [x] Give the agent one typed result with an explanation, question or design.
+  [design.py](src/aura_goblin/design.py) defines the JSON schema. Create
+  independently configured aura or cooldown icons together, append members, or
+  propose a scoped edit, layout, reorder or separate copy. Keep imported tables
+  authoritative. Compile the design to checked engine operations on the server.
+- [x] Send the selected settings, supported fields and actions, safe group
+  references and catalog candidates. Keep spell resolution and cast-to-effect
+  mappings in the engine. Reject keys outside the offered set, including IDs.
+- [x] Let the model interpret language and decide when to ask. Each selectable
+  answer carries its full design. Validate it before offering the button and
+  keep its revision-bound proposal on the server. Clicking it needs no new
+  inference call. Free text continues through the agent.
+- [x] Isolate the documented offline commands. Remove regular expressions
+  from the runtime, browser, pack tools and tests. Check generated data against
+  pinned sources and verify the Lua import path.
+- [x] Cover typed replies, mixed settings in a grid, atomic rejection, undo,
+  reload, choice preservation, text visibility and invented spell references.
+  Exercise the same design contract in the scripted qualification suite.
+- [x] Check the mixed HUD separately with DeepSeek Flash. H05 passed a
+  decoded export check with a 60 px buff, a 36 px debuff, seven- and
+  three-second glow thresholds and an 18 px countdown. A blank draft
+  also produced a 64 px Corruption tracker with a seven-second glow and
+  a 40 px Judgement cooldown in one approved revision.
+
+The earlier evaluation with prompt `7cedd5fca1b7` treated a proposed caster
+in A02 and disappearance on expiry in EX.1 as failures. The revised criteria
+below check what the player can review and change.
+
+For new features, derive the typed design, validation and available choices
+from the same capability pack wherever possible. Put player wording in
+evaluation cases. Keep the standing prompt limited to intent, clarification,
+preservation and trust.
+
+### M2b • Start with conversation
+
+- [x] Open a blank chat on first visit and **New aura**. Resume saved drafts
+  on refresh. Offer editable examples, recipes and the spell picker as shortcuts.
+  Keep manual creation available when assisted chat is offline.
+- [x] Store a blank initial revision with no template, spell or export.
+  Allow discussion before a spell is resolved. Offer creation once there are
+  candidates. Build the first requested icon and any siblings in order, with
+  one review for the entire design. Keep the existing 24-display ceiling
+  including the group root, plus the context and model output budgets.
+- [x] Support undo back to empty, redo and a new branch after undo. Check
+  creation, reload, discard, export gating and adding to a first icon in
+  [the blank workspace tests](tests/test_empty_workspace.py). A 23-icon grid
+  built from catalog entries also accepted a follow-up resize. Browser checks
+  covered desktop and mobile layouts, saved proposals and manual shortcuts.
+
+### M2b • Describe supported effects and retain HUD layouts
+
+- [x] Project the editor's aura visibility and cooldown options into the
+  model input. For a fixed set of effects, read the matching names from the
+  trusted template trigger and expose them as one icon's coverage. Withhold
+  buttons that compile to the same proposal under different labels.
+- [x] Build the review from checked changes. Remove the unused model
+  rationale field, which could reject a valid design on length alone.
+  Keep the standing prompt unchanged.
+- [x] Save approved row, column and grid settings with each draft revision.
+  Inherit omitted spacing and grid columns on append. Review changes that
+  affect how the next row wraps even when no current icon moves. Preserve
+  settings across reload, discard, undo, redo and branching. Moving an
+  individual member clears automatic layout. Imported positions remain
+  authoritative and carry no workspace layout metadata.
+- [x] Cover the contract in [offline tests](tests/test_hud_contract.py).
+  Run `uv run pytest tests/test_hud_live.py --hud-live -s` to compare
+  one-shot creation and incremental additions from blank sessions. The
+  [eight live cases](tests/test_hud_live.py) check positions and compare
+  decoded exports against the same reference designs, excluding random UIDs.
+
+With prompt `7cedd5fca1b7` the revised HUD contract passed 7 of 8 cases
+and then 8 of 8 on repeat. The first run asked for a tracking type despite
+an explicit cooldown request. The repeat used 20 calls, 61,237 tokens and
+USD 0.001207. Both runs preserved the 8 px gaps on short follow-ups.
+The broader live suite stopped at A02.1 on one run and EX.1 on the next.
+The offline suite passed 245 tests.
+
+### M2b • Review defaults and verify the result
+
+- [x] Start assisted creation tests in an empty workspace. Keep fixtures
+  for real edits, imports, optional recipe and picker workflows. Expose
+  tracking modes as capabilities. Let the model propose reversible defaults
+  and preserve unspecified settings on edits.
+- [x] Test independent [qualification cases](tests/test_qualification.py).
+  Exercise both a direct proposal and a question offline. Check that the
+  review shows the actual caster and expiry behaviour, that the draft stays
+  unchanged until approval, and that corrections survive export. Keep
+  unknown spells and unapproved compromises out of the draft.
+- [x] Check an explicit cooldown, a bare spell, a short spell name, a
+  follow-up addition and a mixed HUD. Keep single-icon creation separate
+  from group layout. Check timing, filters, positions and preserved members
+  in decoded exports.
+
+With prompt `48292ffc7adb`, all 19 live qualification cases and 8 live HUD
+comparisons passed in one run. The 46 responses used 126,127 tokens and
+USD 0.002872. A02 proposed the player's own casts, then switched to all
+Paladins on request. EX proposed a draft immediately and paused for the
+unsupported timed sound. The offline run passed 272 tests. Repeat with
+`uv run pytest tests/test_qualification.py tests/test_hud_live.py --m1-live --hud-live -s`.
+
+## Remaining work
+
+Priorities 1–5 cover product development. Priority 6 verifies the resulting
+behaviour. Priority 7 covers the M3 public release.
+
+### 1. Build the schema-driven ForeverAuras builder
+
+Let the model discover and combine native FA components for requests we
+haven't anticipated. A new combination of supported parts should need no
+new recipe, prompt example, phrase parser or dedicated tool. Keep existing
+recipes as shortcuts and preserve the review and approval workflow.
+
+#### Extract a versioned pseudo-schema offline
+
+- [ ] Extend [the source pins](tools/pins.py) and [pack generator](tools/build_pack.py).
+  Start with the existing 1.4.73 icon, region, trigger and condition sources.
+  Add digest-checked `Prototypes.lua`, `Types.lua`, relevant options and
+  restriction definitions from the same commit. Fetch explicitly once,
+  then generate deterministically from the verified local cache.
+- [ ] Use a Lua syntax tree for literal declarations. Where registrations
+  or inherited defaults are computed, capture them with the isolated
+  [reference harness](tools/reference.lua) using trusted pinned code and
+  documented WoW stubs. Never evaluate imported or model-supplied code.
+- [ ] Catalogue regions, subregions, trigger arguments, condition variables,
+  operators, effects and load filters. Record stable IDs, types, ranges,
+  units, enums, defaults, dependencies and source evidence. Distinguish
+  stored fields from option labels, condition setters and UI suggestions.
+  For example, `Icon.lua` defines zoom from 0 to 1, but computes valid
+  icon and progress sources from the display's triggers.
+- [ ] Separate extracted facts from reviewed rules for dynamic choices,
+  cross-field constraints, client versions and combat restrictions. Report
+  unresolved entries and coverage by component. Keep unsupported entries
+  inspectable with reasons. Only expose writes with a known mapping and
+  validator. Never infer combat support from the presence of a field.
+- [ ] Bundle the catalogue and rules with source hashes, fixtures and a pack
+  ID. Check regeneration and review added, changed and removed capabilities
+  in CI. Keep sessions bound to their pack. Runtime needs no FA checkout.
+
+#### Make native capabilities discoverable
+
+- [ ] Offer a compact index and bounded read-only lookup by component,
+  purpose and current selection. Let the agent search, then request field
+  definitions, compatible inputs, valid choices, restrictions and examples
+  on demand. Keep lookup available on blank drafts without spell matches.
+  Bound calls and returned data within the turn budget. Keep raw source,
+  imported code and the full catalogue out of the prompt.
+- [ ] Generate scoped JSON Schema for typed component references and values
+  from the same pack used by manual controls and server validation. Allow
+  compatible triggers, native all/any logic, conditions and effects to be
+  combined independently of recipes. Resolve document-specific choices
+  against the current revision. Explain missing capabilities and ask
+  before substituting or dropping behaviour.
+- [ ] Compile validated references into a copy of the document. Use shared
+  mappings for ordinary properties and tested adapters for special FA
+  semantics, including trigger indices and subregion references. Reject
+  arbitrary paths, unknown writes, custom Lua and stale references. Preserve
+  unrelated imported data, identities, saved designs, undo and redo.
+
+#### Prove the builder before expanding feature coverage
+
+- [ ] Start with a spell cooldown icon. Ask for 20% zoom and a visible
+  cooldown edge together. Discover both settings, review the change, and
+  verify `zoom = 0.2` and `cooldownEdge = true` after export and re-import.
+  Check that recognition and follow-up edits still work with non-default
+  values. Repeat with an unseen combination and no new prompt or handler.
+- [ ] Test a trigger-dependent choice and a native condition with a
+  compatible effect. Reject invalid combinations, out-of-range values,
+  stale lookups and code-bearing fields without changing the draft.
+  Confirm existing aura, spell cooldown and HUD fixtures still round-trip.
+- [ ] Require reproducible pack output, offline fake-agent tests, pinned
+  Lua round trips and live discovery from unseen requests. Record gaps
+  separately from verified behaviour. Carry client-dependent cases into
+  in-game qualification. Expand coverage incrementally after this first
+  working path.
+
+### 2. Build item, consumable and equipment-slot cooldowns
+
+Start with two icons side by side. One follows a specific trinket by item ID.
+The other follows the upper trinket slot when the player changes gear. Use
+this pair to prove that the two sources survive creation, editing and export.
+
+#### Cooldown sources and controls
+
+- [ ] Use the builder's trigger catalogue to expose a typed
+  `source` on `cooldown`. Select exactly one of the following forms. Keep
+  existing spell cooldowns, saved proposals and imports working.
+
+  | Source | Identifier | Behaviour |
+  |---|---|---|
+  | `spell` | Validated spell key | Follow the player's spell and rank |
+  | `item` | Exact `item_id` | Follow a specific item regardless of slot |
+  | `equipment_slot` | Validated `slot` | Follow the equipped item, including trinket slots 13 and 14 |
+
+- [ ] Verify the extracted trigger definitions against real exports.
+  Compile to `Cooldown Progress (Item)` or
+  `Cooldown Progress (Equipment Slot)`. Use `Item Count` and `Item Equipped`
+  where needed. Keep item IDs distinct from spell and effect IDs.
+- [ ] Add a versioned item catalog, exact ID entry and a slot picker. Offer
+  validated sources and supported fields in the per-turn schema and manual
+  controls. Let the model resolve intent without item-specific phrase rules.
+- [ ] Support ready, on-cooldown and always-visible modes, icon size and
+  position, swipe, countdown and optional inventory count. Qualify ready
+  glow, remaining-time glow, colour changes and alerts independently.
+- [ ] Show the source and any restrictions in the summary and review. Cover
+  standalone icons, mixed HUDs, scoped edits, layout retention, copy, undo,
+  redo and re-import. Preserve unrelated displays and their identities.
+
+#### Availability and active effects
+
+An expired timer alone cannot establish that the player can use an item.
+
+- [ ] Cover on-use trinkets, armour, weapons and engineering items. Check
+  equipment requirements, swaps, empty slots, passive items and shared
+  lockouts. Avoid showing a ready alert for missing or ineligible gear.
+- [ ] Cover healing and mana potions. Test the shared two-minute cooldown
+  by using one and observing the other. Read the game's timer and bag counts.
+  Check the last dose, zero stock and replenishment.
+- [ ] For bandages, check the recipient's **Recently Bandaged** debuff
+  separately from stock and item cooldown. Test self and target, interrupted
+  channels and variable debuff duration. Use the observed effect when
+  available. If the client hides it, explain the limit and avoid claiming
+  the recipient can be bandaged.
+- [ ] Map on-use items to verified resulting effects. For example, support
+  tracking Diamond Flask's cooldown separately from its active buff duration.
+  Apply Modern aura restrictions to the buff. Leave hidden internal proc
+  cooldowns unsupported unless a reliable source is verified.
+
+#### Combat checks and completion
+
+The [Forever item API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/ContainerDocumentation.lua#L317-L332)
+and [ForeverAuras triggers](https://github.com/neroxrw/foreverauras/blob/main/ForeverAuras/Prototypes.lua#L5297-L5542)
+make item timers promising. Combat support remains unverified. The
+[spell API](https://github.com/Gethe/wow-ui-source/blob/forever/Interface/AddOns/Blizzard_APIDocumentationGenerated/SpellDocumentation.lua#L285-L300)
+has separate restrictions.
+
+- [ ] Add fixtures, compiler and rejection tests, decoded export comparisons,
+  pinned Lua checks and live chat cases for each source. Include an ambiguous
+  request that needs a choice between a fixed item, a slot and an effect.
+- [ ] Test each source before, during and after combat on the target build.
+  Record display, readable time, ready state, count and conditional alerts
+  separately. Verify shared cooldowns and ignore global-cooldown-only changes.
+- [ ] Complete this priority when the supported combinations round-trip and
+  pass their in-game checks. Document client-dependent limitations. Withhold
+  unverified controls and explain unsupported requests before any compromise.
+
+### 3. Expand the object model to bars and standalone text
+
+Existing controls resize some imported bars and toggle labels on icons.
+Players still need to create these displays and change their behaviour.
+
+- [ ] Extend the builder catalogue with progress bars, duration and expiry bars, and
+  standalone text. Support text formatting and positioning.
+- [ ] Extend the compiler, capability descriptions, validation, summaries and
+  change review for each type. Keep language interpretation with the model
+  and compatibility rules in the engine.
+- [ ] Support mixed HUDs of icons, bars and text. Let players add, arrange
+  and edit members while preserving unrelated settings and identities.
+- [ ] Prove the workflow with a mixed HUD fixture. Create it in one reviewed
+  revision, edit a bar and a text display, undo and redo, then compare the
+  decoded export with the approved changes.
+
+### 4. Improve model reliability and add validation-driven repair
+
+- [x] Allow reasonable assumptions in A02 and EX. Verify the reviewed caster,
+  expiry behaviour and follow-up edits in the exported object model.
+- [x] Use the editor's default screen position (0, –120) in the blank
+  workspace and the scoped creation schema. Test explicit centre placement,
+  parent-relative child positions and preservation on edits. Check the
+  exported position in A01, A02, EX and the standalone cooldown case.
+- [x] Put the warning under `countdown.red_below` on aura designs. Expose
+  the off default and the supported colour target. Show name, label and
+  active warning settings on the relevant group member. Test setting and
+  clearing the warning, keeping a hidden timer hidden and asking for
+  agreement before substituting red digits for an unsupported icon tint.
+  Verify the exported colour rule targets the countdown subregion only.
+  The standing prompt stayed at `48292ffc7adb`. An initial run exposed an
+  unsolicited warning in A02 and a failed group label edit. With the warning
+  default and member controls exposed, all 20 qualification cases and 8 HUD
+  comparisons passed. The 48 live responses used 132,625 tokens and
+  USD 0.002980. Both the sound alternative and direct tint question described
+  red countdown digits. The offline suite passed 285 tests.
+- [ ] Retain resolved choices, selected scope and outstanding requests across
+  longer conversations and reloads. Test follow-ups after earlier messages
+  have left the short conversation history.
+- [ ] On a correctable validation failure, give the model safe diagnostics
+  and allow at most one repair within the turn's time and spending limits.
+  Revalidate the entire design. Ask the player about intent or compromises.
+- [ ] Test successful repair, repeated failure, stale revisions, timeouts
+  and exhausted allowance. Preserve the last valid export and prevent
+  duplicate charges or partial commits.
+
+### 5. Expand spell and item knowledge and conversion coverage
+
+- [ ] Extend verified mappings between cast spells, resulting effects,
+  rank families and relevant Cooldown Manager entries. Cover cases where
+  identical names refer to different IDs.
+- [ ] Expand item and effect coverage beyond the first verified set. Assess
+  imported item and equipment-slot cooldowns for conversion while preserving
+  the distinction between a fixed item and a slot.
+- [ ] Extend WeakAura conversion beyond the current supported patterns.
+  Evaluate Classic cooldown icons and add fixtures for each supported
+  conversion, including dependencies, explicit omissions and unknown cases.
+- [ ] Identify client-dependent behaviour in the compatibility report.
+  Give specific export warnings and short in-game checks for each dependency.
+  Keep known failures blocked.
+- [ ] Verify each addition against pinned sources, decoded output and the
+  Lua harness. Preserve the original and report every behavioural loss.
+
+### 6. Run comprehensive live and in-game qualification
+
+- [ ] Run [A01–A10](auragoblin-spec.md#acceptance-tests), deterministic
+  CI checks and the full budgeted DeepSeek suite after the refactor. Include
+  unseen requests alongside the scripted creation, HUD and editing cases.
+  Repeat after model, prompt, schema or capability changes.
+- [ ] Record completion, unnecessary questions, unsupported promises, token
+  use, cost and latency. Require zero silent losses, unsafe exports or budget
+  overruns. Keep failed cases visible until verified.
+- [ ] Check ranked and unranked spells, buff refresh and expiry, glow
+  thresholds, and all three cooldown display modes in and out of combat.
+  Verify class restrictions on both Paladin and Druid.
+- [ ] Verify the builder's discovered settings and trigger-dependent choices
+  in game. Compare the re-export with the approved values and check the
+  model explains unavailable features without silently omitting them.
+- [ ] Repeat the priority 2 combat checks on the release build. Include
+  equipped items, consumables and active effects together in a mixed HUD.
+- [ ] Test a large player-described HUD and a mixed-display HUD. Check the
+  first and last members, order, layout and load filters. Follow the
+  [in-game release gate](auragoblin-spec.md#in-game-release-gate) for initial
+  import, update, separate copy, reload, follow-up edit, re-export and
+  re-import. Record the build, addon version and observed results.
+- [ ] Test create, edit and convert in the browser on desktop and narrow
+  screens. Check keyboard access, review, undo, errors and clipboard fallback.
+  Fix usability issues and confirm a new player can finish unaided.
+
+### 7. Package and deploy the public demo (M3)
+
+- [ ] Prepare the container, deployment configuration, operator guide and
+  self-hosting instructions. Verify a clean installation.
+- [ ] Review worker filesystem and network permissions, proxy trust and
+  limits across replicas. Verify ownership, expiry, deletion, privacy,
+  throttling, visitor and global budgets, the kill switch and provider outages
+  in the deployment configuration.
+- [ ] Publish the tested compatibility matrix by trigger, display, effect
+  and target version. Mark inspection-only cases and client-dependent checks.
+- [ ] Complete the licence and distribution review, including upstream
+  notices, modifications, dependencies and spell data.
+- [ ] After qualification and review, deploy the demo and verify a new
+  player can complete a session using only a browser and ForeverAuras.

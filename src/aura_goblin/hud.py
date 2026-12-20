@@ -11,13 +11,22 @@ from .codec import ALPHABET, encode
 from .compatibility import PACK
 from .cooldowns import cooldown_icon
 from .document import Document, inspect
-from .editing import AddAura, Arrange, Reorder, as_table, aura_layout, recipe_of
+from .editing import MAX_MEMBERS as MAX_MEMBERS
+from .editing import (
+    AddAura,
+    Arrange,
+    Reorder,
+    as_table,
+    aura_layout,
+    check_icon_edit,
+    edit_icon,
+    recipe_of,
+)
 from .groups import SIZED, Node, is_group, node_changes, nodes, validate_group
 from .serialization import AuraError, MutableTable, Table, Value, equal
 from .spells import resolve as resolve_spell
 
 GAP = 4
-MAX_MEMBERS = 24  # The chat context lists at most this many displays.
 
 
 def _number(value: Value | None) -> float | None:
@@ -48,6 +57,10 @@ def new_member(op: AddAura) -> MutableTable:
     else:
         row = dict(aura_layout(op.spell, op.unit, op.caster))
         row["uid"] = "".join(secrets.choice(ALPHABET) for _ in range(11))
+    if op.settings:
+        updated = edit_icon(row, op.settings)
+        check_icon_edit(row, updated, op.settings)
+        row = updated
     row["xOffset"] = row["yOffset"] = 0
     return row
 
@@ -285,6 +298,9 @@ def added(before: Document, after: Document) -> tuple[str, ...] | None:
         lines.extend(node_changes(root, Node(grown.id, 0, grown.display, listed)))
     else:
         icon = nodes(before)[0]
+        group = nodes(after)[0].data
+        if (icon.data["xOffset"], icon.data["yOffset"]) != (group["xOffset"], group["yOffset"]):
+            lines.append(f"Group position changed to ({group['xOffset']}, {group['yOffset']}).")
         moved = {**icon.data, "xOffset": 0, "yOffset": 0}
         lines.extend(node_changes(Node("node_2", 1, icon.display, moved), nodes(after)[1]))
     for node in nodes(after)[start:]:
@@ -297,4 +313,8 @@ def added(before: Document, after: Document) -> tuple[str, ...] | None:
 def _describe(row: Table) -> str:
     from .workspace import summarize  # The summary module depends on this one.
 
-    return summarize(row, None).description
+    summary = summarize(row, None)
+    return (
+        f"{summary.description} Size {summary.width:g} x {summary.height:g} px "
+        f"at ({summary.x:g}, {summary.y:g}) in the group."
+    )

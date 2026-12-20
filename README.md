@@ -14,8 +14,13 @@ uv run uvicorn aura_goblin.api:create_app --factory --host 127.0.0.1 --port 8765
 ```
 
 Open [AuraGoblin](http://127.0.0.1:8765/) or the [API docs](http://127.0.0.1:8765/docs).
-Start with Druid Rejuvenation, choose **New aura** for a seal or target debuff, or
-import a supported standalone icon. Try `size 64 and glow below 4 seconds`,
+First visit and **New aura** open an empty workspace. With DeepSeek enabled,
+describe an icon or a whole HUD in chat. Example buttons fill the composer
+so you can edit the request before sending it. Review the proposed design
+and apply it to enable export. Undoing the first creation returns to empty.
+
+For a manual start, use **Browse recipes**, **Choose a spell** or **Import**.
+On an existing icon try `size 64 and glow below 4 seconds`,
 review the proposed changes and apply or discard them. Other commands include
 `move to 0 -90` and `what does it do?`. Uncheck **DeepSeek Flash** to use
 local commands. Without a server key the workspace starts in local mode.
@@ -103,7 +108,16 @@ another reservation settles. Keep the same database across restarts.
 
 Try “Move my seal down 20 pixels and make it glow for the last six seconds.”
 Review the exact changes before applying. The agent can ask a question,
-explain or propose a typed edit. Only the local editor can change the icon.
+explain or propose a [typed design](src/aura_goblin/design.py). The server
+checks spell references against the candidates offered on that turn and
+compiles the design to local edits. A selectable answer retains the full
+proposal and opens it for review without another model call. You can also
+reply in your own words. Only the local editor can change the document.
+
+Assisted messages go directly to the agent with the current settings,
+capabilities and matching spells. The offline command guide and local
+controls use a separate command grammar. A model reply cannot run a text
+command or supply an arbitrary path into the imported document.
 
 ## Try the offline spike
 
@@ -244,16 +258,25 @@ icon that never changes, so check cooldown icons in game.
 
 In a new draft you can also describe the aura in chat, for example "show my
 Judgement cooldown when it is ready" or "show Blessing of Might on me from any
-Paladin". The model only picks among catalog spells named in your words and
-spell IDs you typed; it asks when none or several fit, or when you could mean
-either a buff or a cooldown.
+Paladin". The model can use matching catalog entries and spell IDs you typed.
+It can suggest reasonable defaults or ask for details when it needs them.
+Check the spell, tracking mode, caster and visibility in the review. You can
+discard a proposal and clarify your request, or edit it after acceptance.
 
 ## Build a HUD
 
-Ask for another aura in chat ("add my Judgement cooldown next to it") or tick
-**Add to the current aura** in the spell picker. A new draft becomes a group
-with your first icon in it; an imported group gains the new icon and keeps
-everything else. `arrange in a row` (or column, or grid) lines the icons up.
+In a new draft, describe several icons together. For example, try
+“Make a row with my 64 px Corruption debuff on my target, glowing below
+seven seconds, and a 40 px Judgement cooldown shown only when ready.”
+A group can mix sizes, countdowns, warnings and visibility settings. The
+whole design has one review and one undo step. The group can hold up to 23
+icons. Detailed designs may need several turns to fit the model's response
+budget. You can append up to five icons per assisted turn.
+
+Ask for another aura in chat ("add my Judgement cooldown next to it") or use
+**Add a spell**. The picker preselects **Add to the current aura**. Your first
+icon stays in the new group. An imported group keeps its existing displays.
+`arrange in a row` (or column, or grid) lines the icons up.
 To keep building later, copy the import string, import it in game, and paste
 the group back in next session: the export is your save file.
 

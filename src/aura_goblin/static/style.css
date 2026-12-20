@@ -239,6 +239,7 @@ small {
   border: 1px solid #4b4162;
 }
 .message p {
+  white-space: pre-line;
   color: #d5d5e1;
   max-width: 53ch;
   line-height: 1.65;
@@ -749,4 +750,65 @@ dialog button:not(.close) {
   font-size: 0.75rem;
   letter-spacing: normal;
   color: var(--muted);
+}
+main.empty {
+  grid-template-columns: minmax(0, 760px);
+  justify-content: center;
+  padding-top: clamp(22px, 10vh, 110px);
+}
+.empty article {
+  height: auto;
+  max-height: none;
+}
+.empty .scene {
+  min-height: 190px;
+}
+.empty .scene > div {
+  width: 72%;
+}
+.empty h1 {
+  font-size: clamp(26px, 3vw, 34px);
+}
+main.empty + footer {
+  width: min(760px, 92%);
+}
+.empty .scene p {
+  max-width: 43ch;
+}
+.empty #chat {
+  flex: auto;
+  max-height: 40vh;
+}
+.empty #chat[hidden] ~ #composer {
+  padding-top: 24px;
+}
+.empty #prompt {
+  resize: vertical;
+  min-height: 92px;
+}
+#shortcuts {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--edge);
+}
+#shortcuts button {
+  padding: 5px;
+  background: none;
+  color: var(--mint);
+  font-size: 13px;
+  border: none;
+}
+#shortcuts button:hover {
+  text-decoration: underline;
+}
+@media (max-width: 540px) {
+  main.empty {
+    padding-top: 18px;
+  }
+  .empty .scene {
+    min-height: 145px;
+  }
 }

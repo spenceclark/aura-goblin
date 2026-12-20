@@ -84,7 +84,7 @@ def test_the_four_recipes_still_match_first():
     ],
 )
 def test_spell_choice_is_validated(spell, spell_id, message):
-    with pytest.raises(AuraError, match=message):
+    with pytest.raises(AuraError, check=lambda error: message in str(error)):
         spell_icon(spell, spell_id, target=False, own_only=False)
 
 
@@ -138,7 +138,7 @@ def test_chat_can_point_a_new_draft_at_a_catalog_spell():
     from aura_goblin.editing import TrackSpell
     from aura_goblin.workspace import Message
 
-    state = Workspace.start(Start(mode="create", recipe="druid"))
+    state = Workspace.start(Start(mode="create"))
     prompt = json.loads(inference.context(state, "Show Blessing of Might on me please"))
     assert prompt["spells"] == [
         {"key": "paladin/Blessing of Might", "class": "PALADIN", "ranks": 7}
@@ -150,7 +150,7 @@ def test_chat_can_point_a_new_draft_at_a_catalog_spell():
         op="track_spell", spell="paladin/Blessing of Might", unit="player", caster="any"
     )
     state.propose(Proposal(base_revision=0, operations=(op,)))
-    assert state.pending and "Now tracks Blessing of Might on yourself." in state.pending.changes
+    assert state.empty and state.pending and "Blessing of Might" in state.pending.changes[0]
     icon = decode(state.apply(state.proposal))["d"]
     assert (
         icon["id"] == "Blessing of Might • AuraGoblin"
@@ -166,11 +166,11 @@ def test_track_spell_is_refused_outside_new_drafts():
 
     op = TrackSpell(op="track_spell", spell="warlock/Corruption", unit="target", caster="mine")
     state = Workspace.start(Start(mode="edit", paste=RECIPES["druid"]()))
-    with pytest.raises(AuraError, match="New aura|new aura"):
+    with pytest.raises(AuraError, check=lambda error: "new aura" in str(error).lower()):
         state.propose(Proposal(base_revision=0, operations=(op,)))
 
 
-def test_any_new_draft_can_switch_to_a_spell_and_ids_typed_by_the_player():
+def test_optional_recipes_can_switch_spells_and_blank_drafts_accept_exact_ids():
     from aura_goblin.editing import TrackSpell
     from aura_goblin.spells import typed_ids
 
@@ -182,7 +182,7 @@ def test_any_new_draft_can_switch_to_a_spell_and_ids_typed_by_the_player():
         assert summarize(icon, None).spell == "Corruption"
         assert icon["width"] == 48 and icon["load"]["class"]["single"] == "WARLOCK"
     assert typed_ids("track trinket 1234321 please, 30s and 2.5") == [1234321]
-    draft = Workspace.start(Start(mode="create", recipe="druid"))
+    draft = Workspace.start(Start(mode="create"))
     op = TrackSpell(op="track_spell", spell="id/1234321", unit="player", caster="any")
     draft.propose(Proposal(base_revision=0, operations=(op,)))
     icon = decode(draft.apply(draft.proposal))["d"]

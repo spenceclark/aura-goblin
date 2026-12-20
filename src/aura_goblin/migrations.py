@@ -7,7 +7,6 @@ Older schemas are reported as unknown rather than guessed. Migration works on a 
 never changes a display's identity, so it is kept separate from behaviour rebuilds.
 """
 
-import re
 from collections.abc import Mapping
 
 from .compatibility import PACK
@@ -15,7 +14,6 @@ from .serialization import AuraError, MutableTable, Table, Value
 
 FLOOR = 78
 TARGET = PACK.schema_version
-_SOUND_PREFIX = r"^Interface\\Add[oO]ns\\{}\\"
 
 
 def _mutable(value: Value) -> Value:
@@ -86,7 +84,10 @@ def _rename_subregion_keys(
 def _rename_sounds(data: MutableTable, addons: tuple[str, ...]) -> None:
     def fix(sound: str) -> str:
         for addon in addons:
-            sound = re.sub(_SOUND_PREFIX.format(addon), r"Interface\\AddOns\\ForeverAuras\\", sound)
+            for folder in ("AddOns", "Addons"):
+                prefix = f"Interface\\{folder}\\{addon}\\"
+                if sound.startswith(prefix):
+                    return "Interface\\AddOns\\ForeverAuras\\" + sound[len(prefix) :]
         return sound
 
     actions = data.get("actions")

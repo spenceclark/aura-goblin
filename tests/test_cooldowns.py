@@ -30,7 +30,7 @@ def propose(state, *operations):
     return state.pending.changes, decode(state.apply(state.proposal))["d"]
 
 
-def test_a_new_draft_becomes_a_cooldown_icon_for_the_lowest_rank_id():
+def test_optional_recipes_can_switch_to_the_lowest_rank_cooldown():
     for recipe in ("druid", "seal", "judgement", "moonfire"):
         state = Workspace.start(Start(mode="create", recipe=recipe))
         op = TrackCooldown(op="track_cooldown", spell="paladin/Judgement", show="cooldown")
@@ -50,7 +50,7 @@ def test_a_new_draft_becomes_a_cooldown_icon_for_the_lowest_rank_id():
 
 
 def test_cooldown_icons_edit_size_position_and_when_to_show_only():
-    state = Workspace.start(Start(mode="create", recipe="druid"))
+    state = Workspace.start(Start(mode="create"))
     propose(state, TrackCooldown(op="track_cooldown", spell="id/1234321", show="always"))
     from aura_goblin.workspace import Decision
 
@@ -59,7 +59,7 @@ def test_cooldown_icons_edit_size_position_and_when_to_show_only():
     assert changes == ("Shows: When ready.",)
     assert icon["triggers"][1]["trigger"]["genericShowOn"] == "showOnReady"
     assert summarize(icon, None).spell == "Spell 1234321" and "class" not in icon["load"]
-    with pytest.raises(AuraError, match="Cooldown icons support"):
+    with pytest.raises(AuraError, check=lambda error: "Cooldown icons support" in str(error)):
         state.propose(
             Proposal(base_revision=1, operations=(Glow(op="set_expiry_glow", below_seconds=3),))
         )
@@ -75,7 +75,7 @@ def test_cooldown_icons_edit_size_position_and_when_to_show_only():
 
 def test_cooldowns_are_refused_outside_new_drafts_and_unknown_fields_block_edits():
     state = Workspace.start(Start(mode="edit", paste=RECIPES["druid"]()))
-    with pytest.raises(AuraError, match="new aura"):
+    with pytest.raises(AuraError, check=lambda error: "new aura" in str(error)):
         state.propose(
             Proposal(
                 base_revision=0,
@@ -173,13 +173,14 @@ def test_partial_matches_are_marked_for_the_model():
 
     from aura_goblin import inference
 
-    state = Workspace.start(Start(mode="create", recipe="druid"))
+    state = Workspace.start(Start(mode="create"))
     spells = json.loads(inference.context(state, "Show my Shadowfang Blade trinket proc on me."))[
         "spells"
     ]
     assert spells == [{"key": "rogue/Blade Flurry", "class": "ROGUE", "ranks": 1, "partial": True}]
     spells = json.loads(inference.context(state, "Track Fortitude, or spell 1234321"))["spells"]
-    assert all(s.get("partial") for s in spells[:2]) and spells[2] == {
+    assert len(spells) == 3 and all(s.get("partial") for s in spells[1:])
+    assert spells[0] == {
         "key": "id/1234321",
         "name": None,
     }

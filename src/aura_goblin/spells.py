@@ -6,7 +6,6 @@ Spell IDs are chosen by the player from this list or typed exactly; never by the
 
 import hashlib
 import json
-import re
 from functools import cache
 from pathlib import Path
 from typing import Literal
@@ -124,7 +123,11 @@ def spell_icon(
 
 
 def _words(text: str) -> str:
-    return " " + " ".join(re.findall(r"[a-z0-9']+", text.lower().replace("’", "'"))) + " "
+    normalized = "".join(
+        c if c.isascii() and (c.isalnum() or c == "'") else " "
+        for c in text.lower().replace(chr(8217), "'")
+    )
+    return " " + " ".join(normalized.split()) + " "
 
 
 @cache
@@ -152,65 +155,19 @@ def find(text: str, limit: int = 6) -> list[Spell]:
     if found:
         return found[:limit]
     # No whole name: offer spells sharing a distinctive word, so the model can ask which.
-    for word in sorted(set(words.split()) - _COMMON, key=len, reverse=True):
+    for word in sorted(dict.fromkeys(words.split()), key=len, reverse=True):
         if len(word) < 5:
             continue
         for name, spell in _names():
             if f" {word} " in name and spell not in found:
                 found.append(spell)
+        if found:
+            break
     return found[:limit]
 
 
-_COMMON = frozenset(
-    [
-        "aura",
-        "auras",
-        "blessing",
-        "greater",
-        "shield",
-        "track",
-        "tracker",
-        "show",
-        "icon",
-        "buff",
-        "debuff",
-        "target",
-        "glow",
-        "seconds",
-        "below",
-        "above",
-        "when",
-        "about",
-        "drops",
-        "spell",
-        "spells",
-        "their",
-        "there",
-        "where",
-        "which",
-        "would",
-        "could",
-        "should",
-        "please",
-        "player",
-        "paladin",
-        "druid",
-        "priest",
-        "mage",
-        "rogue",
-        "hunter",
-        "shaman",
-        "warlock",
-        "trinket",
-        "proc",
-        "procs",
-        "warrior",
-        "missing",
-        "active",
-        "timer",
-        "while",
-    ]
-)
+# Cast keys whose resulting effect needs a dedicated pinned recipe.
+AURA_RECIPES: dict[str, Literal["judgement"]] = {"paladin/Judgement": "judgement"}
 
 
 def resolve(key: str) -> tuple[str, str | None, tuple[int, ...]]:
@@ -229,9 +186,13 @@ def resolve(key: str) -> tuple[str, str | None, tuple[int, ...]]:
 
 
 def typed_ids(text: str) -> list[int]:
-    """Spell IDs the player typed: whole numbers of 4 to 10 digits, so sizes and seconds never count."""
+    """Whole numbers of 4 to 10 digits offered as possible exact IDs."""
     found: list[int] = []
-    for number in re.findall(r"(?<![\d.])\d{4,10}(?![\d.])", text):
+    numeric = "".join(c if c in "0123456789." else " " for c in text)
+    for number in numeric.split():
+        number = number.removesuffix(".")
+        if not (4 <= len(number) <= 10 and number.isdecimal()):
+            continue
         value = int(number)
         if 0 < value <= MAX_SPELL_ID and value not in found:
             found.append(value)
