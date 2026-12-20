@@ -6,14 +6,17 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import cooldowns
 from .codec import encode
 from .compatibility import PACK, Recipe
+from .cooldowns import cooldown_icon
 from .copies import is_copy
 from .document import Document
 from .editing import (
     NODE,
     VISIBILITY,
     Caster,
+    CooldownShow,
     Countdown,
     Glow,
     MakeCopy,
@@ -21,6 +24,7 @@ from .editing import (
     Operation,
     Proposal,
     Resize,
+    TrackCooldown,
     TrackSpell,
     Visibility,
     WarningColor,
@@ -38,6 +42,7 @@ from .history import History, compare
 from .recipes import RECIPES
 from .serialization import AuraError, Table
 from .spells import MAX_SPELL_ID, family, spell_icon
+from .spells import resolve as resolve_spell
 
 type Mode = Literal["create", "edit"]
 
@@ -55,6 +60,7 @@ class Start(Input):
     spell_id: int | None = Field(default=None, ge=1, le=MAX_SPELL_ID)
     unit: Literal["player", "target"] = "player"
     caster: Literal["mine", "any"] = "any"
+    track: Literal["aura", "cooldown"] = "aura"
 
 
 class Revision(Input):
@@ -201,6 +207,18 @@ def interpret(text: str, target: str = "root") -> list[Operation]:
                     else "always",
                 )
             )
+        elif phrase in ("while on cooldown", "on cooldown", "when ready", "always shown"):
+            operations.append(
+                CooldownShow(
+                    op="set_cooldown_show",
+                    target=target,
+                    show="cooldown"
+                    if "cooldown" in phrase
+                    else "ready"
+                    if "ready" in phrase
+                    else "always",
+                )
+            )
         elif phrase in ("make a copy", "copy", "separate copy", "make a separate copy"):
             operations.append(MakeCopy(op="make_copy", target=target))
         elif phrase in ("mine only", "any caster"):
@@ -254,10 +272,17 @@ class Workspace(BaseModel):
 
     @classmethod
     def start(cls, request: Start, *, separate: bool = False) -> Self:
-        if request.recipe != "spell" and (request.spell or request.spell_id):
+        if request.recipe != "spell" and (
+            request.spell or request.spell_id or request.track != "aura"
+        ):
             raise AuraError("A spell can only be chosen for the any-spell icon.")
         if request.mode == "edit" and request.paste and request.recipe is None:
             paste = request.paste
+        elif request.track == "cooldown" and request.mode == "create" and request.paste is None:
+            if bool(request.spell) == bool(request.spell_id):
+                raise AuraError("Choose a spell or enter one spell ID.")
+            label, player_class, ids = resolve_spell(request.spell or f"id/{request.spell_id}")
+            paste = cooldown_icon(label, player_class, ids)
         elif request.mode == "create" and request.recipe == "spell" and request.paste is None:
             paste = spell_icon(
                 request.spell,
@@ -388,7 +413,9 @@ class Workspace(BaseModel):
         )
 
     def apply(self, proposal: Proposal) -> str:
-        if self.mode != "create" and any(isinstance(op, TrackSpell) for op in proposal.operations):
+        if self.mode != "create" and any(
+            isinstance(op, TrackSpell | TrackCooldown) for op in proposal.operations
+        ):
             raise AuraError("Start a new aura to track another spell. Your import is unchanged.")
         current = History((self.current().current,), revision=self.revision)
         return current.apply(proposal).current.paste
@@ -480,8 +507,50 @@ def spell_label(icon: Table) -> str:
     return f"spell {shown}" + (" and more" if len(ids) > 3 else "")
 
 
+def _summarize_cooldown(icon: Table, addon: str | None) -> Summary:
+    label = cooldowns.label(icon)
+    load = as_table(icon.get("load"))
+    single = as_table(load.get("class")).get("single") if load.get("use_class") else None
+    show = cooldowns.show(icon)
+    description = f"This icon shows the cooldown of {label} with the game's swipe and numbers. "
+    description += {
+        "cooldown": "It appears only while the spell is on cooldown.",
+        "ready": "It appears only when the spell is ready.",
+        "always": "It is always shown.",
+    }[show]
+    disabled = never_load(icon)
+    if disabled:
+        description += " Never load is on, so it stays hidden in game until switched off in /fa."
+
+    def numeric(key: str) -> float:
+        value = icon[key]
+        assert isinstance(value, int | float)
+        return float(value)
+
+    return Summary(
+        recipe="cooldown",
+        spell=label,
+        player_class=str(single) if single else None,
+        unit="Player",
+        caster="Self",
+        visibility=cooldowns.SHOW_LABEL[show],
+        countdown="Client default",
+        red_below=None,
+        width=numeric("width"),
+        height=numeric("height"),
+        x=numeric("xOffset"),
+        y=numeric("yOffset"),
+        glow=None,
+        never_load=disabled,
+        addon=addon,
+        description=description,
+    )
+
+
 def summarize(icon: Table, addon: str | None) -> Summary:
     recipe = recipe_of(icon)
+    if recipe == "cooldown":
+        return _summarize_cooldown(icon, addon)
     target = trigger_of(icon)["unit"] == "target"
     spell = {
         "druid": "your own Rejuvenation on yourself",

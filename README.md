@@ -234,6 +234,17 @@ one exact spell ID. The icon tracks every listed rank and uses the tested
 Modern layout, so every setting in **Customize** works. The aura a spell
 applies can have another ID, so check new icons in game.
 
+Choose **Its cooldown** under Track for a cooldown icon instead. It uses the
+game's cooldown swipe and numbers and shows while on cooldown, when ready, or
+always; size and position are the only other settings. The spell is stored by
+one ID without exact matching, so ForeverAuras follows the rank you know.
+
+In a new draft you can also describe the aura in chat, for example "show my
+Judgement cooldown when it is ready" or "show Blessing of Might on me from any
+Paladin". The model only picks among catalog spells named in your words and
+spell IDs you typed; it asks when none or several fit, or when you could mean
+either a buff or a cooldown.
+
 ## Make a separate copy
 
 **Make a separate copy** (or `make a copy` in chat) is a reviewable revision

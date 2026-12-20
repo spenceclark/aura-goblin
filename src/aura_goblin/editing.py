@@ -6,6 +6,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from . import cooldowns
 from .candidate import expiry_icon, moonfire, rejuvenation
 from .codec import encode
 from .compatibility import PACK, Recipe
@@ -88,6 +89,21 @@ class TrackSpell(_Operation):
     caster: Literal["mine", "any"]
 
 
+class TrackCooldown(_Operation):
+    """Turn a new draft into a cooldown icon for a catalog spell or "id/<ID>". New drafts only."""
+
+    op: Literal["track_cooldown"]
+    spell: str = Field(min_length=3, max_length=120, pattern=r"^[a-z]+/[^/]+(?:/[^/]+)?$")
+    show: cooldowns.Show
+
+
+class CooldownShow(_Operation):
+    """When a cooldown icon shows: while on cooldown, when ready or always."""
+
+    op: Literal["set_cooldown_show"]
+    show: cooldowns.Show
+
+
 class MakeCopy(_Operation):
     """Fresh names and UIDs for every display, so the import sits beside the original."""
 
@@ -95,7 +111,17 @@ class MakeCopy(_Operation):
 
 
 type Operation = Annotated[
-    Resize | Offset | Glow | Visibility | Caster | Countdown | WarningColor | TrackSpell | MakeCopy,
+    Resize
+    | Offset
+    | Glow
+    | Visibility
+    | Caster
+    | Countdown
+    | WarningColor
+    | TrackSpell
+    | TrackCooldown
+    | CooldownShow
+    | MakeCopy,
     Field(discriminator="op"),
 ]
 
@@ -360,6 +386,9 @@ def recipe_of(icon: Table) -> Recipe:
         if not isinstance(icon["parent"], str):
             raise AuraError("Invalid parent link.")
         return recipe_of({key: value for key, value in icon.items() if key != "parent"})
+    _check_place(icon)
+    if cooldowns.is_cooldown(icon):
+        return _cooldown_recipe(icon)
     regions = as_table(icon.get("subRegions"))
     conditions = as_table(icon.get("conditions"))
     if len(regions) > 5 or len(conditions) > 3:
@@ -369,12 +398,6 @@ def recipe_of(icon: Table) -> Recipe:
     effects(icon)
     never_load(icon)
     trigger = trigger_of(icon)
-    for field in ("width", "height", "xOffset", "yOffset"):
-        number = icon.get(field)
-        if isinstance(number, bool) or not isinstance(number, int | float):
-            raise AuraError("Invalid icon dimensions or position.")
-        if field in ("width", "height") and number <= 0:
-            raise AuraError("Icon dimensions must be positive.")
     candidates = list(_templates())
     derived = _spell_template(icon)
     if derived is not None:
@@ -414,6 +437,31 @@ def recipe_of(icon: Table) -> Recipe:
             return recipe
     raise AuraError(
         "Only icons built from the tested buff and debuff layout are editable. Custom or unknown settings require review."
+    )
+
+
+def _check_place(icon: Table) -> None:
+    for field in ("width", "height", "xOffset", "yOffset"):
+        number = icon.get(field)
+        if isinstance(number, bool) or not isinstance(number, int | float):
+            raise AuraError("Invalid icon dimensions or position.")
+        if field in ("width", "height") and number <= 0:
+            raise AuraError("Icon dimensions must be positive.")
+
+
+def _cooldown_recipe(icon: Table) -> Recipe:
+    never_load(icon)
+    template = cooldowns.template(icon)
+    if template is not None:
+        expected: MutableTable = dict(template)
+        for key in ("uid", "id", "width", "height", "xOffset", "yOffset"):
+            expected[key] = icon[key]
+        if "use_never" in as_table(icon.get("load")):
+            expected["load"] = {**as_table(template["load"]), "use_never": never_load(icon)}
+        if _matches(icon, expected, "icon"):
+            return "cooldown"
+    raise AuraError(
+        "Only cooldown icons built from the tested layout are editable. Custom or unknown settings require review."
     )
 
 
@@ -470,7 +518,30 @@ def _tracked(icon: Table) -> str:
     return label + (" on your target" if trigger.get("unit") == "target" else " on yourself")
 
 
+def _place_changes(old: Table, new: Table) -> list[str]:
+    changes: list[str] = []
+    for label, a, b in (("Size", "width", "height"), ("Screen offset", "xOffset", "yOffset")):
+        if (old[a], old[b]) != (new[a], new[b]):
+            changes.append(f"{label} changed from ({old[a]}, {old[b]}) to ({new[a]}, {new[b]}).")
+    if never_load(old) != never_load(new):
+        changes.append("Never load switched " + ("on." if never_load(new) else "off."))
+    return changes
+
+
+def _compare_cooldowns(old: Table, new: Table) -> tuple[str, ...]:
+    changes: list[str] = []
+    if not cooldowns.is_cooldown(old) or cooldowns.spell_id(old) != cooldowns.spell_id(new):
+        changes.append(f"Now shows the cooldown of {cooldowns.label(new)}.")
+    if not cooldowns.is_cooldown(old) or cooldowns.show(old) != cooldowns.show(new):
+        changes.append(f"Shows: {cooldowns.SHOW_LABEL[cooldowns.show(new)]}.")
+    return tuple(changes + _place_changes(old, new))
+
+
 def compare_icons(old: Table, new: Table) -> tuple[str, ...]:
+    if cooldowns.is_cooldown(new):
+        return _compare_cooldowns(old, new)
+    if cooldowns.is_cooldown(old):
+        return (f"Now tracks {_tracked(new)}.", *_place_changes(old, new))
     changes: list[str] = []
     if not equal(
         trigger_of(old).get("auraspellids", {}), trigger_of(new).get("auraspellids", {})
@@ -514,8 +585,13 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
     icon = dict(source)
     if len({op.op for op in operations}) != len(operations):
         raise AuraError("Specify each edit only once per turn.")
+    switch = next((op for op in operations if isinstance(op, TrackCooldown)), None)
+    if switch or (
+        recipe_of(source) == "cooldown" and not any(isinstance(op, TrackSpell) for op in operations)
+    ):
+        return _edit_cooldown(source, operations, switch)
     regions = dict(as_table(icon["subRegions"]))
-    late, red = effects(icon)
+    late, red = effects(icon) if recipe_of(source) != "cooldown" else (None, None)
     trigger = dict(trigger_of(icon))
     timer_op = next((op for op in operations if isinstance(op, Countdown)), None)
     # Switching the tracked spell comes first, so the other settings apply to the new icon.
@@ -545,7 +621,7 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
                 regions = dict(as_table(icon["subRegions"]))
                 late, red = effects(icon)
             fresh = dict(trigger_of(made))
-            fresh["secretShowOn"] = trigger["secretShowOn"]
+            fresh["secretShowOn"] = trigger.get("secretShowOn", "showOnActive")
             trigger = fresh
             icon["load"] = {**as_table(made["load"])}
             if "use_never" in as_table(source.get("load")):
@@ -609,6 +685,36 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
     return icon
 
 
+def _edit_cooldown(
+    source: Table, operations: tuple[Operation, ...], switch: TrackCooldown | None
+) -> MutableTable:
+    icon = dict(source)
+    show = switch.show if switch else cooldowns.show(source)
+    if switch:
+        label, player_class, ids = resolve_spell(switch.spell)
+        made = as_table(
+            inspect(cooldowns.cooldown_icon(label, player_class, ids, show)).original["d"]
+        )
+        icon = {**made, **{k: source[k] for k in KEPT_ON_SWITCH}}
+        if "use_never" in as_table(source.get("load")):
+            icon["load"] = {**as_table(icon["load"]), "use_never": never_load(source)}
+    for op in operations:
+        if isinstance(op, Resize):
+            icon["width"], icon["height"] = op.width, op.height
+        elif isinstance(op, Offset):
+            icon["xOffset"], icon["yOffset"] = op.x, op.y
+        elif isinstance(op, CooldownShow):
+            show = op.show
+        elif not isinstance(op, TrackCooldown):
+            raise AuraError(
+                "Cooldown icons support size, position and when to show (on cooldown, when ready or always) for now."
+            )
+    trigger = {**trigger_of(icon), "genericShowOn": cooldowns.SHOW[show]}
+    entries = as_table(icon["triggers"])
+    icon["triggers"] = {**entries, 1: {**as_table(entries[1]), "trigger": trigger}}
+    return icon
+
+
 EXPIRY_LAYOUT: tuple[Recipe, ...] = ("druid", "moonfire", "spell")
 KEPT_ON_SWITCH = ("uid", "width", "height", "xOffset", "yOffset")
 
@@ -630,6 +736,10 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
                 "track_spell": ("triggers", "load", "id")
                 if recipe_of(original) in EXPIRY_LAYOUT
                 else tuple(str(k) for k in (set(original) | set(updated)) - set(KEPT_ON_SWITCH)),
+                "track_cooldown": tuple(
+                    str(k) for k in (set(original) | set(updated)) - set(KEPT_ON_SWITCH)
+                ),
+                "set_cooldown_show": ("triggers",),
             }[operation.op]
         )
     if not equal(
@@ -637,6 +747,8 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
         {key: value for key, value in updated.items() if key not in allowed},
     ):
         raise AuraError("Unexpected change outside the approved settings.")
+    if recipe_of(original) == "cooldown" or recipe_of(updated) == "cooldown":
+        return  # Cooldown icons keep only the background element; check_icon verified it.
     if any(isinstance(op, TrackSpell) for op in operations) and (
         recipe_of(original) not in EXPIRY_LAYOUT
     ):

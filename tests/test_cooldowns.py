@@ -1,0 +1,150 @@
+import pytest
+
+from aura_goblin.codec import decode, encode
+from aura_goblin.cooldowns import cooldown_icon
+from aura_goblin.document import inspect
+from aura_goblin.editing import (
+    CooldownShow,
+    Glow,
+    Proposal,
+    Resize,
+    TrackCooldown,
+    TrackSpell,
+    recipe_of,
+)
+from aura_goblin.recipes import RECIPES
+from aura_goblin.serialization import AuraError
+from aura_goblin.spells import by_key
+from aura_goblin.workspace import Start, Workspace, summarize
+
+
+def thaw(value):
+    if hasattr(value, "items"):
+        return {k: thaw(v) for k, v in value.items()}
+    return value
+
+
+def propose(state, *operations):
+    state.propose(Proposal(base_revision=state.revision, operations=operations))
+    assert state.pending
+    return state.pending.changes, decode(state.apply(state.proposal))["d"]
+
+
+def test_a_new_draft_becomes_a_cooldown_icon_for_the_lowest_rank_id():
+    for recipe in ("druid", "seal", "judgement", "moonfire"):
+        state = Workspace.start(Start(mode="create", recipe=recipe))
+        op = TrackCooldown(op="track_cooldown", spell="paladin/Judgement", show="cooldown")
+        changes, icon = propose(state, op, Resize(op="resize", width=40, height=40))
+        assert changes[:2] == ("Now shows the cooldown of Judgement.", "Shows: While on cooldown.")
+        trigger = icon["triggers"][1]["trigger"]
+        assert trigger["spellName"] == min(by_key()["paladin/Judgement"].ids)
+        assert trigger["genericShowOn"] == "showOnCooldown" and "use_exact_spellName" not in trigger
+        assert icon["width"] == 40 and icon["load"]["class"]["single"] == "PALADIN"
+        summary = summarize(icon, None)
+        assert (summary.recipe, summary.spell, summary.visibility) == (
+            "cooldown",
+            "Judgement",
+            "While on cooldown",
+        )
+        assert "only while the spell is on cooldown" in summary.description
+
+
+def test_cooldown_icons_edit_size_position_and_when_to_show_only():
+    state = Workspace.start(Start(mode="create", recipe="druid"))
+    propose(state, TrackCooldown(op="track_cooldown", spell="id/1234321", show="always"))
+    from aura_goblin.workspace import Decision
+
+    state.decide(Decision(proposal_id=state.pending.id, base_revision=0, accept=True))
+    changes, icon = propose(state, CooldownShow(op="set_cooldown_show", show="ready"))
+    assert changes == ("Shows: When ready.",)
+    assert icon["triggers"][1]["trigger"]["genericShowOn"] == "showOnReady"
+    assert summarize(icon, None).spell == "Spell 1234321" and "class" not in icon["load"]
+    with pytest.raises(AuraError, match="Cooldown icons support"):
+        state.propose(
+            Proposal(base_revision=1, operations=(Glow(op="set_expiry_glow", below_seconds=3),))
+        )
+    changes, icon = propose(
+        state,
+        TrackSpell(
+            op="track_spell", spell="paladin/Blessing of Might", unit="player", caster="any"
+        ),
+    )
+    assert changes[0] == "Now tracks Blessing of Might on yourself."
+    assert summarize(icon, None).recipe == "spell"
+
+
+def test_cooldowns_are_refused_outside_new_drafts_and_unknown_fields_block_edits():
+    state = Workspace.start(Start(mode="edit", paste=RECIPES["druid"]()))
+    with pytest.raises(AuraError, match="new aura"):
+        state.propose(
+            Proposal(
+                base_revision=0,
+                operations=(
+                    TrackCooldown(op="track_cooldown", spell="warlock/Corruption", show="ready"),
+                ),
+            )
+        )
+    icon = thaw(decode(cooldown_icon("Shield", "PRIEST", (17,)))["d"])
+    assert recipe_of(icon) == "cooldown"
+    for change in (
+        {"use_exact_spellName": True},
+        {"spellName": "Power Word: Shield"},
+        {"genericShowOn": "showOnSomething"},
+    ):
+        bad = {
+            **icon,
+            "triggers": {
+                **icon["triggers"],
+                1: {"trigger": {**icon["triggers"][1]["trigger"], **change}, "untrigger": {}},
+            },
+        }
+        with pytest.raises(AuraError):
+            recipe_of(bad)
+    extra = {**icon, "subRegions": {1: {"type": "subbackground"}, 2: {"type": "subborder"}}}
+    with pytest.raises(AuraError):
+        recipe_of(extra)
+    # Imported cooldown icons edit like created ones.
+    edit = Workspace.start(
+        Start(
+            mode="edit",
+            paste=encode(
+                {
+                    "m": "d",
+                    "v": 1421,
+                    "s": decode(cooldown_icon("Shield", "PRIEST", (17,)))["s"],
+                    "d": icon,
+                }
+            ),
+        )
+    )
+    assert edit.summary().recipe == "cooldown"
+    assert inspect(edit.versions[0]).displays[0].region == "icon"
+
+
+def test_the_picker_creates_cooldown_icons():
+    state = Workspace.start(
+        Start(mode="create", recipe="spell", spell="priest/Power Word: Shield", track="cooldown")
+    )
+    summary = state.summary()
+    assert (summary.recipe, summary.spell, summary.visibility, summary.player_class) == (
+        "cooldown",
+        "Power Word: Shield",
+        "Always shown",
+        "PRIEST",
+    )
+    assert decode(state.versions[0])["d"]["yOffset"] == -120
+    with pytest.raises(AuraError):
+        Workspace.start(Start(mode="create", recipe="druid", track="cooldown"))
+
+
+def test_local_commands_change_when_a_cooldown_shows():
+    from aura_goblin.workspace import Turn
+
+    state = Workspace.start(
+        Start(mode="create", recipe="spell", spell="priest/Power Word: Shield", track="cooldown")
+    )
+    state.turn(Turn(text="When ready and size 40", turn_id="t1", base_revision=0))
+    assert state.pending.changes == (
+        "Shows: When ready.",
+        "Size changed from (48, 48) to (40, 40).",
+    )

@@ -41,8 +41,13 @@ empty, ask for the exact
 in-game spell name; for an item, trinket or racial ask for its spell ID or point to
 New aura's exact spell ID option. If several listed spells fit, Ask which one.
 Buffs other players cast on you, such as blessings, need caster any; ask when
-unclear. Only buffs and debuffs are supported; cooldowns are not yet. In edit
-mode direct the player to New aura to track another spell. Clarification takes priority over matching defaults:
+unclear. For when a spell can be cast again, propose track_cooldown with one listed
+key and show: cooldown (only while on cooldown), ready (only when ready) or always.
+If it is unclear whether the player means the buff or debuff or the cooldown, Ask.
+Recipe cooldown icons show the game's swipe and numbers and support only resize,
+set_screen_offset and set_cooldown_show; explain that glow, countdown text, red
+text, grey and caster options are not available for cooldowns. In edit mode direct
+the player to New aura to track another spell or cooldown. Clarification takes priority over matching defaults:
 when asked for a Judgement tracker without an explicit caster, ALWAYS use Ask
 to choose between your own and any Paladin's Judgements, even for an imported
 icon already configured as mine. This does not apply to unrelated edits.

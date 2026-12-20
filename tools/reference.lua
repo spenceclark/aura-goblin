@@ -362,5 +362,30 @@ local function check_modes(paste, mode, unit, mine)
     end
 end
 
-return { check_spell = check_spell, check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
+-- A cooldown icon imports unchanged, stays out of the Modern aura display and keeps
+-- the trigger fields of a cooldown icon a player used in game (`reference`).
+local function check_cooldown(paste, reference, spellName, showOn)
+    db = {}
+    local data = prepare(paste).d
+    local display = private.BlizzardAuraDisplay
+    assert(not display.Eligible(data), "cooldown icon migrated to a Modern display")
+    local trigger = data.triggers[1].trigger
+    assert(trigger.type == "spell" and trigger.event == "Cooldown Progress (Spell)")
+    assert(trigger.spellName == spellName and trigger.genericShowOn == showOn)
+    assert(not trigger.use_exact_spellName, "exact spell matching skips the player's rank")
+    assert(#data.subRegions == 1 and data.subRegions[1].type == "subbackground")
+    local model = reference
+    for key, value in pairs(model) do
+        if key ~= "spellName" and key ~= "genericShowOn" and key ~= "names" and key ~= "spellIds"
+            and key ~= "subeventSuffix" and key ~= "subeventPrefix" then
+            assert(trigger[key] == value, "trigger field differs from the reference: " .. key)
+        end
+    end
+    for key in pairs(trigger) do
+        assert(model[key] ~= nil, "trigger field not in the reference: " .. key)
+    end
+    check_import(paste)
+end
+
+return { check_cooldown = check_cooldown, check_spell = check_spell, check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
     check_candidate = check_candidate, check_paladin = check_paladin, nested_example = nested_example }

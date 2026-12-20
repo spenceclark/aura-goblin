@@ -183,9 +183,10 @@
           <select id="spellUnit">
             <option value="player">A buff on yourself</option>
             <option value="target">A debuff on your target</option>
+            <option value="cooldown">Its cooldown</option>
           </select></label
         >
-        <label
+        <label id="spellCasterRow"
           >Caster
           <select id="spellCaster">
             <option value="any">Any caster</option>
@@ -201,7 +202,14 @@
             <option>Any caster</option>
           </select></label
         >
-        <label
+        <label id="cooldownRow"
+          >Shows<select id="cooldownShow">
+            <option>While on cooldown</option>
+            <option>When ready</option>
+            <option>Always shown</option>
+          </select></label
+        >
+        <label id="visibilityRow"
           >Visibility<select id="visibility">
             <option>While active</option>
             <option>Only when missing</option>

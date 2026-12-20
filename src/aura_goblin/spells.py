@@ -83,6 +83,12 @@ def family(ids: tuple[int, ...]) -> Spell | None:
     return None
 
 
+def containing(spell_id: int) -> Spell | None:
+    """The one catalog spell listing this ID among its ranks, if exactly one does."""
+    found = [spell for spell in catalog().spells if spell_id in spell.ids]
+    return found[0] if len(found) == 1 else None
+
+
 def check_ids(ids: tuple[int, ...]) -> tuple[int, ...]:
     if not 0 < len(ids) <= MAX_IDS or len(set(ids)) != len(ids):
         raise AuraError(f"Track 1 to {MAX_IDS} distinct spell IDs.")

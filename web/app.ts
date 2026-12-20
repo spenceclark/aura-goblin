@@ -1,5 +1,5 @@
 type Summary = {
-  recipe: "druid" | "seal" | "moonfire" | "judgement" | "spell";
+  recipe: "druid" | "seal" | "moonfire" | "judgement" | "spell" | "cooldown";
   spell: string;
   player_class: string | null;
   visibility: string;
@@ -260,13 +260,18 @@ function display(d: Draft) {
     el("spell").textContent = a.spell;
     el("class").textContent =
       title(a.player_class) +
-      (a.unit === "Target" ? " · Debuff icon" : " · Buff icon");
+      (a.recipe === "cooldown"
+        ? " · Cooldown icon"
+        : a.unit === "Target"
+          ? " · Debuff icon"
+          : " · Buff icon");
     (el("icon") as HTMLImageElement).src = {
       druid: "/leaf.svg",
       seal: "/seal.svg",
       moonfire: "/moon.svg",
       judgement: "/judgement.svg",
       spell: a.unit === "Target" ? "/moon.svg" : "/leaf.svg",
+      cooldown: "/seal.svg",
     }[a.recipe];
     const rows = [
       ["Unit", a.unit],
@@ -343,25 +348,33 @@ function display(d: Draft) {
   (el("export") as HTMLButtonElement).disabled = !!d.pending;
   const width = a ? a.width : member?.width;
   el("suggestions").replaceChildren(
-    ...(a
+    ...(a && a.recipe === "cooldown"
       ? [
           a.width === 64 ? "Size 48" : "Size 64",
-          missing
-            ? "Active only"
-            : a.visibility === "While active"
-              ? "Grey when missing"
-              : "Missing only",
-          a.unit === "Target" || a.recipe === "spell"
-            ? a.caster === "Mine only"
-              ? "Any caster"
-              : "Mine only"
-            : missing
-              ? "Grey when missing"
-              : "Red below 2s",
+          a.visibility === "While on cooldown"
+            ? "When ready"
+            : "While on cooldown",
+          a.visibility === "Always shown" ? "What does it do?" : "Always shown",
         ]
-      : width
-        ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
-        : ["What does it do?"]
+      : a
+        ? [
+            a.width === 64 ? "Size 48" : "Size 64",
+            missing
+              ? "Active only"
+              : a.visibility === "While active"
+                ? "Grey when missing"
+                : "Missing only",
+            a.unit === "Target" || a.recipe === "spell"
+              ? a.caster === "Mine only"
+                ? "Any caster"
+                : "Mine only"
+              : missing
+                ? "Grey when missing"
+                : "Red below 2s",
+          ]
+        : width
+          ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
+          : ["What does it do?"]
     ).map((t) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -435,20 +448,33 @@ el("settings").onclick = () => {
   field("fontSize").value = String(parseInt(a.countdown) || 16);
   field("warning").value = String(a.red_below || 0);
   timingControls();
+  const cooldown = a.recipe === "cooldown";
+  el("cooldownRow").hidden = !cooldown;
+  el("visibilityRow").hidden = cooldown;
+  field("cooldownShow").value = a.visibility;
+  if (cooldown) {
+    el("casterRow").hidden = el("inactive").hidden = el("timing").hidden = true;
+    (el("timing") as HTMLFieldSetElement).disabled = true;
+  }
   dialog("options", "Customize icon");
 };
 el("options").onsubmit = (e) => {
   e.preventDefault();
   const a = chosen(),
     edits: string[] = [];
-  const visibility = field("visibility").value;
+  if (a.recipe === "cooldown") {
+    if (field("cooldownShow").value !== a.visibility)
+      edits.push(field("cooldownShow").value);
+  }
+  const visibility =
+    a.recipe === "cooldown" ? a.visibility : field("visibility").value;
   if (visibility !== a.visibility) edits.push(visibility);
   if (
     (a.unit === "Target" || a.recipe === "spell") &&
     field("caster").value !== a.caster
   )
     edits.push(field("caster").value);
-  if (visibility !== "Only when missing") {
+  if (a.recipe !== "cooldown" && visibility !== "Only when missing") {
     const timer = field("timer").value,
       size = Number(field("fontSize").value),
       red = Number(field("warning").value);
@@ -555,6 +581,9 @@ function fillSpells() {
   el("spellIdRow").hidden = !byId;
   (field("spellId") as HTMLInputElement).required = byId;
 }
+field("spellUnit").onchange = () => {
+  el("spellCasterRow").hidden = field("spellUnit").value === "cooldown";
+};
 el("anySpell").onclick = () =>
   run(async () => {
     await loadSpells();
@@ -567,8 +596,12 @@ el("spellForm").onsubmit = (e) => {
     start({
       mode: "create",
       recipe: "spell",
-      unit: field("spellUnit").value,
-      caster: field("spellCaster").value,
+      ...(field("spellUnit").value === "cooldown"
+        ? { track: "cooldown" }
+        : {
+            unit: field("spellUnit").value,
+            caster: field("spellCaster").value,
+          }),
       ...(byId
         ? { spell_id: Number(field("spellId").value) }
         : { spell: field("spellName").value }),
@@ -802,6 +835,7 @@ function inspectPaste(open: boolean) {
           moonfire: "Moonfire",
           judgement: "Judgement",
           spell: "spell",
+          cooldown: "cooldown",
         }[report.rebuild] +
         " icon with a new name and UID. Only factory settings are used. The original stays untouched.";
     el("proceed").hidden = !(report.editable || report.rebuild || choices);

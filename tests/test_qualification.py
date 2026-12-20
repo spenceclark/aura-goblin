@@ -18,12 +18,21 @@ from aura_goblin.budget import MAX_MICROS
 from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode
 from aura_goblin.compatibility import PACK
-from aura_goblin.editing import Caster, Glow, MakeCopy, Offset, Proposal, Resize, TrackSpell
+from aura_goblin.editing import (
+    Caster,
+    Glow,
+    MakeCopy,
+    Offset,
+    Proposal,
+    Resize,
+    TrackCooldown,
+    TrackSpell,
+)
 from aura_goblin.history import History
 from aura_goblin.paladin import judgement_icon, seal_tracker
 from aura_goblin.serialization import equal
 
-CAP = 170000
+CAP = 200000
 EXPECTED = [
     ai.Propose(
         base_revision=0,
@@ -101,10 +110,17 @@ EXPECTED = [
         rationale="Track spell 1234321.",
     ),
     ai.Ask(question="What is the buff's spell ID?"),
+    ai.Propose(
+        base_revision=0,
+        operations=[TrackCooldown(op="track_cooldown", spell="paladin/Judgement", show="ready")],
+        rationale="Judgement cooldown, shown when ready.",
+    ),
+    ai.Ask(question="Track the Power Word: Shield buff on you, or its cooldown?"),
 ]
 LABELS = ["A01.1", "A01.2", "A02.1", "A02.2", "A03.1", "A03.2", "EX.1", "EX.2", "EX.3"]
 LABELS += ["A04.1", "A05.1", "C01.1", "C02.1", "C02.2", "C03.1", "C04.1", "C05.1"]
-HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0, 0, 2, 0, 0, 0]
+LABELS += ["C06.1", "C07.1"]
+HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0]
 
 
 class Evaluation:
@@ -136,8 +152,8 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     live = pytestconfig.getoption("--m1-live")
     evaluation = Evaluation(live)
     monkeypatch.setattr(ai, "configured", lambda: evaluation)
-    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.17")
-    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "85000")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.2")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "95000")
     # The scripted conversations exceed the default request bursts on fast machines.
     for scope in ("NETWORK", "CLIENT", "TURN"):
         monkeypatch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
@@ -350,6 +366,20 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
         url = start(mode="create", recipe="druid")
         turn(url, "Show my Shadowfang Blade trinket proc on me.")
 
+        # C06: a cooldown request builds a cooldown icon, not a buff icon.
+        url = start(mode="create", recipe="druid")
+        view = turn(url, "Show my Judgement cooldown, but only when it is ready to use.")
+        icon, trigger = accept(url, view)
+        assert (
+            trigger["event"] == "Cooldown Progress (Spell)"
+            and trigger["genericShowOn"] == "showOnReady"
+        )
+        assert trigger["spellName"] == 20271 and icon["load"]["class"]["single"] == "PALADIN"
+
+        # C07: a spell with both a buff and a cooldown is asked about.
+        url = start(mode="create", recipe="druid")
+        turn(url, "Make an icon for my Power Word: Shield.")
+
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
         assert not conn.execute("SELECT * FROM flights").fetchall()
@@ -357,7 +387,7 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
     assert sum(row[1] for row in rows) <= CAP
     print(
-        "A01-A05, C01-C05 and example passed. Tokens",
+        "A01-A05, C01-C07 and example passed. Tokens",
         sum(row[0] for row in rows),
         "USD",
         sum(r.cost for r in evaluation.calls),

@@ -14,6 +14,8 @@ from pins import EXAMPLES, FIXTURES, HARNESS, MIGRATION, source
 from aura_goblin.candidate import moonfire, rejuvenation
 from aura_goblin.codec import ALPHABET, MAX_PASTE, decode, encode
 from aura_goblin.conversion import Choice, assess, convert
+from aura_goblin.cooldowns import SHOW as COOLDOWN_SHOW
+from aura_goblin.cooldowns import cooldown_icon
 from aura_goblin.custom_code import findings as code_findings
 from aura_goblin.document import GROUPS, Document, inspect
 from aura_goblin.editing import (
@@ -35,6 +37,7 @@ from aura_goblin.migrations import FLOOR, TARGET, migrate
 from aura_goblin.paladin import judgement_icon, seal_icon, seal_tracker
 from aura_goblin.serialization import AuraError, equal
 from aura_goblin.spells import by_key, spell_icon
+from aura_goblin.spells import resolve as resolve_spell
 
 
 def check_export(path: Path) -> tuple[Document, str]:
@@ -143,6 +146,25 @@ def _glowing_tracker() -> str:
     conditions[len(conditions) + 1] = condition
     judgement = {**judgement, "actions": actions, "conditions": conditions}
     return encode({**data, "c": {**children, 2: judgement}})
+
+
+# Trigger of a spell cooldown icon exported from ForeverAuras 1.4.74 and used in game.
+COOLDOWN_REFERENCE = {
+    "type": "spell",
+    "use_alwaystrue": True,
+    "subeventSuffix": "_CAST_START",
+    "use_genericShowOn": True,
+    "genericShowOn": "showOnCooldown",
+    "names": {},
+    "debuffType": "HELPFUL",
+    "use_spellName": True,
+    "spellIds": {},
+    "event": "Cooldown Progress (Spell)",
+    "unit": "player",
+    "subeventPrefix": "SPELL",
+    "use_track": True,
+    "spellName": 20421,
+}
 
 
 def main() -> None:
@@ -305,6 +327,23 @@ def main() -> None:
                 paste, lua.table_from(list(ids)), "target" if target else "player", mine
             )
     print("Verified any-spell icons for ranked, single and exact IDs on both units")
+    private = Path(".local/m2/fa-mixed.txt")
+    if private.exists():
+        row = decode(private.read_text(encoding="utf-8").strip())["c"][1]
+        if dict(row["triggers"][1]["trigger"]) != COOLDOWN_REFERENCE:
+            raise RuntimeError("The cooldown reference no longer matches the private export")
+    for key, number, show in (
+        ("paladin/Judgement", None, "always"),
+        ("priest/Power Word: Shield", None, "cooldown"),
+        (None, 1234321, "ready"),
+    ):
+        label, player_class, ids = resolve_spell(key or f"id/{number}")
+        made = cooldown_icon(label, player_class, ids, show)
+        for paste in (made, harness.check_import(made)):
+            harness.check_cooldown(
+                paste, lua.table_from(COOLDOWN_REFERENCE), min(ids), COOLDOWN_SHOW[show]
+            )
+    print("Verified cooldown icons import unchanged with the reference cooldown trigger")
     print("Verified a WeakAuras group converts with approved omissions and valid Modern icons")
     print("Verified a ForeverAuras group keeps, rebuilds and omits displays in one copy")
     for row in cases():
