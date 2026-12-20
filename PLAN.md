@@ -379,8 +379,9 @@ model never supplies spell IDs.
   arranging refuse subgroup targets, arranging refuses members with different
   anchor points, and new HUDs never repeat a display name. The prompt tells the
   model to use only `add_aura` once a draft is a group. Qualification adds H01 (a two-icon row from one request) and
-  H02 (add a cooldown to the imported seal tracker). Open: the live run, an
-  in-game check, removing a member, and a dynamic group option.
+  H02 (add a cooldown to the imported seal tracker). Live run on 2026-12-20: all
+  21 turns passed first time with prompt 9783006f1cc7, 92,775 tokens and USD 0.0018
+  (about 4,400 tokens a turn). Open: an in-game check, removing a member, and a dynamic group option.
 - [ ] **Bars and text.**
 
 ## M3 • Public demo
