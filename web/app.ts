@@ -46,6 +46,7 @@ type Draft = {
   omitted: string[];
   rebuilt: string[];
   messages: { role: string; text: string }[];
+  answers: { label: string }[];
   pending: { id: string } | null;
   changes: string[];
   latest: string[];
@@ -348,35 +349,39 @@ function display(d: Draft) {
   (el("export") as HTMLButtonElement).disabled = !!d.pending;
   const width = a ? a.width : member?.width;
   el("suggestions").replaceChildren(
-    ...(a && a.recipe === "cooldown"
-      ? [
-          a.width === 64 ? "Size 48" : "Size 64",
-          a.visibility === "While on cooldown"
-            ? "When ready"
-            : "While on cooldown",
-          a.visibility === "Always shown" ? "What does it do?" : "Always shown",
-        ]
-      : a
+    ...(d.answers.length
+      ? d.answers.map((answer) => answer.label)
+      : a && a.recipe === "cooldown"
         ? [
             a.width === 64 ? "Size 48" : "Size 64",
-            missing
-              ? "Active only"
-              : a.visibility === "While active"
-                ? "Grey when missing"
-                : "Missing only",
-            a.unit === "Target" || a.recipe === "spell"
-              ? a.caster === "Mine only"
-                ? "Any caster"
-                : "Mine only"
-              : missing
-                ? "Grey when missing"
-                : "Red below 2s",
+            a.visibility === "While on cooldown"
+              ? "When ready"
+              : "While on cooldown",
+            a.visibility === "Always shown"
+              ? "What does it do?"
+              : "Always shown",
           ]
-        : width
-          ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
-          : d.nodes.length > 2 && d.nodes[0].region === "group"
-            ? ["Arrange in a row", "Arrange in a column", "What does it do?"]
-            : ["What does it do?"]
+        : a
+          ? [
+              a.width === 64 ? "Size 48" : "Size 64",
+              missing
+                ? "Active only"
+                : a.visibility === "While active"
+                  ? "Grey when missing"
+                  : "Missing only",
+              a.unit === "Target" || a.recipe === "spell"
+                ? a.caster === "Mine only"
+                  ? "Any caster"
+                  : "Mine only"
+                : missing
+                  ? "Grey when missing"
+                  : "Red below 2s",
+            ]
+          : width
+            ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
+            : d.nodes.length > 2 && d.nodes[0].region === "group"
+              ? ["Arrange in a row", "Arrange in a column", "What does it do?"]
+              : ["What does it do?"]
     ).map((t) => {
       const button = document.createElement("button");
       button.type = "button";

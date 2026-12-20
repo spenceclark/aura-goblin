@@ -125,6 +125,13 @@ class Message(BaseModel):
     text: str
 
 
+class Answer(BaseModel):
+    """A one-click reply to a question, and the local command it runs."""
+
+    label: str = Field(max_length=80)
+    command: str = Field(max_length=200)
+
+
 class Pending(BaseModel):
     id: str
     changes: tuple[str, ...]
@@ -147,6 +154,7 @@ class View(BaseModel):
     rebuilt: list[str] = Field(default_factory=list[str])
     nodes: list[NodeView] = Field(default_factory=list["NodeView"])
     messages: list[Message]
+    answers: list[Answer] = Field(default_factory=list[Answer])
     pending: Pending | None
     can_undo: bool
     can_redo: bool
@@ -155,7 +163,7 @@ class View(BaseModel):
 
 
 ADD = re.compile(
-    r"add (?P<key>[a-z]+/[^/]+(?:/[^/]+)?|id/\d{1,10}) as "
+    r"(?P<verb>add|track) (?P<key>[a-z]+/[^/]+(?:/[^/]+)?|id/\d{1,10}) as "
     r"(?:(?P<unit>buff|debuff) from (?P<caster>mine|any)|cooldown (?P<show>cooldown|ready|always))"
 )
 
@@ -164,6 +172,17 @@ def interpret(text: str, target: str = "root") -> list[Operation]:
     # The spell picker's "add to this aura" form. Keys keep their case.
     if match := ADD.fullmatch(text.strip()):
         cooldown = match["show"] is not None
+        if match["verb"] == "track" and cooldown:
+            return [TrackCooldown(op="track_cooldown", spell=match["key"], show=match["show"])]  # type: ignore[arg-type]
+        if match["verb"] == "track":
+            return [
+                TrackSpell(
+                    op="track_spell",
+                    spell=match["key"],
+                    unit="target" if match["unit"] == "debuff" else "player",
+                    caster="mine" if match["caster"] == "mine" else "any",
+                )
+            ]
         return [
             AddAura(
                 op="add_aura",
@@ -303,6 +322,8 @@ class Workspace(BaseModel):
     omitted: list[str] = Field(default_factory=list[str])
     rebuilt: list[str] = Field(default_factory=list[str])
     converted: bool = False
+    # One-click replies to the last question; any new turn replaces them.
+    answers: list[Answer] = Field(default_factory=list[Answer])
 
     @classmethod
     def start(cls, request: Start, *, separate: bool = False) -> Self:
@@ -439,6 +460,7 @@ class Workspace(BaseModel):
             rebuilt=self.rebuilt,
             nodes=self.node_views(),
             messages=self.messages,
+            answers=self.answers,
             pending=self.pending,
             can_undo=self.cursor > 0,
             can_redo=self.cursor + 1 < len(self.versions),
@@ -478,7 +500,16 @@ class Workspace(BaseModel):
     def turn(self, request: Turn) -> None:
         text = self.validate_turn(request)
         self.select(request.selected_node)
+        answer = next((a for a in self.answers if a.label == text), None)
+        self.answers = []
         self.messages.append(Message(role="user", text=text))
+        if answer:
+            self.ai_history = (self.ai_history + self.messages[-1:])[-4:]
+            operations = interpret(answer.command, "root")
+            self.propose(
+                Proposal(base_revision=request.base_revision, operations=tuple(operations))
+            )
+            return
         if text.lower().rstrip("?") in {
             "what does it do",
             "what does this do",

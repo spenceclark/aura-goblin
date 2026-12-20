@@ -16,7 +16,7 @@ from pydantic_ai.providers.openrouter import OpenRouterProvider
 from .editing import AddAura, Operation, TrackCooldown, TrackSpell
 from .serialization import AuraError
 from .spells import family, find, named, resolve, typed_ids
-from .workspace import Input, NodeView, Workspace
+from .workspace import Answer, Input, NodeView, Workspace
 
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
 # Conservative byte allowance for the bounded context, instructions, tool schemas and framing.
@@ -56,7 +56,7 @@ set_screen_offset and set_cooldown_show; explain that glow, countdown text, red
 text, grey and caster options are not available for cooldowns. For a single imported
 icon direct the player to New aura to track another spell or cooldown. Clarification takes priority over matching defaults:
 when asked for a Judgement debuff tracker on the target without an explicit caster
-(not a Judgement cooldown), ALWAYS use Ask
+(not a Judgement cooldown, and not one added with add_aura), ALWAYS use Ask
 to choose between your own and any Paladin's Judgements, even for an imported
 icon already configured as mine. This does not apply to unrelated edits.
 When new_icon is true the icon settings are recipe defaults the player has not
@@ -103,7 +103,8 @@ proposal: track_spell or track_cooldown for the first aura if it differs, then o
 add_aura per further aura (up to five), optionally ending with one arrange. arrange
 lines up the group's direct icons as a row, column or grid (columns) with spacing
 in px. Ask before adding when the spell, unit, caster or aura-versus-cooldown is
-unclear, as for a single aura. Once the draft is a group, and in any imported group,
+unclear, as for a single aura, except caster: an added debuff on the target is the
+player's own (caster mine) unless they say any or others. Once the draft is a group, and in any imported group,
 never use track_spell or track_cooldown: add another aura with add_aura instead.
 In a group add_aura and arrange target root and go in their own proposal, without
 edits to existing displays."""
@@ -277,15 +278,21 @@ def configured() -> Assistant | None:
     return DeepSeek(key)
 
 
-# Many spells share a name with the aura they leave. Words that settle which one is meant.
+# Many spells share a name with the effect they leave. Everyday words that settle which one a
+# player means, so they never need to think in terms of auras or cooldowns.
 AURA_WORDS = re.compile(
-    r"\b(buffs?|debuffs?|auras?|procs?|on (me|myself|you|yourself|(my |the |your )?target)"
-    r"|expir\w*|ends?|ending|drops? off|falls? off|disappear\w*|duration|stacks?|uptime"
-    r"|missing|active|applied)\b"
+    r"\b(buffs?|debuffs?|auras?|procs?|dots?|hots?|effect"
+    r"|on (me|myself|you|yourself|(my |the |your )?(target|focus))"
+    r"|expir\w*|ends?|ending|runs? out|running out|wears? off|drops? off|falls? off"
+    r"|disappear\w*|duration|stacks?|uptime|missing|active|applied|lasts?|lasting"
+    r"|refresh\w*|re-?appl\w*|time left|remaining|how long|has it|have it)\b"
 )
 COOLDOWN_WORDS = re.compile(
-    r"\b(cooldowns?|cds?|ready|recharg\w*|usable|available|cast (it )?again)\b"
+    r"\b(cooldowns?|cds?|ready|recharg\w*|usable|available|resets?"
+    r"|(cast|use|press|hit) (it )?again|can (cast|use|press|hit)|off cd"
+    r"|remind me to (cast|use|press|hit))\b"
 )
+ADDING = re.compile(r"\b(add|next to|beside|alongside|also|another|as well)\b")
 
 
 def clarify(state: Workspace, text: str, reply: Reply) -> Reply:
@@ -300,7 +307,7 @@ def clarify(state: Workspace, text: str, reply: Reply) -> Reply:
     if AURA_WORDS.search(said) or COOLDOWN_WORDS.search(said):
         return reply
     asked = [m.text for m in state.ai_history if m.role == "assistant"]
-    if asked and "cooldown" in asked[-1].lower():
+    if asked and asked[-1].endswith(" again?"):
         return reply  # The player has answered this question already, in their own words.
     keys: list[str] = []
     if isinstance(reply, Propose):
@@ -310,14 +317,31 @@ def clarify(state: Workspace, text: str, reply: Reply) -> Reply:
             if isinstance(op, AddAura | TrackSpell | TrackCooldown)
             and not op.spell.startswith("id/")
         ]
-    elif isinstance(reply, Ask) and "cooldown" not in reply.question.lower():
+    elif isinstance(reply, Ask) and not reply.question.endswith(" again?"):
         keys = [spell.key for spell in find(text) if named(spell, text)][:1]
     if not keys:
         return reply
-    if keys[0] == "paladin/Judgement":
-        return Ask(question="Track Judgement's debuffs on your target, or its cooldown?")
-    label = resolve(keys[0])[0]
-    return Ask(
-        question=f"Track {label} as an aura (a buff or debuff while it is up),"
-        " or its cooldown (when you can cast it again)?"
+    key = keys[0]
+    label = resolve(key)[0]
+    verb = (
+        "add"
+        if state.node_views()
+        or ADDING.search(said)
+        or (isinstance(reply, Propose) and any(isinstance(op, AddAura) for op in reply.operations))
+        else "track"
     )
+    # One click settles everything the icon needs, so no follow-up question about casters.
+    if key == "paladin/Judgement":
+        effects = [("While my Judgement is on the target", "debuff from mine")]
+        question = "Should the icon show while your Judgement is on the target,"
+    else:
+        effects = [
+            ("While it is on me", "buff from any"),
+            ("While it is on my target", "debuff from mine"),
+        ]
+        question = f"Should the icon show while {label} is on you or your target,"
+    state.answers = [
+        *(Answer(label=text, command=f"{verb} {key} as {how}") for text, how in effects),
+        Answer(label="When I can cast it again", command=f"{verb} {key} as cooldown always"),
+    ]
+    return Ask(question=f"{question} or when you can cast {label} again?")

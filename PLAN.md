@@ -392,7 +392,15 @@ model never supplies spell IDs.
   other spells, so `inference.clarify` now decides it in code for every spell:
   in a new draft or group, when the player's words name neither aura nor
   cooldown, a proposal or question about a catalog spell becomes the
-  aura-or-cooldown question, asked once. Live run: 22 turns passed, 97,996
+  aura-or-cooldown question, asked once. Spencer (same day): players say what
+  they want rather than "aura" or "cooldown". So everyday phrasing settles it
+  (runs out, wears off, refresh, remind me to press, when I can use it), the
+  question is in plain words, and it comes with one-click answers ("While my
+  Judgement is on the target", "While it is on me", "While it is on my target",
+  "When I can cast it again"). An answer runs a local command that builds the
+  whole icon (adding to a group when the request was to add), so there is no
+  follow-up question about casters and no model call. Typing an answer label
+  does the same. Live: 22 turns plus the local answer pass, USD 0.0018. Live run: 22 turns passed, 97,996
   tokens, USD 0.0017. A03.2 failed twice before that pass (a model proposal
   that differed from the approved edit), unrelated to clarify; watch it.
   Live run: all 22 turns, 98,758 tokens, USD 0.0019; about USD 0.006 today.

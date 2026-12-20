@@ -163,6 +163,11 @@ class Store:
             if turn.base_revision != state.revision:
                 raise HTTPException(409, "Reload to see the current revision.")
             text = state.validate_turn(turn)
+            if any(answer.label == text for answer in state.answers):
+                # A one-click answer runs locally, without spending tokens.
+                state.turn(turn)
+                return self.view(db, owner, state, sid)
+            state.answers = []
             state.select(turn.selected_node)
             if self.assistant is None:
                 raise HTTPException(503, "DeepSeek is offline. Use local commands.")

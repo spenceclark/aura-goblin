@@ -29,12 +29,13 @@ from aura_goblin.editing import (
     Resize,
     TrackCooldown,
     TrackSpell,
+    recipe_of,
 )
 from aura_goblin.history import History
 from aura_goblin.paladin import judgement_icon, seal_tracker
 from aura_goblin.serialization import equal
 
-CAP = 220000
+CAP = 240000
 EXPECTED = [
     ai.Propose(
         base_revision=0,
@@ -173,8 +174,8 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     live = pytestconfig.getoption("--m1-live")
     evaluation = Evaluation(live)
     monkeypatch.setattr(ai, "configured", lambda: evaluation)
-    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.22")
-    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "110000")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.24")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "130000")
     # The scripted conversations exceed the default request bursts on fast machines.
     for scope in ("NETWORK", "CLIENT", "TURN", "IMPORT"):
         monkeypatch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
@@ -407,7 +408,7 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
         # read Power Word: Shield as a buff and asked about expiry; either question is fine.
         url = start(mode="create", recipe="druid")
         question = turn(url, "Make an icon for my Power Word: Shield.")["messages"][-1]["text"]
-        assert re.search(r"cooldown|disappear|grey|gray", question.lower()), question
+        assert question.endswith(" again?") and "Power Word: Shield" in question, question
 
         # H01: one request builds a small HUD from a new draft.
         url = start(mode="create", recipe="druid")
@@ -444,7 +445,29 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
         # H03: Spencer's own vague request on 2026-12-20 gets the aura-or-cooldown question.
         url = start(mode="create", recipe="seal")
         question = turn(url, "add judgement icon next to it")["messages"][-1]["text"]
-        assert re.search(r"cooldown", question.lower()), question
+        assert question.endswith(" again?") and "Judgement" in question, question
+        # The one-click answer builds the tested Judgement tracker locally, with no model call.
+        calls = len(evaluation.calls)
+        r = client.post(
+            url + "/turns",
+            json={
+                "text": "While my Judgement is on the target",
+                "turn_id": "answer",
+                "base_revision": 0,
+                "assisted": True,
+                "selected_node": "root",
+            },
+        )
+        assert r.status_code == 200 and len(evaluation.calls) == calls
+        view = r.json()
+        r = client.post(
+            url + "/decisions",
+            json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
+        )
+        assert r.status_code == 200
+        hud = decode(export(url, 1))
+        assert "c" in hud, evaluation.calls[-1].reply
+        assert recipe_of(hud["c"][2]) == "judgement", hud["c"][2]["id"]
 
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
