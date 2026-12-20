@@ -248,6 +248,15 @@ Paladin". The model only picks among catalog spells named in your words and
 spell IDs you typed; it asks when none or several fit, or when you could mean
 either a buff or a cooldown.
 
+## Build a HUD
+
+Ask for another aura in chat ("add my Judgement cooldown next to it") or tick
+**Add to the current aura** in the spell picker. A new draft becomes a group
+with your first icon in it; an imported group gains the new icon and keeps
+everything else. `arrange in a row` (or column, or grid) lines the icons up.
+To keep building later, copy the import string, import it in game, and paste
+the group back in next session: the export is your save file.
+
 ## Make a separate copy
 
 **Make a separate copy** (or `make a copy` in chat) is a reviewable revision

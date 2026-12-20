@@ -19,6 +19,8 @@ from aura_goblin.cooldowns import cooldown_icon
 from aura_goblin.custom_code import findings as code_findings
 from aura_goblin.document import GROUPS, Document, inspect
 from aura_goblin.editing import (
+    AddAura,
+    Arrange,
     Caster,
     Countdown,
     Glow,
@@ -344,6 +346,37 @@ def main() -> None:
                 paste, lua.table_from(COOLDOWN_REFERENCE), min(ids), COOLDOWN_SHOW[show]
             )
     print("Verified cooldown icons import unchanged with the reference cooldown trigger")
+    buff = AddAura(op="add_aura", spell="paladin/Blessing of Might")
+    cooldown = AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown", show="ready")
+    for paste in (
+        seal_tracker(),
+        (EXAMPLES / "m0-nested.txt").read_text(encoding="ascii").strip(),
+        seal_icon(),
+    ):
+        history = History.start(paste)
+        for step, op in enumerate((buff, cooldown, Arrange(op="arrange", layout="row"))):
+            history = history.apply(Proposal(base_revision=step, operations=(op,)))
+        grown = history.current
+        names = [d.name for d in grown.displays if d.name.startswith("Blessing of Might")]
+        imported = harness.check_import(grown.paste)
+        if harness.check_conversion(imported, lua.table_from(names)) != 1:
+            raise RuntimeError("The added buff icon did not validate")
+        made = [d for d in grown.displays if d.name.startswith("Judgement cooldown")][0]
+        row = next(n.data for n in nodes(grown) if n.display.name == made.name)
+        harness.check_cooldown(
+            encode(
+                {
+                    "m": "d",
+                    "v": 1421,
+                    "s": grown.addon_version,
+                    "d": {k: v for k, v in row.items() if k != "parent"},
+                }
+            ),
+            lua.table_from(COOLDOWN_REFERENCE),
+            row["triggers"][1]["trigger"]["spellName"],
+            "showOnReady",
+        )
+    print("Verified added buff and cooldown icons and a row layout in flat, nested and new groups")
     print("Verified a WeakAuras group converts with approved omissions and valid Modern icons")
     print("Verified a ForeverAuras group keeps, rebuilds and omits displays in one copy")
     for row in cases():

@@ -15,6 +15,8 @@ from .document import Document
 from .editing import (
     NODE,
     VISIBILITY,
+    AddAura,
+    Arrange,
     Caster,
     CooldownShow,
     Countdown,
@@ -152,7 +154,26 @@ class View(BaseModel):
     latest: tuple[str, ...]
 
 
+ADD = re.compile(
+    r"add (?P<key>[a-z]+/[^/]+(?:/[^/]+)?|id/\d{1,10}) as "
+    r"(?:(?P<unit>buff|debuff) from (?P<caster>mine|any)|cooldown (?P<show>cooldown|ready|always))"
+)
+
+
 def interpret(text: str, target: str = "root") -> list[Operation]:
+    # The spell picker's "add to this aura" form. Keys keep their case.
+    if match := ADD.fullmatch(text.strip()):
+        cooldown = match["show"] is not None
+        return [
+            AddAura(
+                op="add_aura",
+                spell=match["key"],
+                kind="cooldown" if cooldown else "aura",
+                unit="target" if match["unit"] == "debuff" else "player",
+                caster="mine" if match["caster"] == "mine" else "any",
+                show=match["show"] or "always",  # type: ignore[arg-type]
+            )
+        ]
     operations: list[Operation] = []
     for phrase in re.split(r"\s*(?:,|\band\b)\s*", text.lower().strip().rstrip(".")):
         if match := re.fullmatch(
@@ -217,6 +238,19 @@ def interpret(text: str, target: str = "root") -> list[Operation]:
                     else "ready"
                     if "ready" in phrase
                     else "always",
+                )
+            )
+        elif match := re.fullmatch(
+            r"(?:arrange|line up)(?: (?:them|it|icons))?(?: (?:in|as))?(?: an?)? (row|column|grid)"
+            r"(?: (?:with |of )?(\d{1,3})(?: ?px)?(?: spacing| gap| apart)?)?",
+            phrase,
+        ):
+            operations.append(
+                Arrange(
+                    op="arrange",
+                    target=target,
+                    layout=match[1],  # type: ignore[arg-type]
+                    spacing=int(match[2]) if match[2] else 4,
                 )
             )
         elif phrase in ("make a copy", "copy", "separate copy", "make a separate copy"):
@@ -417,6 +451,14 @@ class Workspace(BaseModel):
             isinstance(op, TrackSpell | TrackCooldown) for op in proposal.operations
         ):
             raise AuraError("Start a new aura to track another spell. Your import is unchanged.")
+        if (
+            self.mode != "create"
+            and not is_group(self.document())
+            and any(isinstance(op, AddAura) for op in proposal.operations)
+        ):
+            raise AuraError(
+                "Import a group to add auras to it, or start a new aura. Your import is unchanged."
+            )
         current = History((self.current().current,), revision=self.revision)
         return current.apply(proposal).current.paste
 

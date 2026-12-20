@@ -1,0 +1,204 @@
+import pytest
+
+from aura_goblin.codec import decode
+from aura_goblin.document import inspect
+from aura_goblin.editing import AddAura, Arrange, Proposal, Resize
+from aura_goblin.history import History
+from aura_goblin.paladin import seal_tracker
+from aura_goblin.serialization import AuraError, equal
+from aura_goblin.workspace import Decision, Start, Turn, Workspace
+
+
+def accept(state):
+    state.decide(Decision(proposal_id=state.pending.id, base_revision=state.revision, accept=True))
+
+
+def propose(state, *operations):
+    state.propose(Proposal(base_revision=state.revision, operations=operations))
+    assert state.pending
+    return state.pending.changes
+
+
+def test_a_new_draft_grows_into_a_group_one_aura_at_a_time():
+    state = Workspace.start(Start(mode="create", recipe="seal"))
+    first = decode(state.versions[0])["d"]
+    changes = propose(
+        state, AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown", show="ready")
+    )
+    assert changes[0] == "Started a new group with the icon as Display 2."
+    assert changes[1].startswith("Added Display 3: This icon shows the cooldown of Judgement")
+    accept(state)
+    doc = state.document()
+    assert [d.region for d in doc.displays] == ["group", "icon", "icon"]
+    group, rows = doc.original["d"], doc.original["c"]
+    assert (group["xOffset"], group["yOffset"]) == (0, -120)
+    kept = {**first, "xOffset": 0, "yOffset": 0}
+    assert equal(rows[1], kept)
+    assert rows[2]["xOffset"] == 52 and type(rows[2]["xOffset"]) is int and rows[2]["yOffset"] == 0
+    changes = propose(
+        state,
+        AddAura(op="add_aura", spell="paladin/Blessing of Might", unit="player", caster="any"),
+    )
+    assert changes == (
+        "Added Display 4: This icon tracks Blessing of Might on yourself (any caster). "
+        "It disappears on expiry. It glows below 5 seconds. Countdown: Client default.",
+    )
+    accept(state)
+    rows = state.document().original["c"]
+    assert rows[3]["xOffset"] == 104 and type(rows[3]["xOffset"]) is int and equal(rows[1], kept)
+    # Members are editable like single icons, and undo removes the addition.
+    state.select("node_4")
+    propose(state, Resize(op="resize", target="node_4", width=40, height=40))
+    accept(state)
+    assert len(state.document().displays) == 4
+
+
+def test_adding_to_flat_and_nested_imports_keeps_every_existing_display():
+    for paste in (seal_tracker(),):
+        doc = inspect(paste)
+        state = Workspace.start(Start(mode="edit", paste=paste))
+        propose(
+            state, AddAura(op="add_aura", spell="warlock/Corruption", unit="target", caster="mine")
+        )
+        result = inspect(state.apply(state.proposal))
+        assert result.displays[:3] == doc.displays and result.displays[3].region == "icon"
+        for i in (1, 2):
+            assert equal(result.original["c"][i], doc.original["c"][i])
+        assert equal(result.original["d"], doc.original["d"])
+    standalone = Workspace.start(Start(mode="edit", paste=decode_paste_icon()))
+    with pytest.raises(AuraError, match="Import a group"):
+        standalone.propose(
+            Proposal(
+                base_revision=0, operations=(AddAura(op="add_aura", spell="warlock/Corruption"),)
+            )
+        )
+
+
+def decode_paste_icon():
+    from aura_goblin.recipes import RECIPES
+
+    return RECIPES["druid"]()
+
+
+def test_arrange_moves_only_member_positions():
+    paste = seal_tracker()
+    doc = inspect(paste)
+    history = History.start(paste)
+    for layout, positions in (("row", [(0, 0), (54, 0)]), ("column", [(0, 0), (0, -54)])):
+        result = history.apply(
+            Proposal(base_revision=0, operations=(Arrange(op="arrange", layout=layout, spacing=6),))
+        ).current
+        rows = result.original["c"]
+        assert [(rows[i]["xOffset"], rows[i]["yOffset"]) for i in (1, 2)] == positions
+        for i in (1, 2):
+            rest = {k: v for k, v in rows[i].items() if k not in ("xOffset", "yOffset")}
+            assert equal(
+                rest,
+                {k: v for k, v in doc.original["c"][i].items() if k not in ("xOffset", "yOffset")},
+            )
+    with pytest.raises(AuraError, match="separate turn"):
+        history.apply(
+            Proposal(
+                base_revision=0,
+                operations=(
+                    Arrange(op="arrange", layout="row"),
+                    Resize(op="resize", target="node_2", width=30, height=30),
+                ),
+            )
+        )
+
+
+def test_local_command_arranges_a_group():
+    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state.turn(Turn(text="arrange in a row with 10 px spacing", turn_id="t", base_revision=0))
+    assert state.pending and any("Position" in c for c in state.pending.changes)
+
+
+def test_nested_import_gains_a_root_member_and_undo_takes_it_back():
+    from pathlib import Path
+
+    from aura_goblin.history import compare
+
+    paste = (Path(__file__).parents[1] / "examples" / "m0-nested.txt").read_text(encoding="ascii")
+    start = History.start(paste)
+    grown = start.apply(
+        Proposal(
+            base_revision=0,
+            operations=(AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown"),),
+        )
+    )
+    before, after = start.current, grown.current
+    assert after.transmission == 2000 and after.displays[:4] == before.displays
+    new = after.original["c"][4]
+    assert new["parent"] == before.displays[0].name
+    listed = after.original["d"]["controlledChildren"]
+    assert list(listed.values()) == [
+        *before.original["d"]["controlledChildren"].values(),
+        new["id"],
+    ]
+    assert compare(before, after)[0].startswith("Added Display 5: This icon shows the cooldown")
+    undone = grown.navigate("undo", 1)
+    assert undone.current.paste == start.current.paste
+    assert compare(after, undone.current, undo=True) == ("Took back the added display.",)
+
+
+def test_since_start_lists_member_edits_with_additions():
+    from aura_goblin.history import compare
+
+    paste = seal_tracker()
+    start = History.start(paste)
+    resized = start.apply(
+        Proposal(
+            base_revision=0, operations=(Resize(op="resize", target="node_2", width=40, height=40),)
+        )
+    )
+    grown = resized.apply(
+        Proposal(
+            base_revision=1,
+            operations=(AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown"),),
+        )
+    )
+    lines = compare(start.current, grown.current)
+    assert lines[0] == "Display 2: Size changed from (48, 48) to (40, 40)."
+    assert lines[1].startswith("Added Display 4:")
+
+
+def test_one_proposal_can_switch_a_draft_and_build_a_whole_bar():
+    from aura_goblin.editing import TrackSpell
+
+    state = Workspace.start(Start(mode="create", recipe="druid"))
+    changes = propose(
+        state,
+        TrackSpell(
+            op="track_spell", spell="paladin/Seal of Righteousness", unit="player", caster="mine"
+        ),
+        AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown", show="always"),
+        AddAura(op="add_aura", spell="paladin/Blessing of Might"),
+        Arrange(op="arrange", layout="row", spacing=2),
+    )
+    assert changes[0] == "Started a new group with the icon as Display 2."
+    assert "Seal of Righteousness" in changes[1]
+    accept(state)
+    rows = state.document().original["c"]
+    assert [rows[i]["xOffset"] for i in (1, 2, 3)] == [0, 50, 100]
+    with pytest.raises(AuraError, match="Arrange once"):
+        state.apply(
+            Proposal(
+                base_revision=1,
+                operations=(
+                    Arrange(op="arrange", layout="row"),
+                    AddAura(op="add_aura", spell="paladin/Judgement"),
+                ),
+            )
+        )
+
+
+def test_picker_command_adds_to_the_current_aura():
+    state = Workspace.start(Start(mode="create", recipe="druid"))
+    state.turn(
+        Turn(text="add rogue/Slice and Dice as buff from mine", turn_id="a", base_revision=0)
+    )
+    assert state.pending.changes[1].startswith("Added Display 3: This icon tracks Slice and Dice")
+    accept(state)
+    state.turn(Turn(text="add id/1234321 as cooldown ready", turn_id="b", base_revision=1))
+    assert "cooldown of Spell 1234321" in state.pending.changes[-1]

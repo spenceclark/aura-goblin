@@ -19,6 +19,8 @@ from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode
 from aura_goblin.compatibility import PACK
 from aura_goblin.editing import (
+    AddAura,
+    Arrange,
     Caster,
     Glow,
     MakeCopy,
@@ -32,7 +34,7 @@ from aura_goblin.history import History
 from aura_goblin.paladin import judgement_icon, seal_tracker
 from aura_goblin.serialization import equal
 
-CAP = 200000
+CAP = 220000
 EXPECTED = [
     ai.Propose(
         base_revision=0,
@@ -116,11 +118,29 @@ EXPECTED = [
         rationale="Judgement cooldown, shown when ready.",
     ),
     ai.Ask(question="Track the Power Word: Shield buff on you, or its cooldown?"),
+    ai.Propose(
+        base_revision=0,
+        operations=[
+            TrackSpell(
+                op="track_spell", spell="paladin/Blessing of Might", unit="player", caster="any"
+            ),
+            AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown", show="ready"),
+            Arrange(op="arrange", layout="row"),
+        ],
+        rationale="A two-icon Paladin row.",
+    ),
+    ai.Propose(
+        base_revision=0,
+        operations=[
+            AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown", show="always")
+        ],
+        rationale="Add the Judgement cooldown.",
+    ),
 ]
 LABELS = ["A01.1", "A01.2", "A02.1", "A02.2", "A03.1", "A03.2", "EX.1", "EX.2", "EX.3"]
 LABELS += ["A04.1", "A05.1", "C01.1", "C02.1", "C02.2", "C03.1", "C04.1", "C05.1"]
-LABELS += ["C06.1", "C07.1"]
-HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0]
+LABELS += ["C06.1", "C07.1", "H01.1", "H02.1"]
+HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]
 
 
 class Evaluation:
@@ -152,10 +172,10 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     live = pytestconfig.getoption("--m1-live")
     evaluation = Evaluation(live)
     monkeypatch.setattr(ai, "configured", lambda: evaluation)
-    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.2")
-    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "95000")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.22")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "110000")
     # The scripted conversations exceed the default request bursts on fast machines.
-    for scope in ("NETWORK", "CLIENT", "TURN"):
+    for scope in ("NETWORK", "CLIENT", "TURN", "IMPORT"):
         monkeypatch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
     print(
         "model",
@@ -385,6 +405,38 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
         question = turn(url, "Make an icon for my Power Word: Shield.")["messages"][-1]["text"]
         assert re.search(r"cooldown|disappear|grey|gray", question.lower()), question
 
+        # H01: one request builds a small HUD from a new draft.
+        url = start(mode="create", recipe="druid")
+        view = turn(
+            url,
+            "On my Paladin, make a row of two icons: Blessing of Might on me from any Paladin, "
+            "disappearing when it ends, and my Judgement cooldown shown only when ready.",
+        )
+        r = client.post(
+            url + "/decisions",
+            json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
+        )
+        assert r.status_code == 200
+        hud = decode(export(url, 1))
+        assert hud["d"]["regionType"] == "group" and len(hud["c"]) == 2
+        kinds = sorted(row["triggers"][1]["trigger"]["type"] for row in hud["c"].values())
+        assert kinds == ["secretAura", "spell"]
+        assert len({row["yOffset"] for row in hud["c"].values()}) == 1
+
+        # H02: an imported group gains a cooldown icon and keeps its displays.
+        original = seal_tracker()
+        url = start(mode="edit", paste=original)
+        view = turn(url, "Add my Judgement cooldown to this group, always shown.")
+        r = client.post(
+            url + "/decisions",
+            json={"proposal_id": view["pending"]["id"], "base_revision": 0, "accept": True},
+        )
+        assert r.status_code == 200
+        grown = decode(export(url, 1))
+        assert len(grown["c"]) == 3 and equal(grown["c"][1], decode(original)["c"][1])
+        trigger = grown["c"][3]["triggers"][1]["trigger"]
+        assert trigger["event"] == "Cooldown Progress (Spell)" and trigger["spellName"] == 20271
+
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
         assert not conn.execute("SELECT * FROM flights").fetchall()
@@ -392,7 +444,7 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
     assert sum(row[1] for row in rows) <= CAP
     print(
-        "A01-A05, C01-C07 and example passed. Tokens",
+        "A01-A05, C01-C07, H01-H02 and example passed. Tokens",
         sum(row[0] for row in rows),
         "USD",
         sum(r.cost for r in evaluation.calls),

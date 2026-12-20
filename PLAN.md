@@ -355,6 +355,25 @@ model never supplies spell IDs.
   partial. Open: the live run and an in-game check of a ranked
   spell in combat, on cooldown and ready. Candidate: rebuild WeakAuras cooldown
   icons (classic-2) in conversion.
+- [ ] **Build a HUD.** Requested by Spencer on 2026-12-20: describe more than one
+  aura and build a HUD up over several sessions. The export is the save file:
+  paste the HUD group back in next time. Built on 2026-12-20 in
+  [`hud.py`](src/aura_goblin/hud.py): `add_aura` builds a buff, debuff or
+  cooldown icon inside a group, right of the rightmost member; in a new draft the
+  first one turns the icon into a plain group at the same screen position. Flat
+  (1421) and nested (2000) imports keep every existing display; nested ones gain
+  the parent link and root member entry. `arrange` lines up the group's direct
+  icons as a row, column or grid with a spacing, keeping the first in place,
+  and changes positions only. One proposal may switch a new draft's spell, add up
+  to five auras and end with one arrangement; in imported groups adding and
+  arranging stay separate from member edits. Review text lists edits to existing
+  members since the start and each added display. Also: **Add to the current
+  aura** in the spell picker and `arrange in a row/column/grid [N px]` locally.
+  The Lua harness imports flat, nested and new groups with an added buff
+  (passing the Modern validation) and cooldown icon and a row layout, including
+  the update path. Qualification adds H01 (a two-icon row from one request) and
+  H02 (add a cooldown to the imported seal tracker). Open: the live run, an
+  in-game check, removing a member, and a dynamic group option.
 - [ ] **Bars and text.**
 
 ## M3 • Public demo

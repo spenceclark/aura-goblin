@@ -30,7 +30,7 @@ Recipes druid and seal track the player's own Rejuvenation and active Paladin se
 respectively. Moonfire and judgement show one matching debuff on the current target.
 Recipe spell tracks the player-chosen spell named in icon.spell, on the player or
 target. Target recipes and spell icons allow set_caster (mine or any).
-In create mode, whatever the draft currently tracks, spells lists catalog spells
+In create mode and in groups, whatever the draft tracks, spells lists catalog spells
 named in the conversation (key, class, ranks) and any spell IDs the player typed
 (key id/<number>); partial true marks a spell sharing only a word with the request.
 When icon.spell already is the requested spell, skip track_spell and propose only
@@ -83,7 +83,7 @@ centre, positive right/up, negative left/down. Directly above or below centre me
 Preserve unspecified settings. Glow is
 strictly below a whole number of seconds. Never claim a change has been applied, tested
 or exported. Never produce code, import strings, credentials or links.
-A group lists displays by id, region, depth and recipe. Names are withheld. Target
+A group lists displays by id, region, depth, recipe and spell. Names are withheld. Target
 operations at selected_node unless the player clearly means another display, such as
 "the second icon" or "the whole group"; if several displays fit, Ask which one. Edit one
 display per proposal. Displays without a recipe allow only resize and set_screen_offset.
@@ -91,7 +91,16 @@ Moving node_1 moves the whole group. node_1 offsets are from screen centre; a gr
 member's offsets are relative to its group, so 0,0 is the group's position.
 make_copy (target root) gives every display a fresh name and UID so the import sits
 beside the original instead of updating it. Use it only when the player asks for a
-copy or duplicate; it combines with other edits in one proposal."""
+copy or duplicate; it combines with other edits in one proposal.
+HUDs: add_aura builds one more icon (a listed key; kind aura with unit and caster,
+or kind cooldown with show) in the group, right of the last member. In a new draft
+the first add_aura turns the icon into a group, so a multi-aura request is one
+proposal: track_spell or track_cooldown for the first aura if it differs, then one
+add_aura per further aura (up to five), optionally ending with one arrange. arrange
+lines up the group's direct icons as a row, column or grid (columns) with spacing
+in px. Ask before adding when the spell, unit, caster or aura-versus-cooldown is
+unclear, as for a single aura. In an imported group add_aura and arrange go in
+their own proposal, without edits to existing displays."""
 
 
 class Ask(Input):
@@ -136,6 +145,7 @@ def context(state: Workspace, text: str) -> str:
     group = [
         view.model_dump(include=GEOMETRY | {"id", "region", "depth"})
         | {"recipe": view.summary.recipe if view.summary else None}
+        | {"spell": view.summary.spell if view.summary else None}
         for view in views
     ]
     history = [message.model_dump() for message in state.ai_history[-4:]]
@@ -168,7 +178,7 @@ def context(state: Workspace, text: str) -> str:
         )
         if group:
             fields["group"] = group if len(group) <= 12 else []
-        if state.mode == "create":
+        if state.mode == "create" or views:
             fields["spells"] = candidates
         prompt = json.dumps(
             fields | dict(previous=history, request=text),

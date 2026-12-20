@@ -5,8 +5,18 @@ from typing import Literal
 
 from .copies import external_anchors, is_copy, make_copy, restore
 from .document import Document, inspect
-from .editing import MakeCopy, Proposal, apply_icon, review, same_displays, validate_icon
+from .editing import (
+    AddAura,
+    Arrange,
+    MakeCopy,
+    Proposal,
+    apply_icon,
+    review,
+    same_displays,
+    validate_icon,
+)
 from .groups import apply_group, compare_nodes, is_group, validate_group
+from .hud import add_aura, added, arrange
 from .serialization import AuraError
 
 
@@ -18,6 +28,21 @@ def validate_document(doc: Document) -> None:
 
 
 def apply(doc: Document, proposal: Proposal) -> Document:
+    structural = [op for op in proposal.operations if isinstance(op, AddAura | Arrange)]
+    if structural:
+        # New icons in order, then at most one arrangement. A single icon may be edited
+        # first (for example to switch the spell of a new draft) before it becomes a group.
+        edits = tuple(op for op in proposal.operations if not isinstance(op, AddAura | Arrange))
+        layouts = [op for op in structural if isinstance(op, Arrange)]
+        if len(layouts) > 1 or (layouts and structural[-1] is not layouts[0]):
+            raise AuraError("Arrange once, after adding auras.")
+        if edits and (is_group(doc) or any(isinstance(op, MakeCopy) for op in edits)):
+            raise AuraError("Edit group members in a separate turn from adding or arranging.")
+        if edits:
+            doc = apply_icon(doc, edits)
+        for op in structural:
+            doc = add_aura(doc, op) if isinstance(op, AddAura) else arrange(doc, op)
+        return doc
     if any(isinstance(op, MakeCopy) for op in proposal.operations):
         if len(proposal.operations) != 1:
             raise AuraError("Make the copy first, then edit it in the next turn.")
@@ -36,6 +61,10 @@ def compare(before: Document, after: Document, *, undo: bool = False) -> tuple[s
     With undo, `after` is the earlier revision, so a copy is being taken back.
     """
     prefix: tuple[str, ...] = ()
+    if not undo and (grown := added(before, after)) is not None:
+        return grown
+    if undo and added(after, before) is not None:
+        return ("Took back the added display.",)
     if not same_displays(before, after):
         restored = restore(before, after) if is_copy(before, after) else None
         if restored is None:

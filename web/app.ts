@@ -374,7 +374,9 @@ function display(d: Draft) {
           ]
         : width
           ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
-          : ["What does it do?"]
+          : d.nodes.length > 2 && d.nodes[0].region === "group"
+            ? ["Arrange in a row", "Arrange in a column", "What does it do?"]
+            : ["What does it do?"]
     ).map((t) => {
       const button = document.createElement("button");
       button.type = "button";
@@ -584,14 +586,45 @@ function fillSpells() {
 field("spellUnit").onchange = () => {
   el("spellCasterRow").hidden = field("spellUnit").value === "cooldown";
 };
+const canAdd = () =>
+  !!state &&
+  !state.pending &&
+  (state.mode === "create" || state.nodes.length > 0);
 el("anySpell").onclick = () =>
   run(async () => {
     await loadSpells();
+    el("spellAddRow").hidden = !canAdd();
+    (el("spellAdd") as HTMLInputElement).checked = false;
     dialog("spellForm", "Any spell");
   });
 el("spellForm").onsubmit = (e) => {
   e.preventDefault();
   const byId = !field("spellClass").value;
+  if (canAdd() && (el("spellAdd") as HTMLInputElement).checked) {
+    const key = byId
+      ? "id/" + field("spellId").value
+      : field("spellName").value;
+    const unit = field("spellUnit").value;
+    const text =
+      "add " +
+      key +
+      " as " +
+      (unit === "cooldown"
+        ? "cooldown always"
+        : (unit === "target" ? "debuff" : "buff") +
+          " from " +
+          field("spellCaster").value);
+    run(async () => {
+      await change("turns", {
+        text,
+        turn_id: crypto.randomUUID(),
+        assisted: false,
+        selected_node: selected,
+      });
+      modal.close();
+    });
+    return;
+  }
   run(() =>
     start({
       mode: "create",

@@ -173,26 +173,33 @@ def compare_nodes(before: Document, after: Document) -> tuple[str, ...]:
         raise AuraError("Cannot compare different groups.")
     changes: list[str] = []
     for old, new in zip(nodes(before), nodes(after), strict=True):
-        if equal(old.data, new.data):
-            continue
-        if recipe_icon(old) and recipe_icon(new):
-            details: list[str] = list(compare_icons(old.data, new.data))
-        else:
-            details = list[str]()
-            for label, a, b in (("Size", "width", "height"), ("Position", "xOffset", "yOffset")):
-                if not (
-                    equal(old.data.get(a, 0), new.data.get(a, 0))
-                    and equal(old.data.get(b, 0), new.data.get(b, 0))
-                ):
-                    details.append(
-                        f"{label} changed from ({old.data.get(a)}, {old.data.get(b)}) "
-                        f"to ({new.data.get(a)}, {new.data.get(b)})."
-                    )
-            rest = {"width", "height", "xOffset", "yOffset"}
-            if not equal(
-                {k: v for k, v in old.data.items() if k not in rest},
-                {k: v for k, v in new.data.items() if k not in rest},
-            ):
-                details.append("Other settings changed.")
-        changes.extend(f"{old.label}: {detail}" for detail in details)
+        changes.extend(node_changes(old, new))
     return tuple(changes)
+
+
+def node_changes(old: Node, new: Node) -> list[str]:
+    """Verified differences of one display, labelled by position."""
+    changes: list[str] = []
+    if equal(old.data, new.data):
+        return changes
+    if recipe_icon(old) and recipe_icon(new):
+        details: list[str] = list(compare_icons(old.data, new.data))
+    else:
+        details = list[str]()
+        for label, a, b in (("Size", "width", "height"), ("Position", "xOffset", "yOffset")):
+            if not (
+                equal(old.data.get(a, 0), new.data.get(a, 0))
+                and equal(old.data.get(b, 0), new.data.get(b, 0))
+            ):
+                details.append(
+                    f"{label} changed from ({old.data.get(a)}, {old.data.get(b)}) "
+                    f"to ({new.data.get(a)}, {new.data.get(b)})."
+                )
+        rest = {"width", "height", "xOffset", "yOffset"}
+        if not equal(
+            {k: v for k, v in old.data.items() if k not in rest},
+            {k: v for k, v in new.data.items() if k not in rest},
+        ):
+            details.append("Other settings changed.")
+    changes.extend(f"{new.label}: {detail}" for detail in details)
+    return changes

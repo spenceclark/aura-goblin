@@ -104,6 +104,26 @@ class CooldownShow(_Operation):
     show: cooldowns.Show
 
 
+class AddAura(_Operation):
+    """Build a new icon inside the group, for a catalog key or "id/<ID>"."""
+
+    op: Literal["add_aura"]
+    spell: str = Field(min_length=3, max_length=120, pattern=r"^[a-z]+/[^/]+(?:/[^/]+)?$")
+    kind: Literal["aura", "cooldown"] = "aura"
+    unit: Literal["player", "target"] = "player"
+    caster: Literal["mine", "any"] = "any"
+    show: cooldowns.Show = "always"
+
+
+class Arrange(_Operation):
+    """Line up the group's direct icon members in order, keeping the first one in place."""
+
+    op: Literal["arrange"]
+    layout: Literal["row", "column", "grid"]
+    spacing: int = Field(default=4, ge=0, le=200)
+    columns: int = Field(default=3, ge=2, le=12)
+
+
 class MakeCopy(_Operation):
     """Fresh names and UIDs for every display, so the import sits beside the original."""
 
@@ -121,6 +141,8 @@ type Operation = Annotated[
     | TrackSpell
     | TrackCooldown
     | CooldownShow
+    | AddAura
+    | Arrange
     | MakeCopy,
     Field(discriminator="op"),
 ]

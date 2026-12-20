@@ -1,0 +1,226 @@
+"""Build a HUD: add new icons to a group and arrange its icons. One structural change per revision.
+
+Every existing display keeps its data. The only change to an existing display is the
+member list of the root when a nested (2000) export gains a member, or the icon's
+position when a new draft's icon becomes the first member of a new group.
+"""
+
+import secrets
+
+from .candidate import expiry_icon
+from .codec import ALPHABET, encode
+from .compatibility import PACK
+from .cooldowns import cooldown_icon
+from .document import Document, inspect
+from .editing import AddAura, Arrange, as_table, recipe_of
+from .groups import SIZED, Node, is_group, node_changes, nodes, validate_group
+from .serialization import AuraError, MutableTable, Table, Value, equal
+from .spells import resolve as resolve_spell
+
+GAP = 4
+MAX_MEMBERS = 40
+
+
+def _number(value: Value | None) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value)
+
+
+def _whole(value: float) -> int | float:
+    return int(value) if value == int(value) else value
+
+
+def _unique(name: str, taken: set[str]) -> str:
+    if name not in taken:
+        return name
+    for n in range(2, 1000):
+        candidate = f"{name} {n}"
+        if candidate not in taken:
+            return candidate
+    raise AuraError("Too many displays with the same name.")
+
+
+def new_member(op: AddAura) -> MutableTable:
+    label, player_class, ids = resolve_spell(op.spell)
+    if op.kind == "cooldown":
+        paste = cooldown_icon(label, player_class, ids, op.show)
+    else:
+        paste = expiry_icon(
+            label, player_class, ids, own_only=op.caster == "mine", target=op.unit == "target"
+        )
+    row = dict(as_table(inspect(paste).original["d"]))
+    row["xOffset"] = row["yOffset"] = 0
+    return row
+
+
+def _members(doc: Document) -> list[Node]:
+    """Direct members of the root, in order."""
+    root = doc.displays[0].name
+    return [node for node in nodes(doc)[1:] if node.display.parent == root]
+
+
+def _place(members: list[Node], width: float) -> tuple[float, float]:
+    """Right of the rightmost direct member, on its row."""
+    best: tuple[float, float] | None = None
+    for node in members:
+        x, y, w = (_number(node.data.get(k)) for k in ("xOffset", "yOffset", "width"))
+        if x is None or y is None or w is None:
+            continue
+        edge = x + w / 2
+        if best is None or edge > best[0]:
+            best = (edge, y)
+    if best is None:
+        return 0, 0
+    return best[0] + GAP + width / 2, best[1]
+
+
+def _group(icon: Table) -> MutableTable:
+    """A plain group at the icon's screen position, for a new draft becoming a HUD."""
+    return {
+        "id": "HUD • AuraGoblin",
+        "uid": "".join(secrets.choice(ALPHABET) for _ in range(11)),
+        "internalVersion": PACK.schema_version,
+        "tocversion": PACK.interface,
+        "regionType": "group",
+        "anchorFrameType": "SCREEN",
+        "anchorPoint": "CENTER",
+        "selfPoint": "CENTER",
+        "xOffset": icon["xOffset"],
+        "yOffset": icon["yOffset"],
+        "load": {},
+        "triggers": {},
+        "conditions": {},
+        "actions": {"init": {}, "start": {}, "finish": {}},
+        "animation": {phase: {"type": "none"} for phase in ("start", "main", "finish")},
+        "information": {},
+    }
+
+
+def add_aura(doc: Document, op: AddAura) -> Document:
+    row = new_member(op)
+    if not is_group(doc):
+        # A new draft's icon becomes the first member of a new group, at the same place.
+        recipe_of(as_table(doc.original["d"]))
+        first = {**as_table(doc.original["d"]), "xOffset": 0, "yOffset": 0}
+        group = _group(as_table(doc.original["d"]))
+        row["xOffset"] = _whole(
+            ((_number(first["width"]) or 48) + (_number(row["width"]) or 48)) / 2 + GAP
+        )
+        envelope: MutableTable = {**doc.original, "d": group, "c": {1: first, 2: row}}
+        result = inspect(encode(envelope))
+        validate_group(result)
+        recipe_of(as_table(as_table(result.original["c"])[2]))
+        return result
+    validate_group(doc)
+    if len(doc.displays) > MAX_MEMBERS:
+        raise AuraError(f"Groups built here hold at most {MAX_MEMBERS} displays.")
+    root = dict(as_table(doc.original["d"]))
+    row["id"] = _unique(str(row["id"]), {d.name for d in doc.displays})
+    if root["regionType"] == "group":
+        x, y = _place(_members(doc), _number(row["width"]) or 48)
+        row["xOffset"], row["yOffset"] = _whole(x), _whole(y)
+    children = dict(as_table(doc.original["c"]))
+    nested = doc.transmission == 2000
+    if nested:
+        row["parent"] = root["id"]
+        listed = as_table(root.get("controlledChildren", {}))
+        root["controlledChildren"] = {**listed, len(listed) + 1: row["id"]}
+    children[len(children) + 1] = row
+    result = inspect(encode({**doc.original, "d": root, "c": children}))
+    if result.displays[: len(doc.displays)] != doc.displays:
+        raise AuraError("The group structure changed unexpectedly.")
+    validate_group(result)
+    for before, after in zip(nodes(doc), nodes(result), strict=False):
+        data = dict(after.data)
+        if before.position == 0 and nested:
+            data["controlledChildren"] = before.data.get("controlledChildren", {})
+        if not equal(before.data, data):
+            raise AuraError("An existing display changed unexpectedly.")
+    recipe_of(nodes(result)[-1].data)
+    return result
+
+
+def arrange(doc: Document, op: Arrange) -> Document:
+    validate_group(doc)
+    if as_table(doc.original["d"])["regionType"] != "group":
+        raise AuraError("A dynamic group arranges its members itself. Set its spacing in game.")
+    members = [
+        node
+        for node in _members(doc)
+        if node.display.region in SIZED
+        and all(
+            _number(node.data.get(k)) is not None for k in ("xOffset", "yOffset", "width", "height")
+        )
+    ]
+    if len(members) < 2:
+        raise AuraError("Arranging needs at least two icons, bars or textures in the group.")
+    x0, y0 = (_number(members[0].data[k]) or 0 for k in ("xOffset", "yOffset"))
+    columns = len(members) if op.layout == "row" else 1 if op.layout == "column" else op.columns
+    width = max(_number(n.data["width"]) or 0 for n in members)
+    height = max(_number(n.data["height"]) or 0 for n in members)
+    envelope: MutableTable = dict(doc.original)
+    children = dict(as_table(doc.original["c"]))
+    for index, node in enumerate(members):
+        column, line = index % columns, index // columns
+        x = x0 + column * (width + op.spacing)
+        y = y0 - line * (height + op.spacing)
+        moved: MutableTable = dict(node.data)
+        moved["xOffset"], moved["yOffset"] = _whole(x), _whole(y)
+        children[node.position] = moved
+    envelope["c"] = children
+    result = inspect(encode(envelope))
+    if result.displays != doc.displays:
+        raise AuraError("The group structure changed unexpectedly.")
+    validate_group(result)
+    for before, after in zip(nodes(doc), nodes(result), strict=True):
+        rest: set[str] = {"xOffset", "yOffset"} if before in members else set()
+        if not equal(
+            {k: v for k, v in before.data.items() if k not in rest},
+            {k: v for k, v in after.data.items() if k not in rest},
+        ):
+            raise AuraError("A display outside the arrangement changed unexpectedly.")
+    return result
+
+
+def added(before: Document, after: Document) -> tuple[str, ...] | None:
+    """Describe members added since `before`, or None when it is not an addition."""
+    if is_group(before):
+        if after.displays[: len(before.displays)] != before.displays or len(after.displays) <= len(
+            before.displays
+        ):
+            return None
+        start = len(before.displays)
+        prefix: tuple[str, ...] = ()
+    else:
+        if not is_group(after) or len(after.displays) < 3:
+            return None
+        first = nodes(after)[1]
+        if first.display.uid != before.displays[0].uid:
+            return None
+        start = 2
+        prefix = ("Started a new group with the icon as Display 2.",)
+    lines: list[str] = list(prefix)
+    if is_group(before):
+        for old, new in zip(nodes(before)[1:], nodes(after)[1:start], strict=True):
+            lines.extend(node_changes(old, new))
+        root, grown = nodes(before)[0], nodes(after)[0]
+        listed = {**grown.data, "controlledChildren": root.data.get("controlledChildren", {})}
+        if "controlledChildren" not in root.data:
+            listed.pop("controlledChildren")
+        lines.extend(node_changes(root, Node(grown.id, 0, grown.display, listed)))
+    else:
+        icon = nodes(before)[0]
+        moved = {**icon.data, "xOffset": 0, "yOffset": 0}
+        lines.extend(node_changes(Node("node_2", 1, icon.display, moved), nodes(after)[1]))
+    for node in nodes(after)[start:]:
+        if node.display.region != "icon":
+            return None
+        lines.append(f"Added {node.label}: {_describe(node.data)}")
+    return tuple(lines)
+
+
+def _describe(row: Table) -> str:
+    from .workspace import summarize  # The summary module depends on this one.
+
+    return summarize(row, None).description
