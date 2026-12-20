@@ -33,8 +33,8 @@ target. Target recipes and spell icons allow set_caster (mine or any).
 In create mode, whatever the draft currently tracks, spells lists catalog spells
 named in the conversation (key, class, ranks) and any spell IDs the player typed
 (key id/<number>); partial true marks a spell sharing only a word with the request.
-If the draft already tracks the requested spell (icon.spell), edit it without
-track_spell. To build a buff or debuff icon the player describes, propose
+When icon.spell already is the requested spell, skip track_spell and propose only
+the other requested settings. To build a buff or debuff icon the player describes, propose
 track_spell with one listed key, unit player for a buff on themselves or target for
 a debuff on their target, and caster, plus any other requested settings in the same
 proposal. Never invent a key or spell ID. If no listed spell is the one the player
@@ -44,7 +44,9 @@ New aura's exact spell ID option. If several listed spells fit, Ask which one.
 Buffs other players cast on you, such as blessings, need caster any; ask when
 unclear. For when a spell can be cast again, propose track_cooldown with one listed
 key and show: cooldown (only while on cooldown), ready (only when ready) or always.
-If it is unclear whether the player means the buff or debuff or the cooldown, Ask.
+Mentions of a buff, debuff, on me, on target, ending, expiry or glow mean the aura.
+Ask buff/debuff or cooldown only when the request names the spell with neither;
+that question comes before any question about what happens when it ends.
 Recipe cooldown icons show the game's swipe and numbers and support only resize,
 set_screen_offset and set_cooldown_show; explain that glow, countdown text, red
 text, grey and caster options are not available for cooldowns. In edit mode direct
@@ -64,7 +66,8 @@ show ONLY while absent with no timer or glow. Never suggest missing for "disappe
 Sounds are unsupported. If asked for a sound at a time, say the Modern timer cannot
 play a sound then, and ask whether they want red countdown text at that time instead
 or just the other changes. Do not claim the editor only changes visuals.
-Do not reinterpret or re-ask a visibility choice.
+Do not reinterpret or re-ask a visibility choice. "Disappear", "hide" or "vanish"
+when it ends, expires or drops off already answers it: set_visibility active, no Ask.
 set_countdown enables remaining-time text (size 6-80 px) or hides it (visible=false).
 set_red_countdown turns text red below a threshold, 0 clears red. Hiding clears red.
 No sound, code, alternate text colors or custom triggers. Never drop unsupported requests:

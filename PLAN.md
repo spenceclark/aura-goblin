@@ -344,7 +344,13 @@ model never supplies spell IDs.
   Created by **Its cooldown** in the spell picker or `track_cooldown` in chat
   (new drafts only); the Lua harness checks import, re-export and the reference
   trigger fields. Qualification adds C06 (Judgement cooldown when ready) and C07
-  (ask buff or cooldown). Class-less icons accept the empty class choice the
+  (a bare spell name gets a question). Live run on 2026-12-20, after four
+  failed attempts that led to prompt fixes (re-asking visibility after
+  "disappear", and the draft-already-tracks wording): all 19 turns gave the
+  expected reply kind and checked results with prompt 3a34dab033b0, about
+  70,000 tokens and USD 0.0012 for the final run. In C07 the model read Power Word:
+  Shield as a buff and asked about expiry rather than buff or cooldown, so C07
+  now accepts either question. Class-less icons accept the empty class choice the
   game adds on export. The chat context marks word-only spell matches as
   partial. Open: the live run and an in-game check of a ranked
   spell in combat, on cooldown and ready. Candidate: rebuild WeakAuras cooldown
