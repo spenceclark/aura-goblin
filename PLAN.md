@@ -386,7 +386,11 @@ model never supplies spell IDs.
   never appeared. It tracked 20271, the Judgement cast, as a target debuff; the
   debuffs are Judgement of Light, Wisdom and so on. `paladin/Judgement` as an
   aura now builds the tested Judgement tracker (target only), and the prompt
-  says so.
+  says so. His request was "add judgement icon next to it"; the model asked
+  whose casts count and built a debuff. H03 now requires the aura-or-cooldown
+  question first. It passed on the 3rd prompt wording (the 2nd broke C01); the
+  example in the prompt names Judgement, so other spells may still skip it.
+  Live run: all 22 turns, 98,758 tokens, USD 0.0019; about USD 0.006 today.
 - [ ] **Bars and text.**
 
 ## M3 • Public demo

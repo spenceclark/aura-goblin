@@ -136,11 +136,12 @@ EXPECTED = [
         ],
         rationale="Add the Judgement cooldown.",
     ),
+    ai.Ask(question="Track your Judgement debuffs on the target, or Judgement's cooldown?"),
 ]
 LABELS = ["A01.1", "A01.2", "A02.1", "A02.2", "A03.1", "A03.2", "EX.1", "EX.2", "EX.3"]
 LABELS += ["A04.1", "A05.1", "C01.1", "C02.1", "C02.2", "C03.1", "C04.1", "C05.1"]
-LABELS += ["C06.1", "C07.1", "H01.1", "H02.1"]
-HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]
+LABELS += ["C06.1", "C07.1", "H01.1", "H02.1", "H03.1"]
+HISTORY = [0, 2, 0, 2, 0, 2, 0, 2, 4, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0]
 
 
 class Evaluation:
@@ -437,6 +438,11 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
         trigger = grown["c"][3]["triggers"][1]["trigger"]
         assert trigger["event"] == "Cooldown Progress (Spell)" and trigger["spellName"] == 20271
 
+        # H03: Spencer's own vague request on 2026-12-20 gets the aura-or-cooldown question.
+        url = start(mode="create", recipe="seal")
+        question = turn(url, "add judgement icon next to it")["messages"][-1]["text"]
+        assert re.search(r"cooldown", question.lower()), question
+
     with closing(sqlite3.connect(db)) as conn:
         rows = conn.execute("SELECT tokens,micros,settled FROM charges ORDER BY id").fetchall()
         assert not conn.execute("SELECT * FROM flights").fetchall()
@@ -444,7 +450,7 @@ def test_m1_conversations(tmp_path, monkeypatch, pytestconfig):
     assert rows == [(r.tokens, math.ceil(r.cost * 1000000), 1) for r in evaluation.calls]
     assert sum(row[1] for row in rows) <= CAP
     print(
-        "A01-A05, C01-C07, H01-H02 and example passed. Tokens",
+        "A01-A05, C01-C07, H01-H03 and example passed. Tokens",
         sum(row[0] for row in rows),
         "USD",
         sum(r.cost for r in evaluation.calls),

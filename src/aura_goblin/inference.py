@@ -48,7 +48,8 @@ Key paladin/Judgement as an aura means the Judgement of Light, Wisdom and other
 debuffs on the target (unit target only); it has no buff on the player.
 Mentions of a buff, debuff, on me, on target, ending, expiry or glow mean the aura.
 Ask buff/debuff or cooldown only when the request names the spell with neither;
-that question comes before any question about what happens when it ends.
+that question comes before any question about what happens when it ends or whose
+casts count.
 Recipe cooldown icons show the game's swipe and numbers and support only resize,
 set_screen_offset and set_cooldown_show; explain that glow, countdown text, red
 text, grey and caster options are not available for cooldowns. For a single imported
@@ -101,7 +102,8 @@ proposal: track_spell or track_cooldown for the first aura if it differs, then o
 add_aura per further aura (up to five), optionally ending with one arrange. arrange
 lines up the group's direct icons as a row, column or grid (columns) with spacing
 in px. Ask before adding when the spell, unit, caster or aura-versus-cooldown is
-unclear, as for a single aura. Once the draft is a group, and in any imported group,
+unclear, as for a single aura. A bare "add a Judgement icon" names neither aura
+nor cooldown, so ask that first: its debuffs on your target, or its cooldown? Once the draft is a group, and in any imported group,
 never use track_spell or track_cooldown: add another aura with add_aura instead.
 In a group add_aura and arrange target root and go in their own proposal, without
 edits to existing displays."""
