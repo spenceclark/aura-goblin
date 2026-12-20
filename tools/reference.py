@@ -33,7 +33,7 @@ from aura_goblin.editing import (
     as_table,
     verify_reexport,
 )
-from aura_goblin.groups import SIZED, nodes
+from aura_goblin.groups import SIZED, is_group, nodes
 from aura_goblin.history import History
 from aura_goblin.migrations import FLOOR, TARGET, migrate
 from aura_goblin.paladin import judgement_icon, seal_icon, seal_tracker
@@ -376,7 +376,14 @@ def main() -> None:
             row["triggers"][1]["trigger"]["spellName"],
             "showOnReady",
         )
+        if not is_group(History.start(paste).current):
+            taken = next(d.name for d in grown.displays if d.name.startswith("Blessing of Might"))
+            harness.check_beside(grown.paste, taken)
+    tracker = seal_tracker()
+    once = History.start(tracker).apply(Proposal(base_revision=0, operations=(cooldown,)))
+    harness.check_update(tracker, once.current.paste)
     print("Verified added buff and cooldown icons and a row layout in flat, nested and new groups")
+    print("Verified a grown group imports as an update, and a new HUD beside a same-named aura")
     print("Verified a WeakAuras group converts with approved omissions and valid Modern icons")
     print("Verified a ForeverAuras group keeps, rebuilds and omits displays in one copy")
     for row in cases():

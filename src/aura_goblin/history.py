@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from .copies import external_anchors, is_copy, make_copy, restore
-from .document import Document, inspect
+from .document import GROUPS, Document, inspect
 from .editing import (
     AddAura,
     Arrange,
@@ -15,7 +15,7 @@ from .editing import (
     same_displays,
     validate_icon,
 )
-from .groups import apply_group, compare_nodes, is_group, validate_group
+from .groups import apply_group, compare_nodes, is_group, resolve, validate_group
 from .hud import add_aura, added, arrange
 from .serialization import AuraError
 
@@ -34,6 +34,15 @@ def apply(doc: Document, proposal: Proposal) -> Document:
         # first (for example to switch the spell of a new draft) before it becomes a group.
         edits = tuple(op for op in proposal.operations if not isinstance(op, AddAura | Arrange))
         layouts = [op for op in structural if isinstance(op, Arrange)]
+        if is_group(doc):
+            root = doc.displays[0].name
+            for op in structural:
+                node = resolve(doc, op.target)
+                if node.position and (node.display.parent != root or node.display.region in GROUPS):
+                    raise AuraError(
+                        "Adding and arranging work on the top-level group. Select the group or"
+                        " one of its direct members."
+                    )
         if len(layouts) > 1 or (layouts and structural[-1] is not layouts[0]):
             raise AuraError("Arrange once, after adding auras.")
         if edits and (is_group(doc) or any(isinstance(op, MakeCopy) for op in edits)):
@@ -68,7 +77,10 @@ def compare(before: Document, after: Document, *, undo: bool = False) -> tuple[s
     if not same_displays(before, after):
         restored = restore(before, after) if is_copy(before, after) else None
         if restored is None:
-            raise AuraError("Cannot compare different auras.")
+            summary = _copied_and_grown(before, after)
+            if summary is None:
+                raise AuraError("Cannot compare different auras.")
+            return summary
         count = len(after.displays)
         displays = "display." if count == 1 else "displays."
         if undo:
@@ -127,3 +139,18 @@ class History:
         if not 0 <= cursor < len(self.documents):
             raise AuraError("No revision in that direction.")
         return History(self.documents, cursor, self.revision + 1)
+
+
+def _copied_and_grown(before: Document, after: Document) -> tuple[str, ...] | None:
+    """A separate copy that also gained displays, in either order, summarised by count."""
+    if len(after.displays) <= len(before.displays):
+        return None
+    old = {d.uid for d in before.displays}
+    if old & {d.uid for d in after.displays}:
+        return None
+    count = len(after.displays) - len(before.displays) - (0 if is_group(before) else 1)
+    return (
+        "Separate copy: new names and UIDs for every display. Importing it keeps the original"
+        " unchanged.",
+        f"{count} added display{'s' if count != 1 else ''}; select one to see its settings.",
+    )

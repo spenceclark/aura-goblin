@@ -18,7 +18,7 @@ from .serialization import AuraError, MutableTable, Table, Value, equal
 from .spells import resolve as resolve_spell
 
 GAP = 4
-MAX_MEMBERS = 40
+MAX_MEMBERS = 24  # The chat context lists at most this many displays.
 
 
 def _number(value: Value | None) -> float | None:
@@ -104,6 +104,7 @@ def add_aura(doc: Document, op: AddAura) -> Document:
         recipe_of(as_table(doc.original["d"]))
         first = {**as_table(doc.original["d"]), "xOffset": 0, "yOffset": 0}
         group = _group(as_table(doc.original["d"]))
+        row["id"] = _unique(str(row["id"]), {str(first["id"]), str(group["id"])})
         row["xOffset"] = _whole(
             ((_number(first["width"]) or 48) + (_number(row["width"]) or 48)) / 2 + GAP
         )
@@ -113,7 +114,7 @@ def add_aura(doc: Document, op: AddAura) -> Document:
         recipe_of(as_table(as_table(result.original["c"])[2]))
         return result
     validate_group(doc)
-    if len(doc.displays) > MAX_MEMBERS:
+    if len(doc.displays) >= MAX_MEMBERS:
         raise AuraError(f"Groups built here hold at most {MAX_MEMBERS} displays.")
     root = dict(as_table(doc.original["d"]))
     row["id"] = _unique(str(row["id"]), {d.name for d in doc.displays})
@@ -141,6 +142,9 @@ def add_aura(doc: Document, op: AddAura) -> Document:
     return result
 
 
+ANCHORS = ("anchorFrameType", "anchorPoint", "selfPoint")
+
+
 def arrange(doc: Document, op: Arrange) -> Document:
     validate_group(doc)
     if as_table(doc.original["d"])["regionType"] != "group":
@@ -155,6 +159,11 @@ def arrange(doc: Document, op: Arrange) -> Document:
     ]
     if len(members) < 2:
         raise AuraError("Arranging needs at least two icons, bars or textures in the group.")
+    if len({tuple(str(node.data.get(k)) for k in ANCHORS) for node in members}) != 1:
+        raise AuraError(
+            "These displays use different anchor points, so a layout by offsets would be uneven."
+            " Move them one at a time."
+        )
     x0, y0 = (_number(members[0].data[k]) or 0 for k in ("xOffset", "yOffset"))
     columns = len(members) if op.layout == "row" else 1 if op.layout == "column" else op.columns
     width = max(_number(n.data["width"]) or 0 for n in members)

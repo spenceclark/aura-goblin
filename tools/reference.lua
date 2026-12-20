@@ -387,5 +387,25 @@ local function check_cooldown(paste, reference, spellName, showOn)
     check_import(paste)
 end
 
-return { check_cooldown = check_cooldown, check_spell = check_spell, check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
+-- A new HUD imports beside an unrelated aura of the same name that the player already has,
+-- and a grown group imports as an update onto the original group.
+local function check_beside(paste, takenName)
+    db = { [takenName] = { id = takenName, uid = "otherAuraUid" } }
+    local captured = prepare(paste)
+    assert(captured and captured.d, "import with a taken name did not reach the review dialog")
+    db = {}
+end
+
+local function check_update(original, grown)
+    db = {}
+    local first = prepare(original)
+    db[first.d.id] = first.d
+    for _, child in ipairs(first.c or {}) do db[child.id] = child end
+    local updated = prepare(grown, first.d)
+    assert(updated.d.uid == first.d.uid, "the grown group is not an update of the original")
+    assert(#(updated.c or {}) == #(first.c or {}) + 1, "the update does not carry the new member")
+    db = {}
+end
+
+return { check_beside = check_beside, check_update = check_update, check_cooldown = check_cooldown, check_spell = check_spell, check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
     check_candidate = check_candidate, check_paladin = check_paladin, nested_example = nested_example }

@@ -15,7 +15,7 @@ from pydantic_ai.providers.openrouter import OpenRouterProvider
 from .editing import Operation
 from .serialization import AuraError
 from .spells import family, find, named, typed_ids
-from .workspace import Input, Workspace
+from .workspace import Input, NodeView, Workspace
 
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
 # Conservative byte allowance for the bounded context, instructions, tool schemas and framing.
@@ -49,8 +49,8 @@ Ask buff/debuff or cooldown only when the request names the spell with neither;
 that question comes before any question about what happens when it ends.
 Recipe cooldown icons show the game's swipe and numbers and support only resize,
 set_screen_offset and set_cooldown_show; explain that glow, countdown text, red
-text, grey and caster options are not available for cooldowns. In edit mode direct
-the player to New aura to track another spell or cooldown. Clarification takes priority over matching defaults:
+text, grey and caster options are not available for cooldowns. For a single imported
+icon direct the player to New aura to track another spell or cooldown. Clarification takes priority over matching defaults:
 when asked for a Judgement debuff tracker on the target without an explicit caster
 (not a Judgement cooldown), ALWAYS use Ask
 to choose between your own and any Paladin's Judgements, even for an imported
@@ -99,8 +99,10 @@ proposal: track_spell or track_cooldown for the first aura if it differs, then o
 add_aura per further aura (up to five), optionally ending with one arrange. arrange
 lines up the group's direct icons as a row, column or grid (columns) with spacing
 in px. Ask before adding when the spell, unit, caster or aura-versus-cooldown is
-unclear, as for a single aura. In an imported group add_aura and arrange go in
-their own proposal, without edits to existing displays."""
+unclear, as for a single aura. Once the draft is a group, and in any imported group,
+never use track_spell or track_cooldown: add another aura with add_aura instead.
+In a group add_aura and arrange target root and go in their own proposal, without
+edits to existing displays."""
 
 
 class Ask(Input):
@@ -134,6 +136,24 @@ class Assistant(Protocol):
     async def respond(self, prompt: str) -> Result: ...
 
 
+# Bytes of JSON context. With instructions and tool schemas a turn stays far below MAX_INPUT.
+MAX_CONTEXT = 4400
+MAX_GROUP = 24
+
+
+def _compact(view: NodeView) -> dict[str, object]:
+    """A group member without empty fields; whole numbers without a decimal point."""
+    entry: dict[str, object] = {"id": view.id, "region": view.region, "depth": view.depth}
+    for key in ("width", "height", "x", "y"):
+        value = getattr(view, key)
+        if value is not None:
+            entry[key] = int(value) if value == int(value) else value
+    if view.summary:
+        entry["recipe"] = view.summary.recipe
+        entry["spell"] = view.summary.spell
+    return entry
+
+
 def context(state: Workspace, text: str) -> str:
     # Allowlist settings. Never include the original document, display name or offline chat.
     views = state.node_views()
@@ -142,12 +162,7 @@ def context(state: Workspace, text: str) -> str:
         settings = selected.model_dump(include=GEOMETRY) | {"region": selected.region}
     else:
         settings = state.summary().model_dump(include=SETTINGS)
-    group = [
-        view.model_dump(include=GEOMETRY | {"id", "region", "depth"})
-        | {"recipe": view.summary.recipe if view.summary else None}
-        | {"spell": view.summary.spell if view.summary else None}
-        for view in views
-    ]
+    group = [_compact(view) for view in views]
     history = [message.model_dump() for message in state.ai_history[-4:]]
     # Catalog matches for the player's own words, newest first. Keys come from pinned data.
     said = [text, *(m.text for m in reversed(state.ai_history) if m.role == "user")]
@@ -177,14 +192,14 @@ def context(state: Workspace, text: str) -> str:
             icon=settings,
         )
         if group:
-            fields["group"] = group if len(group) <= 12 else []
+            fields["group"] = group if len(group) <= MAX_GROUP else []
         if state.mode == "create" or views:
             fields["spells"] = candidates
         prompt = json.dumps(
             fields | dict(previous=history, request=text),
             ensure_ascii=False,
         )
-        if len(prompt.encode()) <= 2600:
+        if len(prompt.encode()) <= MAX_CONTEXT:
             return prompt
         if not history:
             raise AuraError("Shorten your request and try again.")

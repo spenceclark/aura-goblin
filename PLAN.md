@@ -370,8 +370,15 @@ model never supplies spell IDs.
   members since the start and each added display. Also: **Add to the current
   aura** in the spell picker and `arrange in a row/column/grid [N px]` locally.
   The Lua harness imports flat, nested and new groups with an added buff
-  (passing the Modern validation) and cooldown icon and a row layout, including
-  the update path. Qualification adds H01 (a two-icon row from one request) and
+  (passing the Modern validation) and cooldown icon and a row layout, imports a
+  grown tracker as an update onto the original (same group UID, one more
+  member) and reaches the import dialog for a new HUD beside an existing aura of
+  the same name (how the game resolves that name is for the game check).
+  Hardening: a copy and additions in either order summarise instead of failing,
+  the chat context lists up to 24 displays compactly (the add limit), adding and
+  arranging refuse subgroup targets, arranging refuses members with different
+  anchor points, and new HUDs never repeat a display name. The prompt tells the
+  model to use only `add_aura` once a draft is a group. Qualification adds H01 (a two-icon row from one request) and
   H02 (add a cooldown to the imported seal tracker). Open: the live run, an
   in-game check, removing a member, and a dynamic group option.
 - [ ] **Bars and text.**

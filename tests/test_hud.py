@@ -202,3 +202,80 @@ def test_picker_command_adds_to_the_current_aura():
     accept(state)
     state.turn(Turn(text="add id/1234321 as cooldown ready", turn_id="b", base_revision=1))
     assert "cooldown of Spell 1234321" in state.pending.changes[-1]
+
+
+@pytest.mark.parametrize("order", ["add-copy", "copy-add", "draft"])
+def test_copies_and_additions_mix_without_breaking_the_session(order):
+    from aura_goblin.editing import MakeCopy
+
+    if order == "draft":
+        state = Workspace.start(Start(mode="create", recipe="seal"))
+    else:
+        state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    steps = [
+        AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown"),
+        MakeCopy(op="make_copy"),
+    ]
+    if order == "copy-add":
+        steps.reverse()
+    for op in steps:
+        propose(state, op)
+        accept(state)
+    changes = state.view("s").changes
+    assert changes[0].startswith("Separate copy") and changes[1].startswith("1 added display")
+
+
+def test_large_huds_fit_the_chat_context_and_stop_at_the_limit():
+    import json
+
+    from aura_goblin import inference
+    from aura_goblin.hud import MAX_MEMBERS
+
+    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state.select("root")
+    while len(state.document().displays) < MAX_MEMBERS:
+        propose(state, AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown"))
+        accept(state)
+    with pytest.raises(AuraError, match="at most"):
+        state.propose(
+            Proposal(
+                base_revision=state.revision,
+                operations=(AddAura(op="add_aura", spell="paladin/Judgement"),),
+            )
+        )
+    text = (
+        "add my Blessing of Might, Blessing of Wisdom and Seal of Righteousness, then arrange them in a grid of four columns with six pixels between them please "
+        * 2
+    )
+    prompt = json.loads(inference.context(state, text[:300]))
+    assert len(prompt["group"]) == MAX_MEMBERS and len(prompt["spells"]) >= 3
+
+
+def test_structural_changes_refuse_subgroup_targets_and_mixed_anchors():
+    from pathlib import Path
+
+    paste = (Path(__file__).parents[1] / "examples" / "m0-nested.txt").read_text(encoding="ascii")
+    history = History.start(paste)
+    for target in ("node_3", "node_4"):
+        with pytest.raises(AuraError, match="top-level group"):
+            history.apply(
+                Proposal(
+                    base_revision=0,
+                    operations=(AddAura(op="add_aura", target=target, spell="paladin/Judgement"),),
+                )
+            )
+    tracker = decode(seal_tracker())
+    children = dict(tracker["c"])
+    children[2] = {**children[2], "selfPoint": "LEFT"}
+    from aura_goblin.codec import encode
+
+    mixed = History.start(encode({**tracker, "c": children}))
+    with pytest.raises(AuraError, match="anchor points"):
+        mixed.apply(Proposal(base_revision=0, operations=(Arrange(op="arrange", layout="row"),)))
+
+
+def test_a_new_hud_never_repeats_a_display_name():
+    state = Workspace.start(Start(mode="create", recipe="spell", spell="paladin/Blessing of Might"))
+    propose(state, AddAura(op="add_aura", spell="paladin/Blessing of Might", unit="target"))
+    names = [d.name for d in inspect(state.apply(state.proposal)).displays]
+    assert len(set(names)) == len(names)
