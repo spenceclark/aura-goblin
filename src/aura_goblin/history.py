@@ -10,13 +10,14 @@ from .editing import (
     Arrange,
     MakeCopy,
     Proposal,
+    Reorder,
     apply_icon,
     review,
     same_displays,
     validate_icon,
 )
 from .groups import apply_group, compare_nodes, is_group, resolve, validate_group
-from .hud import add_aura, added, arrange
+from .hud import add_aura, added, arrange, reorder, reordered
 from .serialization import AuraError
 
 
@@ -28,15 +29,19 @@ def validate_document(doc: Document) -> None:
 
 
 def apply(doc: Document, proposal: Proposal) -> Document:
-    structural = [op for op in proposal.operations if isinstance(op, AddAura | Arrange)]
+    structural = [op for op in proposal.operations if isinstance(op, AddAura | Arrange | Reorder)]
     if structural:
         # New icons in order, then at most one arrangement. A single icon may be edited
         # first (for example to switch the spell of a new draft) before it becomes a group.
-        edits = tuple(op for op in proposal.operations if not isinstance(op, AddAura | Arrange))
+        edits = tuple(
+            op for op in proposal.operations if not isinstance(op, AddAura | Arrange | Reorder)
+        )
         layouts = [op for op in structural if isinstance(op, Arrange)]
         if is_group(doc):
             root = doc.displays[0].name
             for op in structural:
+                if isinstance(op, Reorder):
+                    continue  # Its target is the member it moves, checked when it runs.
                 node = resolve(doc, op.target)
                 if node.position and (node.display.parent != root or node.display.region in GROUPS):
                     raise AuraError(
@@ -50,7 +55,12 @@ def apply(doc: Document, proposal: Proposal) -> Document:
         if edits:
             doc = apply_icon(doc, edits)
         for op in structural:
-            doc = add_aura(doc, op) if isinstance(op, AddAura) else arrange(doc, op)
+            if isinstance(op, AddAura):
+                doc = add_aura(doc, op)
+            elif isinstance(op, Reorder):
+                doc = reorder(doc, op)
+            else:
+                doc = arrange(doc, op)
         return doc
     if any(isinstance(op, MakeCopy) for op in proposal.operations):
         if len(proposal.operations) != 1:
@@ -74,6 +84,8 @@ def compare(before: Document, after: Document, *, undo: bool = False) -> tuple[s
         return grown
     if undo and added(after, before) is not None:
         return ("Took back the added display.",)
+    if (moved := reordered(before, after)) is not None:
+        return moved
     if not same_displays(before, after):
         restored = restore(before, after) if is_copy(before, after) else None
         if restored is None:
@@ -142,15 +154,20 @@ class History:
 
 
 def _copied_and_grown(before: Document, after: Document) -> tuple[str, ...] | None:
-    """A separate copy that also gained displays, in either order, summarised by count."""
-    if len(after.displays) <= len(before.displays):
+    """A separate copy that also gained or reordered displays, summarised by count."""
+    if len(after.displays) < len(before.displays) or not is_group(after):
         return None
     old = {d.uid for d in before.displays}
-    if old & {d.uid for d in after.displays}:
+    if None in old or old & {d.uid for d in after.displays}:
         return None
     count = len(after.displays) - len(before.displays) - (0 if is_group(before) else 1)
-    return (
+    copied = (
         "Separate copy: new names and UIDs for every display. Importing it keeps the original"
         " unchanged.",
+    )
+    if count <= 0:
+        return (*copied, "Display order: " + ", ".join(d.name for d in after.displays[1:]) + ".")
+    return (
+        *copied,
         f"{count} added display{'s' if count != 1 else ''}; select one to see its settings.",
     )

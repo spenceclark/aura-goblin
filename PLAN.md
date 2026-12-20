@@ -400,7 +400,14 @@ model never supplies spell IDs.
   "When I can cast it again"). An answer runs a local command that builds the
   whole icon (adding to a group when the request was to add), so there is no
   follow-up question about casters and no model call. Typing an answer label
-  does the same. Live: 22 turns plus the local answer pass, USD 0.0018. Live run: 22 turns passed, 97,996
+  does the same. Live: 22 turns plus the local answer pass, USD 0.0018.
+  Spencer asked to move Holy Strike to the start of his group; the model said it
+  could not. `reorder` moves a member to a place in the order (1 is first) and
+  members trade screen places with the order, so a row keeps its shape. Flat
+  groups only: nested (2000) exports always hold subgroups and are refused.
+  Locally: "move it to the start/end/position N" on the selected display. The
+  Lua harness imports reordered flat and new groups. H04 is his request: all
+  23 live turns passed first time, 108,685 tokens, USD 0.0020. Live run: 22 turns passed, 97,996
   tokens, USD 0.0017. A03.2 failed twice before that pass (a model proposal
   that differed from the approved edit), unrelated to clarify; watch it.
   Live run: all 22 turns, 98,758 tokens, USD 0.0019; about USD 0.006 today.

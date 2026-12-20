@@ -27,6 +27,7 @@ from aura_goblin.editing import (
     MakeCopy,
     Offset,
     Proposal,
+    Reorder,
     Resize,
     Visibility,
     WarningColor,
@@ -348,6 +349,7 @@ def main() -> None:
     print("Verified cooldown icons import unchanged with the reference cooldown trigger")
     buff = AddAura(op="add_aura", spell="paladin/Blessing of Might")
     cooldown = AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown", show="ready")
+    reordered = 0
     for paste in (
         seal_tracker(),
         (EXAMPLES / "m0-nested.txt").read_text(encoding="ascii").strip(),
@@ -376,6 +378,21 @@ def main() -> None:
             row["triggers"][1]["trigger"]["spellName"],
             "showOnReady",
         )
+        last = nodes(grown)[-1].id
+        try:
+            moved = history.apply(
+                Proposal(
+                    base_revision=3,
+                    operations=(Reorder(op="reorder", target=last, position=1),),
+                )
+            ).current
+        except AuraError as error:
+            if "without subgroups" not in str(error):
+                raise
+            moved = None
+        if moved is not None:
+            harness.check_import(moved.paste)
+            reordered += 1
         if not is_group(History.start(paste).current):
             taken = next(d.name for d in grown.displays if d.name.startswith("Blessing of Might"))
             harness.check_beside(grown.paste, taken)
@@ -384,6 +401,7 @@ def main() -> None:
     harness.check_update(tracker, once.current.paste)
     print("Verified added buff and cooldown icons and a row layout in flat, nested and new groups")
     print("Verified a grown group imports as an update, and a new HUD beside a same-named aura")
+    print(f"Verified {reordered} reordered groups import (groups with subgroups are refused)")
     print("Verified a WeakAuras group converts with approved omissions and valid Modern icons")
     print("Verified a ForeverAuras group keeps, rebuilds and omits displays in one copy")
     for row in cases():

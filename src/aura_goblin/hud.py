@@ -11,7 +11,7 @@ from .codec import ALPHABET, encode
 from .compatibility import PACK
 from .cooldowns import cooldown_icon
 from .document import Document, inspect
-from .editing import AddAura, Arrange, as_table, aura_layout, recipe_of
+from .editing import AddAura, Arrange, Reorder, as_table, aura_layout, recipe_of
 from .groups import SIZED, Node, is_group, node_changes, nodes, validate_group
 from .serialization import AuraError, MutableTable, Table, Value, equal
 from .spells import resolve as resolve_spell
@@ -188,6 +188,73 @@ def arrange(doc: Document, op: Arrange) -> Document:
         ):
             raise AuraError("A display outside the arrangement changed unexpectedly.")
     return result
+
+
+def reorder(doc: Document, op: Reorder) -> Document:
+    validate_group(doc)
+    members = _members(doc)
+    if len(members) != len(doc.displays) - 1:
+        # Nested (2000) exports always hold subgroups, so only flat groups reach this point.
+        raise AuraError("Reordering works in groups without subgroups.")
+    moving = next((node for node in members if node.id == op.target), None)
+    if moving is None:
+        raise AuraError("Select a display in the group to move it.")
+    order = [node for node in members if node is not moving]
+    order.insert(min(op.position, len(members)) - 1, moving)
+    if order == members:
+        raise AuraError(f"{moving.label} is already in that place.")
+    # Screen places stay in order, so the moved display takes its new slot's place.
+    places = [(node.data.get("xOffset"), node.data.get("yOffset")) for node in members]
+    root = dict(as_table(doc.original["d"]))
+    children: MutableTable = {}
+    for index, node in enumerate(order, start=1):
+        row = dict(node.data)
+        x, y = places[index - 1]
+        if x is not None and y is not None:
+            row["xOffset"], row["yOffset"] = x, y
+        children[index] = row
+    result = inspect(encode({**doc.original, "d": root, "c": children}))
+    validate_group(result)
+    if sorted(d.name for d in result.displays) != sorted(d.name for d in doc.displays):
+        raise AuraError("The group structure changed unexpectedly.")
+    old = {node.display.name: node.data for node in members}
+    for node in nodes(result)[1:]:
+        rest = ("xOffset", "yOffset")
+        if not equal(
+            {k: v for k, v in old[node.display.name].items() if k not in rest},
+            {k: v for k, v in node.data.items() if k not in rest},
+        ):
+            raise AuraError("A display changed unexpectedly while reordering.")
+    return result
+
+
+def reordered(before: Document, after: Document) -> tuple[str, ...] | None:
+    """Describe a group whose members changed order, and any added since, by name."""
+    if not is_group(after):
+        return None
+    new = [d.uid or d.name for d in after.displays[1:]]
+    prefix: list[str] = []
+    if is_group(before):
+        if before.displays[0].uid != after.displays[0].uid:
+            return None
+        old = [d.uid or d.name for d in before.displays[1:]]
+        if not set(old) <= set(new) or [u for u in new if u in old] == old:
+            return None
+    else:
+        # A new draft that became a group, then had its members reordered.
+        old = [before.displays[0].uid or before.displays[0].name]
+        if old[0] not in new or new[0] == old[0]:
+            return None
+        prefix = ["Started a new group with the icon."]
+    lines = prefix + [
+        "Display order: "
+        + ", ".join(d.name for d in after.displays[1:])
+        + ". Moved displays take the screen place of their new slot."
+    ]
+    for node in nodes(after)[1:]:
+        if (node.display.uid or node.display.name) not in old:
+            lines.append(f"Added {node.display.name}: {_describe(node.data)}")
+    return tuple(lines)
 
 
 def added(before: Document, after: Document) -> tuple[str, ...] | None:

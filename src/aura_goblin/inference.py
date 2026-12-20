@@ -107,7 +107,11 @@ unclear, as for a single aura, except caster: an added debuff on the target is t
 player's own (caster mine) unless they say any or others. Once the draft is a group, and in any imported group,
 never use track_spell or track_cooldown: add another aura with add_aura instead.
 In a group add_aura and arrange target root and go in their own proposal, without
-edits to existing displays."""
+edits to existing displays. To move a display to another place in the group (first,
+last, before or after another), propose reorder with target its group id and position
+(1 is first, counting the group's members in order); moved displays take the screen
+place of their new slot, so a row keeps its shape. It may follow add_aura and come
+before arrange."""
 
 
 class Ask(Input):

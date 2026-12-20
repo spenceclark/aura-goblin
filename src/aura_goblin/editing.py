@@ -124,6 +124,16 @@ class Arrange(_Operation):
     columns: int = Field(default=3, ge=2, le=12)
 
 
+class Reorder(_Operation):
+    """Move the target member to another place in the group's order (1 is first).
+
+    Members trade screen places with the order, so a row or column keeps its shape.
+    """
+
+    op: Literal["reorder"]
+    position: int = Field(ge=1, le=24)
+
+
 class MakeCopy(_Operation):
     """Fresh names and UIDs for every display, so the import sits beside the original."""
 
@@ -143,6 +153,7 @@ type Operation = Annotated[
     | CooldownShow
     | AddAura
     | Arrange
+    | Reorder
     | MakeCopy,
     Field(discriminator="op"),
 ]

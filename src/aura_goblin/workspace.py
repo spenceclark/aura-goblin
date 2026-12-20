@@ -25,6 +25,7 @@ from .editing import (
     Offset,
     Operation,
     Proposal,
+    Reorder,
     Resize,
     TrackCooldown,
     TrackSpell,
@@ -270,6 +271,23 @@ def interpret(text: str, target: str = "root") -> list[Operation]:
                     target=target,
                     layout=match[1],  # type: ignore[arg-type]
                     spacing=int(match[2]) if match[2] else 4,
+                )
+            )
+        elif match := re.fullmatch(
+            r"move (?:it|this(?: one)?|this icon|the icon)? ?to (?:the )?"
+            r"(start|front|first|beginning|end|back|last|position (\d{1,2}))(?: of the group)?",
+            phrase,
+        ):
+            place = match[1]
+            operations.append(
+                Reorder(
+                    op="reorder",
+                    target=target,
+                    position=int(match[2])
+                    if match[2]
+                    else 1
+                    if place in ("start", "front", "first", "beginning")
+                    else 24,
                 )
             )
         elif phrase in ("make a copy", "copy", "separate copy", "make a separate copy"):

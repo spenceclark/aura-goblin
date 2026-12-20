@@ -300,3 +300,56 @@ def test_judgement_debuffs_use_the_tested_judgement_tracker():
     )
     icon = decode(draft.apply(draft.proposal))["d"]
     assert recipe_of(icon) == "judgement" and icon["width"] == 48
+
+
+def test_moving_an_icon_to_the_start_keeps_the_row_shape():
+    from aura_goblin.editing import Reorder
+
+    state = Workspace.start(Start(mode="create", recipe="seal"))
+    propose(
+        state,
+        AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown"),
+        AddAura(op="add_aura", spell="paladin/Holy Strike", kind="cooldown"),
+    )
+    accept(state)
+    before = state.document()
+    names = [d.name for d in before.displays[1:]]
+    places = [(r["xOffset"], r["yOffset"]) for r in before.original["c"].values()]
+    changes = propose(state, Reorder(op="reorder", target="node_4", position=1))
+    assert changes[0].startswith("Display order: " + names[2])
+    accept(state)
+    after = state.document()
+    assert [d.name for d in after.displays[1:]] == [names[2], names[0], names[1]]
+    assert [(r["xOffset"], r["yOffset"]) for r in after.original["c"].values()] == places
+    assert state.view("s").changes[1].startswith("Display order:")
+    from aura_goblin.workspace import Navigate
+
+    state.navigate(Navigate(direction="undo", base_revision=state.revision))
+    assert [d.name for d in state.document().displays[1:]] == names
+
+
+def test_moving_works_in_flat_imports_and_locally_and_refuses_subgroups():
+
+    history = History.start(seal_tracker())
+    from aura_goblin.editing import Reorder
+
+    moved = history.apply(
+        Proposal(base_revision=0, operations=(Reorder(op="reorder", target="node_3", position=1),))
+    )
+    rows = moved.current.original["c"]
+    assert [rows[1]["id"], rows[2]["id"]] == [
+        history.current.original["c"][2]["id"],
+        history.current.original["c"][1]["id"],
+    ]
+    with pytest.raises(AuraError, match="already in that place"):
+        history.apply(
+            Proposal(
+                base_revision=0, operations=(Reorder(op="reorder", target="node_2", position=1),)
+            )
+        )
+
+    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state.turn(
+        Turn(text="move it to the start", turn_id="1", base_revision=0, selected_node="node_3")
+    )
+    assert state.pending and state.pending.changes[0].startswith("Display order:")
