@@ -311,7 +311,7 @@ model never supplies spell IDs.
   edit like recipes. Spell names in summaries come from the catalog, never the
   imported name. The Lua harness validates ranked, single-rank and exact-ID icons
   on both units, before and after import. The prompt names spell icons and lets
-  them set the caster on either unit, so the qualification must run again.
+  them set the caster on either unit; the 2026-12-20 qualification covers it.
   Open: the in-game check.
 - [ ] **Describe a new aura in chat.** In a new draft the model sees catalog
   spells whose names (or a distinctive word of them) appear in the player's
@@ -319,8 +319,9 @@ model never supplies spell IDs.
   those keys, the unit and the caster; the server builds the icon from the
   pinned IDs and keeps the other settings. It asks when no spell or several
   match. Edit mode refuses `track_spell`. Qualification adds C01.1 (Blessing of
-  Might from any Paladin, from a plain description). Open: the live run and an
-  in-game check.
+  Might from any Paladin, from a plain description). Live run on 2026-12-20:
+  all 12 turns passed first time with prompt 3537129fa172, 36,833 tokens and
+  USD 0.00069. Open: an in-game check of chat-built icons.
 - [ ] **Cooldown icons** for your own spells.
 - [ ] **Bars and text.**
 
