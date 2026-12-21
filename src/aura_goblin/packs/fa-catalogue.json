@@ -527,7 +527,7 @@
       "source": "Types"
     }
   },
-  "id": "fa-1.4.73-catalogue-108a7dad6d49",
+  "id": "fa-1.4.73-catalogue-d33ecb621591",
   "load": [
     {
       "events": [
@@ -665,12 +665,16 @@
     },
     {
       "enable": true,
+      "field": "use_class_and_spec",
       "hidden": false,
+      "key": "class",
+      "label": "Player Class",
       "line": 1715,
       "name": "class_and_spec",
       "source": "Prototypes",
       "type": "multiselect",
-      "values": "spec_types_all"
+      "values": "spec_types_all",
+      "writable": true
     },
     {
       "line": 1729,

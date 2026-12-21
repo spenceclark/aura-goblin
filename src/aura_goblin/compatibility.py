@@ -7,9 +7,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .validation import Digest
+from .class_load import ClassToken
+from .validation import Digest, DisplayName, SpellKey
 
-type Recipe = Literal["druid", "seal", "moonfire", "judgement", "spell", "cooldown"]
+type Recipe = str  # Starter identifiers are looked up in the pinned pack.
+type DisplayKind = Literal["spell", "rank", "effect", "cooldown"]
 
 
 class Record(BaseModel):
@@ -26,12 +28,37 @@ class Rule(Record):
     guidance: str
 
 
-class Template(Record):
-    name: str
-    player_class: Literal["DRUID", "PALADIN"]
+class AuraScope(Record):
     unit: Literal["player", "target"]
     filter: Literal["HELPFUL", "HARMFUL"]
+
+
+class EffectGroup(AuraScope):
+    names: dict[DisplayName, tuple[int, ...]] = Field(min_length=1, max_length=64)
+
+
+class Template(AuraScope):
+    name: DisplayName
+    player_class: ClassToken | None
+    spell: SpellKey | None
+    families: tuple[SpellKey, ...] = Field(max_length=64)
+    own_only: bool
     fixture: str
+
+
+class Member(Record):
+    preset: Recipe
+    name: DisplayName
+    y: int
+    own_only: bool
+    max_icons: int = Field(ge=1, le=64)
+
+
+class Group(Record):
+    name: DisplayName
+    x: int
+    y: int
+    members: tuple[Member, ...] = Field(min_length=1)
 
 
 class Pack(Record):
@@ -46,10 +73,11 @@ class Pack(Record):
     transmissions: tuple[int, ...]
     sources: dict[str, Source]
     rules: dict[str, Rule]
+    default_preset: Recipe
     templates: dict[Recipe, Template]
-    ranks: dict[str, tuple[int, ...]]
-    seal_seeds: dict[str, int]
-    judgements: dict[str, tuple[int, ...]]
+    groups: dict[str, Group]
+    rank_seeds: dict[SpellKey, int]
+    effects: dict[SpellKey, EffectGroup]
     icon_defaults: dict[str, bool]
     evidence: tuple[str, ...]
 

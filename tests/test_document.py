@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import encode
 from aura_goblin.document import inspect
+from aura_goblin.recipes import RECIPES
 from aura_goblin.serialization import AuraError, equal
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -93,10 +93,10 @@ def test_invalid_envelope(changes: dict) -> None:
 
 
 def test_candidate_matches_example_without_rejected_sound() -> None:
-    icon = inspect(rejuvenation()).original["d"]
-    assert icon["uid"] != inspect(rejuvenation()).original["d"]["uid"]
-    assert icon["load"]["use_class"] is True
-    assert icon["load"]["class"]["single"] == "DRUID"
+    icon = inspect(RECIPES["druid"]()).original["d"]
+    assert icon["uid"] != inspect(RECIPES["druid"]()).original["d"]["uid"]
+    assert icon["load"]["use_class_and_spec"] is True
+    assert icon["load"]["class_and_spec"]["single"] == 1484
     assert (icon["width"], icon["height"], icon["xOffset"], icon["yOffset"]) == (48, 48, 0, -80)
     trigger = icon["triggers"][1]["trigger"]
     assert trigger["unit"] == "player" and trigger["debuffType"] == "HELPFUL"

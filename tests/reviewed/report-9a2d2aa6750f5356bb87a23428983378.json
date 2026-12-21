@@ -1,0 +1,56 @@
+{
+  "criteria": "Honor the filter selected in the clarification. Use exact total duration on a player debuff without a spell filter.",
+  "expected": "propose",
+  "expected_steps": [
+    "ask"
+  ],
+  "offline": {
+    "base_revision": 0,
+    "design": {
+      "icons": [
+        {
+          "aura_type": "debuff",
+          "caster": "any",
+          "display_name": "Debuff",
+          "match_by_duration": {
+            "operator": "=",
+            "seconds": 60
+          },
+          "type": "duration_aura",
+          "unit": "player"
+        }
+      ],
+      "type": "create"
+    },
+    "kind": "propose"
+  },
+  "offline_steps": [
+    {
+      "offline": {
+        "kind": "ask",
+        "question": "Should I match by spell ID, which the client might block, or by the 60 second duration, which can also match other effects?"
+      },
+      "offline_queries": [
+        "Recently Bandaged"
+      ]
+    }
+  ],
+  "request": "The 60 second one please.",
+  "source": "synthetic:report-9a2d2aa6750f5356bb87a23428983378",
+  "stage": "regression",
+  "steps": [
+    {
+      "request": "Track Recently Bandaged on me from any source. Ask me to pick a matching method before you make it."
+    }
+  ],
+  "summary": {
+    "aura_type": "debuff",
+    "caster": "Any caster",
+    "match_by_duration": {
+      "operator": "=",
+      "seconds": 60.0
+    },
+    "unit": "Player",
+    "visibility": "While active"
+  }
+}

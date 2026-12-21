@@ -35,8 +35,8 @@ Describe the expected behavior in criteria and supply an ideal synthetic offline
 request. For a follow-up, include each relevant earlier user request and reply together in steps. Keep the final request dependent on that dialogue. History can have gaps.
 The starter precedes all steps. Revision starts at 0 and increases with the starter and each
 accepted proposal. For recall questions check short literal facts using answer_contains.
-Use offline_queries for game names
-needed by discovery. When intent or context cannot be recovered, return a skip instead of guessing."""
+Use typed search_game queries in offline_queries when the response needs catalogue discovery.
+When intent or context cannot be recovered, return a skip instead of guessing."""
 
 
 class DraftStep(Step, Script):
@@ -66,11 +66,14 @@ def checks(icon):
         key: summary[key]
         for key in (
             "recipe",
+            "spells",
+            "effect",
             "aura_type",
             "spell",
             "match_by_duration",
             "aura_filters",
             "inventory_count",
+            "player_class",
             "load",
             "display",
             "show",

@@ -7,8 +7,8 @@ from pydantic import ValidationError
 
 from aura_goblin import inference as ai
 from aura_goblin.codec import decode
-from aura_goblin.editing import effects, recipe_of, timer_label, visibility
-from aura_goblin.paladin import seal_icon, seal_tracker
+from aura_goblin.editing import effects, timer_label, trigger_kind, visibility
+from aura_goblin.recipes import RECIPES, group_preset
 from aura_goblin.serialization import AuraError
 from aura_goblin.workspace import Decision, Message, Navigate, Start, Turn, Workspace
 
@@ -71,7 +71,7 @@ def test_choice_keeps_every_setting_through_reload_without_parsing_question_or_l
         restored.turn(Turn(text=choice, turn_id="1", base_revision=0))
         assert not restored.choices and restored.revision == 0
         icon = approve(restored)["d"]
-        assert icon["width"] == icon["height"] == 64 and recipe_of(icon) == kind
+        assert icon["width"] == icon["height"] == 64 and trigger_kind(icon) == kind
 
 
 def test_no_language_override_on_a_model_proposal():
@@ -86,7 +86,9 @@ def test_no_language_override_on_a_model_proposal():
 @pytest.mark.parametrize("action", ["create", "extend"])
 def test_spell_must_come_from_the_offered_context(key, as_choice, action):
     state = (
-        fresh() if action == "create" else Workspace.start(Start(mode="edit", paste=seal_tracker()))
+        fresh()
+        if action == "create"
+        else Workspace.start(Start(mode="edit", paste=group_preset("paladin")))
     )
     prompt = ai.context(state, "Show Corruption on my target")
     reply = propose(type=action, icons=[CORRUPTION, READY | dict(spell=key)])
@@ -127,10 +129,12 @@ def test_group_design_is_one_reviewable_undoable_revision():
     assert (hud["d"]["xOffset"], hud["d"]["yOffset"]) == (20, -80)
     rows = hud["c"]
     assert len(rows) == 4 and effects(rows[1]) == (7, None) and rows[1]["width"] == 64
-    assert recipe_of(rows[2]) == "cooldown" and rows[2]["width"] == 32
+    assert trigger_kind(rows[2]) == "cooldown" and rows[2]["width"] == 32
     assert rows[3]["height"] == 50 and visibility(rows[3]) == "always"
     assert effects(rows[3]) == (9, 2) and timer_label(rows[3]) == "22 px"
-    assert effects(rows[4]) == (3, None) and (rows[4]["xOffset"], rows[4]["yOffset"]) == (72, -72)
+    # Both rows start at x=-32. The second row starts 8 px below the first.
+    assert (rows[3]["xOffset"], rows[3]["yOffset"]) == (-6, -65)
+    assert effects(rows[4]) == (3, None) and (rows[4]["xOffset"], rows[4]["yOffset"]) == (52, -65)
     restored.navigate(Navigate(direction="undo", base_revision=1))
     assert restored.empty
 
@@ -150,7 +154,7 @@ def test_invalid_later_member_aborts_entire_design():
 
 
 def test_context_describes_text_and_import_capabilities():
-    state = Workspace.start(Start(mode="edit", paste=seal_icon()))
+    state = Workspace.start(Start(mode="edit", paste=RECIPES["seal"]()))
     prompt = ai.context(state, "Hide label")
     data = json.loads(prompt)
     assert data["icon"]["label"] and data["icon"]["name"]
@@ -178,7 +182,7 @@ def test_untrusted_payloads_blocked_before_inference(text):
 
 
 def test_import_rejects_replacement_even_with_a_well_formed_design():
-    state = Workspace.start(Start(mode="edit", paste=seal_icon()))
+    state = Workspace.start(Start(mode="edit", paste=RECIPES["seal"]()))
     with pytest.raises(AuraError, check=lambda error: "unavailable" in str(error)):
         ai.handle_reply(
             state, ai.context(state, "Corruption"), propose(type="create", icons=[CORRUPTION])
@@ -187,7 +191,7 @@ def test_import_rejects_replacement_even_with_a_well_formed_design():
 
 
 def test_inapplicable_setting_cannot_be_silently_dropped_from_edit():
-    state = Workspace.start(Start(mode="edit", paste=seal_icon()))
+    state = Workspace.start(Start(mode="edit", paste=RECIPES["seal"]()))
     reply = propose(type="edit", target="root", size=dict(width=32, height=32), show="ready")
     with pytest.raises(AuraError):
         ai.handle_reply(state, ai.context(state, "Change size and readiness"), reply)

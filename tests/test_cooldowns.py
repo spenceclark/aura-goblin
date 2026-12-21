@@ -10,7 +10,7 @@ from aura_goblin.editing import (
     Resize,
     TrackCooldown,
     TrackSpell,
-    recipe_of,
+    trigger_kind,
 )
 from aura_goblin.recipes import RECIPES
 from aura_goblin.serialization import AuraError
@@ -39,7 +39,7 @@ def test_optional_recipes_can_switch_to_the_lowest_rank_cooldown():
         trigger = icon["triggers"][1]["trigger"]
         assert trigger["spellName"] == min(by_key()["paladin/Judgement"].ids)
         assert trigger["genericShowOn"] == "showOnCooldown" and "use_exact_spellName" not in trigger
-        assert icon["width"] == 40 and icon["load"]["class"]["single"] == "PALADIN"
+        assert icon["width"] == 40 and icon["load"]["class_and_spec"]["single"] == 1486
         summary = summarize(icon, None)
         assert (summary.recipe, summary.spell, summary.visibility) == (
             "cooldown",
@@ -58,7 +58,7 @@ def test_cooldown_icons_edit_size_position_and_when_to_show_only():
     changes, icon = propose(state, CooldownShow(op="set_cooldown_show", show="ready"))
     assert changes == ("Shows: When ready.",)
     assert icon["triggers"][1]["trigger"]["genericShowOn"] == "showOnReady"
-    assert summarize(icon, None).spell == "Spell 1234321" and "class" not in icon["load"]
+    assert summarize(icon, None).spell == "Spell 1234321" and "class_and_spec" not in icon["load"]
     with pytest.raises(AuraError, check=lambda error: "Cooldown icons support" in str(error)):
         state.propose(
             Proposal(base_revision=1, operations=(Glow(op="set_expiry_glow", below_seconds=3),))
@@ -85,7 +85,7 @@ def test_cooldowns_are_refused_outside_new_drafts_and_unknown_fields_block_edits
             )
         )
     icon = thaw(decode(cooldown_icon("Shield", "PRIEST", (17,)))["d"])
-    assert recipe_of(icon) == "cooldown"
+    assert trigger_kind(icon) == "cooldown"
     for change in (
         {"use_exact_spellName": True},
         {"spellName": "Power Word: Shield"},
@@ -99,10 +99,12 @@ def test_cooldowns_are_refused_outside_new_drafts_and_unknown_fields_block_edits
             },
         }
         with pytest.raises(AuraError):
-            recipe_of(bad)
+            trigger_kind(bad)
     extra = {**icon, "subRegions": {1: {"type": "subbackground"}, 2: {"type": "subborder"}}}
+    assert trigger_kind(extra) == "cooldown"
+    extra["subRegions"][2]["unreviewed"] = True
     with pytest.raises(AuraError):
-        recipe_of(extra)
+        trigger_kind(extra)
     # Imported cooldown icons edit like created ones.
     edit = Workspace.start(
         Start(
@@ -161,24 +163,24 @@ def test_class_less_icons_accept_the_empty_choices_the_game_adds_on_export():
         icon = thaw(decode(paste)["d"])
         assert icon["load"] == {}
         exported = {**icon, "load": game}
-        assert recipe_of(exported) in ("cooldown", "spell")
+        assert trigger_kind(exported) in ("cooldown", "spell")
         with pytest.raises(AuraError):
-            recipe_of({**icon, "load": {**game, "class": {"multi": {"PRIEST": True}}}})
+            trigger_kind({**icon, "load": {**game, "class": {"multi": {"PRIEST": True}}}})
         with pytest.raises(AuraError):
-            recipe_of({**icon, "load": {**game, "use_class": False}})
+            trigger_kind({**icon, "load": {**game, "use_class": False}})
 
 
-def test_partial_matches_are_marked_for_the_model():
+def test_partial_words_do_not_inject_unrelated_spell_candidates():
     import json
 
     from aura_goblin import inference
 
     state = Workspace.start(Start(mode="create"))
-    # Shadowfang is an actual client item. Exercise the fallback with a fictional name.
+    # A single word in a fictional item name is insufficient evidence of a spell.
     spells = json.loads(inference.context(state, "Show my Thimblesocks Blade trinket proc on me."))[
         "spells"
     ]
-    assert spells == [{"key": "rogue/Blade Flurry", "class": "ROGUE", "ranks": 1, "partial": True}]
+    assert not spells
     spells = json.loads(inference.context(state, "Track Fortitude, or spell 1234321"))["spells"]
     assert spells == [{"key": "id/1234321", "player_supplied": True}]
 
@@ -203,8 +205,9 @@ def test_clarification_buttons_require_identified_sources():
         ),
     )
     reply = ai.Ask(question=question, choices=[suggestion, other])
-    ai.handle_reply(state, ai.context(state, "Show my Thimblesocks Blade proc"), reply)
-    assert state.messages[-1].text == question and not state.choices and not state.pending
+    with pytest.raises(AuraError, match="offered"):
+        ai.handle_reply(state, ai.context(state, "Show my Thimblesocks Blade proc"), reply)
+    assert not state.choices and not state.pending
     ai.handle_reply(
         state, ai.context(state, "Blade Flurry"), ai.Ask(question=question, choices=[suggestion])
     )

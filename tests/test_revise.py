@@ -82,6 +82,44 @@ def test_four_item_imports(prefix, ids):
     verify(decode(path.read_text().strip()), ids + [STONE])
 
 
+def test_potion_swap_and_player_class_in_one_revision(pytestconfig):
+    state = initial()
+    before = state.export_paste()
+    request = 'Use "Superior Healing Potion" and "Greater Mana Potion" and only enable this HUD for Paladins.'
+    prompt = ai.context(state, request)
+    if pytestconfig.getoption("--m1-live"):
+        agent = ai.configured()
+        assert agent
+        result = asyncio.run(agent.respond(prompt))
+        reply, hits = result.reply, result.hits
+    else:
+        changes = revise(UPDATED[:2])["edits"] + [dict(type="edit", target="node_4")]
+        design = dict(
+            type="revise", edits=[{**edit, "load": {"class": "PALADIN"}} for edit in changes]
+        )
+        reply = ai.Propose.model_validate(dict(base_revision=state.revision, design=design))
+        hits = ()
+    assert isinstance(reply, ai.Propose), reply
+    ai.handle_reply(state, prompt, reply, hits)
+    assert state.pending and state.export_paste() == before
+    assert "PALADIN" in " ".join(state.pending.changes)
+    saved = accept(state)
+    verify(saved, [*UPDATED[:2], ORIGINAL[2]])
+    for i, row in saved["c"].items():
+        assert row["uid"] == decode(before)["c"][i]["uid"]
+        assert row["load"] == {
+            "use_class_and_spec": True,
+            "class_and_spec": {"single": 1486, "multi": {}},
+        }
+    reopened = Workspace.start(Start(mode="edit", paste=state.export_paste()))
+    reopened.select("node_2")
+    context = json.loads(ai.context(reopened, "Which classes can use this?"))
+    for member in [context["icon"], *context["group"][1:]]:
+        assert member["load"] == {"class": "PALADIN"}
+    state.navigate(Navigate(base_revision=state.revision, direction="undo"))
+    assert state.export_paste() == before
+
+
 def test_whole_item_names_and_explicit_spells_remain_distinct():
     state = initial()
     data = json.loads(ai.context(state, APPEND))

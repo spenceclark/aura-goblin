@@ -4,7 +4,6 @@ import pytest
 from pydantic import ValidationError
 
 from aura_goblin import cooldowns
-from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode, encode
 from aura_goblin.cooldowns import Activation, EquipmentSlot, Item, ItemCount, ItemEquipped
 from aura_goblin.editing import (
@@ -20,6 +19,7 @@ from aura_goblin.editing import (
     check_icon_edit,
     trigger_of,
 )
+from aura_goblin.recipes import RECIPES
 from aura_goblin.regions import Bar, Text
 from aura_goblin.serialization import AuraError, equal
 from aura_goblin.workspace import Decision, Navigate, Start, Workspace
@@ -192,7 +192,7 @@ def test_only_selected_group_display_changes_without_renames(display):
 
 
 @pytest.mark.parametrize(
-    "paste", [rejuvenation(), cooldowns.cooldown_icon("Judgement", "PALADIN", (20271,))]
+    "paste", [RECIPES["druid"](), cooldowns.cooldown_icon("Judgement", "PALADIN", (20271,))]
 )
 def test_only_existing_item_timers_can_be_retargeted(paste):
     state = Workspace.start(Start(mode="edit", paste=paste))

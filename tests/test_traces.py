@@ -85,10 +85,13 @@ def test_local_launcher_traces_by_default_only_with_key(tmp_path, monkeypatch, k
     monkeypatch.setattr(sys, "argv", ["editor", "--no-tracing"] if disabled else ["editor"])
     server = Mock()
     monkeypatch.setattr(serve_monitored.uvicorn, "run", server)
+    promotions = Mock()
+    monkeypatch.setattr(serve_monitored, "start_promotions", promotions)
     serve_monitored.main()
     assert server.call_args.kwargs["host"] == "127.0.0.1"
     assert server.call_args.kwargs["proxy_headers"] is False
     enabled = key and not disabled
+    assert promotions.call_count == int(enabled)
     assert monitoring.destination() == ((monitoring.EU, "AuraGoblin") if enabled else None)
     with TestClient(server.call_args.args[0]) as editor:
         view = editor.post("/sessions", json={"mode": "create"}).json()

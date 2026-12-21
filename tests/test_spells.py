@@ -5,7 +5,7 @@ from aura_goblin.api import create_app
 from aura_goblin.codec import decode
 from aura_goblin.conversion import assess, convert
 from aura_goblin.document import inspect
-from aura_goblin.editing import Caster, Glow, Proposal, Resize, Visibility, recipe_of
+from aura_goblin.editing import Caster, Glow, Proposal, Resize, Visibility, trigger_kind
 from aura_goblin.history import History
 from aura_goblin.serialization import AuraError
 from aura_goblin.spells import by_key, catalog, family, spell_icon
@@ -39,10 +39,10 @@ def test_spell_icon_tracks_every_rank_and_is_editable():
         by_key()["paladin/Blessing of Might"].ids
     )
     assert trigger["unit"] == "player" and "nativeFilters" not in trigger
-    assert icon["load"]["class"]["single"] == "PALADIN" and icon["id"].startswith(
+    assert icon["load"]["class_and_spec"]["single"] == 1486 and icon["id"].startswith(
         "Blessing of Might"
     )
-    assert recipe_of(icon) == "spell"
+    assert trigger_kind(icon) == "spell"
     history = History.start(paste).apply(
         Proposal(
             base_revision=0,
@@ -64,15 +64,19 @@ def test_spell_icon_tracks_every_rank_and_is_editable():
 def test_exact_spell_id_icon_has_no_class_and_names_itself_safely():
     icon = icon_of(spell_icon(None, 1234321, target=True, own_only=True))
     assert icon["id"] == "Spell 1234321" and icon["load"] == {}
-    assert recipe_of(icon) == "spell"
+    assert trigger_kind(icon) == "spell"
     assert "spell 1234321 on your target (your casts only)" in summarize(icon, None).description
 
 
-def test_the_four_recipes_still_match_first():
+def test_starter_identity_does_not_control_the_trigger_kind():
     from aura_goblin.recipes import RECIPES
 
-    for recipe, make in RECIPES.items():
-        assert recipe_of(icon_of(make())) == recipe
+    assert {name: trigger_kind(icon_of(make())) for name, make in RECIPES.items()} == {
+        "druid": "spell",
+        "moonfire": "spell",
+        "seal": "rank",
+        "judgement": "effect",
+    }
 
 
 @pytest.mark.parametrize(
@@ -92,7 +96,7 @@ def test_unknown_layouts_are_still_refused():
     icon = dict(icon_of(spell_icon(None, 774, target=False, own_only=False)))
     icon["load"] = {"use_class": True, "class": {"single": "DEATHKNIGHT", "multi": {}}}
     with pytest.raises(AuraError):
-        recipe_of(icon)
+        trigger_kind(icon)
 
 
 def test_converted_icons_are_now_fully_editable():
@@ -152,7 +156,7 @@ def test_chat_can_point_a_new_draft_at_a_catalog_spell():
     state.propose(Proposal(base_revision=0, operations=(op,)))
     assert state.empty and state.pending and "Blessing of Might" in state.pending.changes[0]
     icon = decode(state.apply(state.proposal))["d"]
-    assert icon["id"] == "Blessing of Might" and icon["load"]["class"]["single"] == "PALADIN"
+    assert icon["id"] == "Blessing of Might" and icon["load"]["class_and_spec"]["single"] == 1486
     assert icon["width"] == 48 and icon["conditions"] == {}
     assert summarize(icon, None).spell == "Blessing of Might"
 
@@ -177,7 +181,7 @@ def test_optional_recipes_can_switch_spells_and_blank_drafts_accept_exact_ids():
         draft.propose(Proposal(base_revision=0, operations=(op,)))
         icon = decode(draft.apply(draft.proposal))["d"]
         assert summarize(icon, None).spell == "Corruption"
-        assert icon["width"] == 48 and icon["load"]["class"]["single"] == "WARLOCK"
+        assert icon["width"] == 48 and icon["load"]["class_and_spec"]["single"] == 1490
     assert typed_ids("track trinket 1234321 please, 30s and 2.5") == [1234321]
     draft = Workspace.start(Start(mode="create"))
     op = TrackSpell(op="track_spell", spell="id/1234321", unit="player", caster="any")

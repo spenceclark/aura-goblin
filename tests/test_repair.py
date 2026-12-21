@@ -19,7 +19,12 @@ TURN = dict(text="Make it 64 px square", assisted=True, turn_id="repair", base_r
 
 
 def edit(**changes):
-    return dict(kind="propose", base_revision=0, design=dict(type="edit", target="root", **changes))
+    return dict(
+        kind="propose",
+        unmet_request=None,
+        base_revision=0,
+        design=dict(type="edit", target="root", **changes),
+    )
 
 
 GOOD = edit(size=dict(width=64, height=64))
@@ -119,6 +124,23 @@ def test_repair_is_revalidated_and_reviewed_once(scenario, first, diagnostic):
     assert s.query(
         "SELECT outcome, requests FROM assisted_traces JOIN assisted_repairs USING(trace_id)"
     ) == [("propose", 2)]
+
+
+@pytest.mark.parametrize("turn", [GOOD, MALFORMED])
+def test_unapproved_substitution_requires_an_answer(scenario, turn):
+    scenario.replies = [turn | dict(unmet_request="The requested sound cannot be added.")]
+    view = scenario.post().json()
+    assert "requested sound" in str(view["messages"][-1])
+    assert not view["pending"] and scenario.export() == scenario.original
+    assert len(scenario.calls) == 1
+
+
+def test_incompatible_reminder_cannot_be_repaired_into_a_different_effect(scenario):
+    scenario.replies = [edit(visibility="active", glow_when_missing=True), GOOD]
+    view = scenario.post().json()
+    assert "Glow when missing" in str(view["messages"][-1])
+    assert not view["pending"] and scenario.export() == scenario.original
+    assert len(scenario.calls) == 1
 
 
 def test_shared_repair_captures_both_model_attempts(scenario, monkeypatch):

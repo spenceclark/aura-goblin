@@ -10,7 +10,7 @@ from aura_goblin import catalogue
 from aura_goblin import inference as ai
 from aura_goblin.codec import decode
 from aura_goblin.design import DurationAura
-from aura_goblin.editing import Caster, check_icon_edit, recipe_of, trigger_of
+from aura_goblin.editing import Caster, check_icon_edit, trigger_kind, trigger_of
 from aura_goblin.serialization import AuraError
 from aura_goblin.workspace import Decision, Start, Workspace
 
@@ -142,12 +142,12 @@ def test_reject_mixed_or_unknown_filters_and_unapproved_duration_changes():
         dict(secretUseRankSpellIDs=True),
     ]:
         with pytest.raises(AuraError):
-            recipe_of(replace(**patch))
+            trigger_kind(replace(**patch))
     with pytest.raises(AuraError, match="duration"):
         check_icon_edit(row, replace(secretTotal="33"), (Caster(op="set_caster", caster="mine"),))
-    assert recipe_of(replace(secretTotal=17.5)) == "spell"
-    assert recipe_of(replace(useExactSpellId=False)) == "spell"
-    assert recipe_of(replace(useExactSpellId=True)) == "spell"
+    assert trigger_kind(replace(secretTotal=17.5)) == "spell"
+    assert trigger_kind(replace(useExactSpellId=False)) == "spell"
+    assert trigger_kind(replace(useExactSpellId=True)) == "spell"
 
 
 def test_duration_cannot_change_an_item_timer():

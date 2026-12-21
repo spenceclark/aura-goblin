@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from aura_goblin import inference as ai
 from aura_goblin.api import create_app
 from aura_goblin.codec import decode, encode
-from aura_goblin.paladin import seal_tracker
+from aura_goblin.recipes import group_preset
 from aura_goblin.serialization import AuraError
 from aura_goblin.workspace import Decision, Navigate, Start, Turn, Workspace
 
@@ -158,7 +158,7 @@ def test_closed_or_undone_request_cannot_offer_its_item_or_spell_again():
 
 
 def test_choice_bound_to_question_revision_and_selected_member():
-    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state = Workspace.start(Start(mode="edit", paste=group_preset("paladin")))
     state.select("node_2")
     first = offer(state)
     state = reload_state(state)
@@ -194,7 +194,7 @@ def test_choice_bound_to_question_revision_and_selected_member():
 
 
 def test_selection_change_expires_dialogue_and_stale_reply():
-    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state = Workspace.start(Start(mode="edit", paste=group_preset("paladin")))
     state.select("node_2")
     offer(state)
     previous = ai.context(state, "Turn it green")
@@ -209,7 +209,7 @@ def test_selection_change_expires_dialogue_and_stale_reply():
 
 
 def test_selected_uid_follows_reorder_history_and_browser_selection_without_sending_names():
-    data = decode(seal_tracker())
+    data = decode(group_preset("paladin"))
     first = {**data["c"][1], "id": "private-character-113"}
     paste = encode({**data, "c": {**data["c"], 1: first}})
     state = Workspace.start(Start(mode="edit", paste=paste))
@@ -244,7 +244,7 @@ def test_older_sessions_keep_local_messages_without_resending_unscoped_reviews()
 
 
 def test_long_multibyte_history_cannot_displace_current_request_or_selected_settings():
-    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state = Workspace.start(Start(mode="edit", paste=group_preset("paladin")))
     state.select("node_2")
     reply(state, "Change my size", ai.Ask(question="How big?"))
     reply(state, "57 pixels", ai.Ask(question="What else?"))
@@ -275,7 +275,7 @@ def test_recall_retrieves_a_relevant_older_answer_after_many_turns():
 
 
 def test_applied_and_discarded_turns_survive_selection_undo_and_reload():
-    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state = Workspace.start(Start(mode="edit", paste=group_preset("paladin")))
     state.select("node_2")
     reply(
         state,

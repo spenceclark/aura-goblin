@@ -355,6 +355,10 @@ small {
 #options #native {
   border-top: 1px solid #48465c;
 }
+#options #borderFields input[name=texture] { width: 62%; }
+#options #borderFields input[type=color] { height: 38px; padding: 3px; }
+#options #borderControls summary { cursor: pointer; }
+#options #borderFields input[type=checkbox],
 #options #native input[type=checkbox],
 #itemForm #itemCount {
   width: 18px;
@@ -546,6 +550,21 @@ aside {
 }
 #spellForm label[hidden] {
   display: none;
+}
+#alternatives summary {
+  cursor: pointer;
+  color: #bfbbd3;
+}
+#alternativeOptions {
+  max-height: 13rem;
+  overflow: auto;
+}
+#alternativeOptions label {
+  justify-content: start;
+  margin: 8px 0;
+}
+#alternativeOptions input {
+  width: auto;
 }
 #options p, #itemForm p {
   font-size: 13px;

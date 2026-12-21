@@ -6,6 +6,7 @@ import sys
 from pydantic import ValidationError
 
 from .codec import MAX_PASTE
+from .compatibility import PACK
 from .editing import (
     Caster,
     Countdown,
@@ -19,15 +20,14 @@ from .editing import (
 )
 from .history import History, compare
 from .imports import ImportRunner, WorkerBusy, WorkerUnavailable
-from .paladin import seal_tracker
-from .recipes import RECIPES
+from .recipes import RECIPES, group_preset
 from .serialization import AuraError
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="AuraGoblin offline engine")
     commands = parser.add_subparsers(dest="command", required=True)
-    for name in (*RECIPES, "candidate", "paladin", "inspect"):
+    for name in (*RECIPES, *PACK.groups, "candidate", "inspect"):
         commands.add_parser(name)
     edit = commands.add_parser("edit", help="Read an icon or group from standard input")
     edit.add_argument(
@@ -42,16 +42,13 @@ def main() -> None:
     edit.add_argument("--red-below", type=int, metavar="SECONDS", help="0 removes red warning")
     args = parser.parse_args()
     try:
-        recipe = "druid" if args.command == "candidate" else args.command
+        recipe = PACK.default_preset if args.command == "candidate" else args.command
         if recipe in RECIPES:
-            if recipe == "druid":
-                print("Druid Rejuvenation. Review before importing.", file=sys.stderr)
-            elif recipe == "seal":
-                print("Standalone Paladin Seal. Review before importing.", file=sys.stderr)
+            print(f"{PACK.templates[recipe].name}. Review before importing.", file=sys.stderr)
             print(RECIPES[recipe]())
-        elif args.command == "paladin":
-            print("Paladin seal tracker. Review before importing.", file=sys.stderr)
-            print(seal_tracker())
+        elif args.command in PACK.groups:
+            print("Review this group before importing.", file=sys.stderr)
+            print(group_preset(args.command))
         elif args.command == "edit":
             operations: list[Operation] = []
             if args.size:

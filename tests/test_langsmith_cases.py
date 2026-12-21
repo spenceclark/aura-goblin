@@ -10,7 +10,8 @@ from uuid import uuid4
 
 import pytest
 from langsmith import Client
-from langsmith.schemas import Example
+from langsmith.schemas import Example, TracerSession
+from langsmith.utils import LangSmithConflictError
 
 from aura_goblin import inference, traces
 
@@ -41,6 +42,47 @@ class Dataset:
         self.id = uuid4()
         self.rows = []
         self.updates = []
+        self.projects = {}
+        self.closed = []
+
+    def has_project(self, name):
+        return name in self.projects
+
+    def read_dataset(self, *, dataset_name):
+        assert dataset_name == "AuraGoblin reviewed"
+        return self
+
+    def create_project(
+        self,
+        name,
+        *,
+        upsert,
+        reference_dataset_id,
+        metadata,
+        num_examples,
+        num_repetitions,
+        evaluator_keys,
+    ):
+        assert reference_dataset_id == self.id and not upsert
+        assert num_examples == 1 and num_repetitions == 10 and evaluator_keys == ["reviewed_checks"]
+        if self.has_project(name):
+            raise LangSmithConflictError("Already claimed")
+        project = TracerSession(
+            name=name,
+            id=uuid4(),
+            tenant_id=uuid4(),
+            reference_dataset_id=self.id,
+            extra={"metadata": metadata},
+        )
+        self.projects[name] = project
+        return project
+
+    def flush(self):
+        pass
+
+    def update_project(self, project_id, *, end_time):
+        assert end_time
+        self.closed.append(project_id)
 
     def add(self, suite, path):
         data = json.loads(path.read_bytes())
@@ -79,7 +121,8 @@ def ui_approval(suite, client, previous_splits):
     client.rows.append(current)
 
     def read(identifier, *, as_of):
-        assert identifier == current.id and earlier <= as_of < current.modified_at
+        latest = next(row for row in client.rows if row.id == identifier)
+        assert identifier == current.id and earlier <= as_of < latest.modified_at
         return prior
 
     client.read_example = read
@@ -270,6 +313,142 @@ def test_preflight_rejects_stale_approval_private_fields_and_oversized_runs(suit
 class OfflineResults(list):
     experiment_name = "offline"
     experiment_id = uuid4()
+
+
+@pytest.fixture
+def promotion(suite, monkeypatch):
+    import watch_promotions
+
+    client = Dataset()
+    client.add(suite, suite.CASES / "sample-0.json")
+    prior, current = ui_approval(suite, client, ["draft"])
+    monkeypatch.setattr(suite, "CASES", suite.CASES / "generated")
+    suite.snapshot(client)
+    monkeypatch.setattr(inference, "configured", object)
+    batches = []
+
+    def evaluate(target, **kwargs):
+        project = kwargs["experiment"]
+        assert project.id == client.projects[suite.approval_name(kwargs["data"][0])].id
+        assert kwargs["num_repetitions"] == 10 and kwargs["max_concurrency"] == 0
+        assert [example.id for example in kwargs["data"]] == [current.id]
+        batches.append(project.id)
+        return OfflineResults(
+            {
+                "run": SimpleNamespace(id=uuid4(), error=None),
+                "example": current,
+                "evaluation_results": {
+                    "results": [SimpleNamespace(key="reviewed_checks", score=1)]
+                },
+            }
+            for _ in range(10)
+        )
+
+    client.evaluate = evaluate
+    return watch_promotions, client, prior, current, batches
+
+
+def test_worker_promotes_once_refreshes_ci_and_skips_unchanged_files(suite, promotion, monkeypatch):
+    worker, client, _, row, batches = promotion
+    assert worker.watch(client, client.id, once=True) == 0
+    assert client.updates == [row.id]
+    assert suite.snapshot_data()["ui-case"] == suite.unpack(row)
+    suite.snapshot(client, check=True)
+    monkeypatch.setattr(suite, "verify_offline", lambda _: pytest.fail("unchanged snapshot"))
+    assert worker.poll(client, client.id, set()) == 0
+    assert len(batches) == 1 and client.closed == batches
+
+
+@pytest.mark.parametrize("interrupted", [False, True])
+def test_failed_batch_requires_new_review_even_after_restart(suite, promotion, interrupted):
+    worker, client, _, row, batches = promotion
+    success = client.evaluate
+
+    def fail(*args, **kwargs):
+        results = success(*args, **kwargs)
+        if interrupted:
+            raise ConnectionError
+        results[4]["evaluation_results"]["results"][0].score = 0
+        return results
+
+    client.evaluate = fail
+    handled = set()
+    assert worker.poll(client, client.id, handled) == 1
+    client.evaluate = success
+    worker.poll(client, client.id, handled)
+    worker.poll(client, client.id, set())
+    assert row.metadata["dataset_split"] == ["capability"]
+    assert not client.updates and list(suite.snapshot_data()) == ["sample-0"]
+    with pytest.raises(suite.AlreadyAttempted):
+        suite.promote(client, row.id)
+    assert len(batches) == 1 and client.closed == batches
+    # Another split-only approval after the reviewer returned the case to draft.
+    client.rows[-1] = row.model_copy(update={"modified_at": row.modified_at + timedelta(seconds=1)})
+    assert worker.poll(client, client.id, handled) == 0
+    assert len(batches) == 2 and client.updates == [row.id]
+
+
+def test_worker_recovers_snapshot_without_repeating_experiment(suite, promotion):
+    worker, client, _, row, batches = promotion
+    manifest = suite.CASES / "snapshot.sha256"
+    original = manifest.read_bytes()
+    manifest.write_bytes(b"local edits")
+    assert worker.watch(client, client.id, once=True) == 1
+    assert client.updates == [row.id] and manifest.read_bytes() == b"local edits"
+    manifest.write_bytes(original)
+    assert worker.watch(client, client.id, once=True) == 0
+    assert len(batches) == 1
+    suite.snapshot(client, check=True)
+
+
+def test_snapshot_refresh_preserves_concurrent_edits(suite, promotion, monkeypatch):
+    _, client, _, _, _ = promotion
+    manifest = suite.CASES / "snapshot.sha256"
+    monkeypatch.setattr(suite, "verify_offline", lambda data: manifest.write_bytes(b"changed"))
+    with pytest.raises(suite.ReviewError, match="changed while validating"):
+        suite.snapshot(client)
+    assert manifest.read_bytes() == b"changed"
+
+
+def test_worker_rejects_wrong_dataset_stale_or_edited_approval(suite, promotion):
+    worker, client, prior, row, batches = promotion
+    with pytest.raises(suite.ReviewError):
+        worker.poll(client, uuid4(), set())
+    name = suite.approval_name(row)
+    client.rows[-1] = row.model_copy(update={"modified_at": row.modified_at + timedelta(seconds=1)})
+    with pytest.raises(suite.ReviewError):
+        suite.promote(client, row.id, expected_version=name)
+    prior.outputs["criteria"] = "An older expectation."
+    assert worker.poll(client, client.id, set()) == 1
+    assert not client.projects and not batches and not client.updates
+
+
+def test_json_split_move_allows_numeric_format_only(suite):
+    assert suite.same_content({"icons": [32.0]}, {"icons": [32]})
+    for value in (True, "1", 1.1, None):
+        assert not suite.same_content({"icons": [1]}, {"icons": [value]})
+
+
+def test_managed_worker_respects_local_opt_in(promotion, tmp_path, monkeypatch):
+    import serve_monitored
+
+    worker, client, _, _, batches = promotion
+    marker = tmp_path / ".local" / "promotions.dataset"
+    monkeypatch.setattr(worker, "ENABLED", marker)
+    monkeypatch.setenv("OPENROUTER_API_KEY", "fake")
+    launches = []
+    monkeypatch.setattr(
+        serve_monitored.subprocess, "Popen", lambda args, **kw: launches.append(args)
+    )
+    serve_monitored.start_promotions(tmp_path)
+    assert not launches
+    marker.parent.mkdir()
+    marker.write_text(str(client.id))
+    serve_monitored.start_promotions(tmp_path)
+    assert launches[0][-3:] == ["tools/watch_promotions.py", "--live", "--managed"]
+    monkeypatch.setattr(worker, "time", SimpleNamespace(sleep=lambda seconds: marker.unlink()))
+    assert worker.watch(client, client.id, managed=True) == 0
+    assert len(batches) == 1 and not marker.exists()
 
 
 @pytest.mark.filterwarnings("ignore:'upload_runs' parameter is in beta")

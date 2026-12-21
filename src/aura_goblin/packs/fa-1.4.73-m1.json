@@ -86,7 +86,7 @@
     },
     "FA.ICON": {
       "source": "BlizzardAuraDisplay",
-      "guidance": "Edit one of the four supported standalone Modern icons. Groups can be inspected."
+      "guidance": "Validate the Modern trigger, filters and display layout before editing."
     },
     "FA.CASTER": {
       "source": "BlizzardAuraDisplay",
@@ -129,192 +129,161 @@
       "guidance": "A custom anchor computes where the display appears."
     }
   },
+  "default_preset": "druid",
   "templates": {
     "druid": {
       "name": "Rejuvenation",
-      "player_class": "DRUID",
+      "spell": "druid/Rejuvenation",
       "unit": "player",
       "filter": "HELPFUL",
-      "fixture": "examples/m1-druid.txt"
+      "own_only": true,
+      "fixture": "examples/m1-druid.txt",
+      "families": [],
+      "player_class": "DRUID"
     },
     "moonfire": {
       "name": "Moonfire",
-      "player_class": "DRUID",
+      "spell": "druid/Moonfire",
       "unit": "target",
       "filter": "HARMFUL",
-      "fixture": "examples/m1-moonfire.txt"
+      "own_only": true,
+      "fixture": "examples/m1-moonfire.txt",
+      "families": [],
+      "player_class": "DRUID"
     },
     "seal": {
-      "name": "Active seal",
-      "player_class": "PALADIN",
+      "name": "Seal",
+      "families": [
+        "paladin/Seal of Command",
+        "paladin/Seal of Fury",
+        "paladin/Seal of Justice",
+        "paladin/Seal of Light",
+        "paladin/Seal of Righteousness",
+        "paladin/Seal of Wisdom",
+        "paladin/Seal of the Crusader"
+      ],
       "unit": "player",
       "filter": "HELPFUL",
-      "fixture": "examples/paladin-seals.txt"
+      "own_only": false,
+      "fixture": "examples/paladin-seals.txt",
+      "spell": null,
+      "player_class": "PALADIN"
     },
     "judgement": {
       "name": "Judgement",
-      "player_class": "PALADIN",
+      "spell": "paladin/Judgement",
       "unit": "target",
       "filter": "HARMFUL",
-      "fixture": "examples/m1-judgement.txt"
+      "own_only": true,
+      "fixture": "examples/m1-judgement.txt",
+      "families": [],
+      "player_class": "PALADIN"
     }
   },
-  "ranks": {
-    "Moonfire": [
-      8921,
-      8924,
-      8925,
-      8926,
-      8927,
-      8928,
-      8929,
-      9833,
-      9834,
-      9835
-    ],
-    "Rejuvenation": [
-      774,
-      1058,
-      1430,
-      2090,
-      2091,
-      3627,
-      8910,
-      9839,
-      9840,
-      9841,
-      25299
-    ],
-    "Seal of Command": [
-      20375,
-      20915,
-      20918,
-      20919,
-      20920
-    ],
-    "Seal of Fury": [
-      1311649,
-      1311656,
-      20163,
-      20419,
-      20421,
-      20422,
-      20423
-    ],
-    "Seal of Justice": [
-      20164
-    ],
-    "Seal of Light": [
-      20165,
-      20347,
-      20348,
-      20349
-    ],
-    "Seal of Righteousness": [
-      20154,
-      20287,
-      20288,
-      20289,
-      20290,
-      20291,
-      20292,
-      20293
-    ],
-    "Seal of Wisdom": [
-      20166,
-      20356,
-      20357
-    ],
-    "Seal of the Crusader": [
-      21082,
-      20162,
-      20305,
-      20306,
-      20307,
-      20308
-    ]
+  "groups": {
+    "paladin": {
+      "name": "Paladin Seals",
+      "x": -105,
+      "y": -120,
+      "members": [
+        {
+          "preset": "seal",
+          "name": "Active Seal",
+          "y": 0,
+          "own_only": false,
+          "max_icons": 1
+        },
+        {
+          "preset": "judgement",
+          "name": "Target Judgements",
+          "y": -58,
+          "own_only": false,
+          "max_icons": 7
+        }
+      ]
+    }
   },
-  "seal_seeds": {
-    "Command": 20375,
-    "Fury": 20163,
-    "Justice": 20164,
-    "Light": 20165,
-    "Righteousness": 20154,
-    "Wisdom": 20166,
-    "the Crusader": 21082
+  "rank_seeds": {
+    "paladin/Seal of Fury": 20163
   },
-  "judgements": {
-    "Judgement of Command": [
-      20425,
-      20467,
-      20961,
-      20962,
-      20963,
-      20964,
-      20965,
-      20966,
-      20967,
-      20968
-    ],
-    "Judgement of Fury": [
-      20183,
-      20232,
-      20411,
-      20412,
-      20413,
-      20414,
-      1311650,
-      1311655
-    ],
-    "Judgement of Justice": [
-      20184,
-      25944,
-      25945
-    ],
-    "Judgement of Light": [
-      20185,
-      20267,
-      20341,
-      20342,
-      20343,
-      20344,
-      20345,
-      20346,
-      25752,
-      25753,
-      28775
-    ],
-    "Judgement of Righteousness": [
-      20187,
-      20280,
-      20281,
-      20282,
-      20283,
-      20284,
-      20285,
-      20286
-    ],
-    "Judgement of Wisdom": [
-      20186,
-      20268,
-      20352,
-      20353,
-      20354,
-      20355,
-      25757,
-      25758
-    ],
-    "Judgement of the Crusader": [
-      20188,
-      20300,
-      20301,
-      20302,
-      20303,
-      21183,
-      25942,
-      25943,
-      456496
-    ]
+  "effects": {
+    "paladin/Judgement": {
+      "unit": "target",
+      "filter": "HARMFUL",
+      "names": {
+        "Judgement of Command": [
+          20425,
+          20467,
+          20961,
+          20962,
+          20963,
+          20964,
+          20965,
+          20966,
+          20967,
+          20968
+        ],
+        "Judgement of Fury": [
+          20183,
+          20232,
+          20411,
+          20412,
+          20413,
+          20414,
+          1311650,
+          1311655
+        ],
+        "Judgement of Justice": [
+          20184,
+          25944,
+          25945
+        ],
+        "Judgement of Light": [
+          20185,
+          20267,
+          20341,
+          20342,
+          20343,
+          20344,
+          20345,
+          20346,
+          25752,
+          25753,
+          28775
+        ],
+        "Judgement of Righteousness": [
+          20187,
+          20280,
+          20281,
+          20282,
+          20283,
+          20284,
+          20285,
+          20286
+        ],
+        "Judgement of Wisdom": [
+          20186,
+          20268,
+          20352,
+          20353,
+          20354,
+          20355,
+          25757,
+          25758
+        ],
+        "Judgement of the Crusader": [
+          20188,
+          20300,
+          20301,
+          20302,
+          20303,
+          21183,
+          25942,
+          25943,
+          456496
+        ]
+      }
+    }
   },
   "icon_defaults": {
     "icon": true,
@@ -333,5 +302,5 @@
     "tests/test_diagnostics.py",
     "PLAN.md"
   ],
-  "id": "fa-1.4.73-m1-cae22b143b80"
+  "id": "fa-1.4.73-m1-ce051cfc4bf0"
 }

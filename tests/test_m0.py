@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import encode
 from aura_goblin.document import inspect
+from aura_goblin.recipes import RECIPES
 from aura_goblin.serialization import equal
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
@@ -10,7 +10,7 @@ EXAMPLES = Path(__file__).parents[1] / "examples"
 
 def test_druid_import_matches_current_candidate() -> None:
     saved = inspect((EXAMPLES / "rejuvenation.txt").read_text(encoding="ascii"))
-    fresh = inspect(rejuvenation())
+    fresh = inspect(RECIPES["druid"]())
     assert saved.transmission == 1421
     assert len(saved.displays) == 1
     assert saved.displays[0].uid != fresh.displays[0].uid

@@ -4,7 +4,7 @@ from pydantic import ValidationError
 from aura_goblin.codec import decode, encode
 from aura_goblin.editing import Proposal, effects, trigger_of
 from aura_goblin.history import History
-from aura_goblin.paladin import judgement_icon
+from aura_goblin.recipes import RECIPES
 from aura_goblin.serialization import AuraError, equal
 from aura_goblin.workspace import Decision, Navigate, Start, Turn, Workspace, interpret
 
@@ -104,7 +104,7 @@ def test_timer_changes_never_touch_paladin_labels_or_custom_code():
 
 
 def test_never_load_imports_edit_and_summary():
-    data = decode(judgement_icon())
+    data = decode(RECIPES["judgement"]())
     paste = encode({**data, "d": {**data["d"], "load": {**data["d"]["load"], "use_never": True}}})
     draft = Workspace.start(Start(mode="edit", paste=paste))
     assert draft.summary().never_load and "Never load is on" in draft.summary().description
@@ -119,4 +119,4 @@ def test_own_rejuvenation_can_become_any_caster():
     propose(draft, "any caster")
     assert draft.summary().caster == "Any caster" and draft.summary().recipe == "spell"
     propose(draft, "mine only")
-    assert draft.summary().recipe == "druid"
+    assert draft.summary().recipe == "spell"

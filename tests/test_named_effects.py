@@ -18,11 +18,12 @@ from aura_goblin.editing import (
     Proposal,
     TrackSpell,
     check_icon_edit,
-    recipe_of,
+    trigger_kind,
     trigger_of,
 )
-from aura_goblin.paladin import judgement_icon
+from aura_goblin.recipes import RECIPES
 from aura_goblin.serialization import AuraError
+from aura_goblin.spells import mapped_icon
 from aura_goblin.workspace import Decision, Navigate, Start, Workspace, summarize
 
 KEY = "paladin/Judgement"
@@ -39,7 +40,7 @@ def accept(state):
 def test_a_repeated_model_entry_requires_a_distinct_display_name():
     icon = AURA | dict(effect="any", display_name="My Judgement")
     design = dict(type="extend", group_name="Paladin", icons=[icon, icon])
-    result = dict(kind="propose", base_revision=0, design=design)
+    result = dict(kind="propose", unmet_request=None, base_revision=0, design=design)
     with pytest.raises(ValidationError, match="distinct names"):
         ai.Response.model_validate(dict(result=result))
     design["icons"][1] = icon | dict(display_name="Second Judgement")
@@ -79,7 +80,9 @@ def test_clarified_effect_family_after_an_overly_narrow_question(pytestconfig):
     rows = accept(state)["c"]
     assert len(rows) == 2 and rows[1]["uid"] == before.uid
     trigger = trigger_of(rows[2])
-    assert list(trigger["auraRankSpellIDs"].values()) == list(PACK.judgements)
+    assert list(trigger["auraRankSpellIDs"].values()) == list(
+        PACK.effects["paladin/Judgement"].names
+    )
     assert trigger["unit"] == "target" and trigger["nativeFilters"] == {"PLAYER": True}
     assert trigger["secretShowOn"] == "showOnActive"
 
@@ -94,10 +97,12 @@ def test_explicit_any_matches_the_full_reviewed_family(extend):
     result = accept(state)
     trigger = trigger_of(result["c"][2] if extend else result["d"])
     assert trigger["nativeFilters"] == {"PLAYER": True}
-    assert list(trigger["auraRankSpellIDs"].values()) == list(PACK.judgements)
+    assert list(trigger["auraRankSpellIDs"].values()) == list(
+        PACK.effects["paladin/Judgement"].names
+    )
 
 
-@pytest.mark.parametrize("name", PACK.judgements)
+@pytest.mark.parametrize("name", PACK.effects["paladin/Judgement"].names)
 def test_one_named_effect_and_cast_cooldown_remain_distinct(name):
     state = Workspace.start(Start(mode="create"))
     prompt = ai.context(state, f"Show {name} and the cooldown of Judgement")
@@ -146,27 +151,27 @@ def test_switching_a_new_draft_reports_effect_changes():
         state.propose(Proposal(base_revision=state.revision, operations=(op,)))
         assert (effect or "any listed Judgement") in " ".join(state.pending.changes)
         trigger = trigger_of(accept(state)["d"])
-        expected = [effect] if effect else list(PACK.judgements)
+        expected = [effect] if effect else list(PACK.effects["paladin/Judgement"].names)
         assert list(trigger["auraRankSpellIDs"].values()) == expected
 
 
 @pytest.mark.parametrize(
-    "names", [{1: "Unknown"}, {1: "20271"}, {1: WISDOM, 2: LIGHT}, {2: WISDOM}]
+    "names", [{1: "Unknown"}, {1: "20271"}, {1: WISDOM, 2: WISDOM}, {2: WISDOM}]
 )
 def test_unreviewed_filters_do_not_match_a_recipe(names):
-    row = decode(judgement_icon())["d"]
+    row = decode(RECIPES["judgement"]())["d"]
     trigger = {**trigger_of(row), "auraRankSpellIDs": names}
     modified = {
         **row,
         "triggers": {**row["triggers"], 1: {**row["triggers"][1], "trigger": trigger}},
     }
     with pytest.raises(AuraError):
-        recipe_of(modified)
+        trigger_kind(modified)
 
 
 def test_filter_changes_require_a_reviewed_spell_switch():
-    old = decode(judgement_icon(WISDOM))["d"]
-    new = decode(judgement_icon(LIGHT, own=False))["d"]
+    old = decode(mapped_icon(KEY, WISDOM, target=True, own_only=True))["d"]
+    new = decode(mapped_icon(KEY, LIGHT, target=True, own_only=False))["d"]
     with pytest.raises(AuraError, match="named aura filter"):
         check_icon_edit(
             old, {**old, "triggers": new["triggers"]}, (Caster(op="set_caster", caster="any"),)
@@ -184,7 +189,8 @@ def test_filter_changes_require_a_reviewed_spell_switch():
         dict(spell="id/20271"),
         dict(effect="Judgement"),
         dict(effect="Judgement of Whatever"),
-        dict(effect=[LIGHT, WISDOM]),
+        dict(effect=[LIGHT, LIGHT]),
+        dict(effect=[LIGHT, "Unknown"]),
     ],
 )
 def test_design_rejects_unavailable_effects(patch):
@@ -201,7 +207,10 @@ def test_design_rejects_unavailable_effects(patch):
 def test_local_picker_exposes_and_applies_the_same_effects(tmp_path, display):
     with TestClient(create_app(tmp_path / "effects.db")) as client:
         choices = {option["key"]: option["effects"] for option in client.get("/spells").json()}
-        assert choices[KEY] == list(PACK.judgements) and not choices["druid/Moonfire"]
+        assert (
+            choices[KEY] == list(PACK.effects["paladin/Judgement"].names)
+            and not choices["druid/Moonfire"]
+        )
         draft = client.post("/sessions", json=dict(mode="create")).json()
         url = "/sessions/" + draft["id"]
         member = AURA | dict(effect=WISDOM, display=display)
@@ -225,6 +234,8 @@ def test_local_picker_exposes_and_applies_the_same_effects(tmp_path, display):
 def test_direct_picker_tracks_all_effects_by_default_and_preserves_explicit_ids():
     named = Workspace.start(Start(mode="create", recipe="spell", spell=KEY, unit="target"))
     trigger = trigger_of(decode(named.export_paste())["d"])
-    assert list(trigger["auraRankSpellIDs"].values()) == list(PACK.judgements)
+    assert list(trigger["auraRankSpellIDs"].values()) == list(
+        PACK.effects["paladin/Judgement"].names
+    )
     exact = Workspace.start(Start(mode="create", recipe="spell", spell_id=20271, unit="target"))
     assert trigger_of(decode(exact.export_paste())["d"])["auraspellids"] == {1: "20271"}

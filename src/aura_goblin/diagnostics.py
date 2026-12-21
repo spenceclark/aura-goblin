@@ -17,6 +17,7 @@ from .groups import geometry_only, is_group, nodes, validate_group, validate_sta
 from .provenance import numeric_version, provenance, require_editable_format, version_warning
 from .recipes import RECIPES
 from .serialization import AuraError, Table, equal
+from .spells import native_selection
 
 MAX_FINDINGS = 64
 DISCLAIMER = "Checks cover known fields only. They cannot guarantee safety or in-game behaviour."
@@ -66,18 +67,20 @@ def client_checks(doc: Document) -> tuple[str, ...]:
                 checks.append(
                     "Check the older Aura trigger during combat. The client can hide auras it reads."
                 )
-            elif kind == "secretAura":
-                names = trigger.get("auraRankSpellIDs")
-                if isinstance(names, Mapping) and any(
-                    isinstance(name, str) and name in PACK.judgements for name in names.values()
-                ):
-                    checks.append(
-                        "Apply the selected Judgement and switch targets. The target must gain a matching lasting debuff for the tracker to find it."
-                    )
+            elif (
+                kind == "secretAura"
+                and trigger.get("unit") == "target"
+                and trigger.get("debuffType") == "HARMFUL"
+                and (selection := native_selection(trigger))
+                and selection.kind == "effect"
+            ):
+                checks.append(
+                    "Apply the selected effect and switch targets. The target must gain a matching lasting debuff for the tracker to find it."
+                )
     return tuple(dict.fromkeys(checks))
 
 
-def _fresh_recipe(doc: Document) -> Recipe | None:
+def _fresh_preset(doc: Document) -> Recipe | None:
     """Offer only exact factory defaults plus code-only actions or a custom text field."""
     if doc.newer_schema or len(doc.displays) != 1 or is_group(doc):
         return None
@@ -161,7 +164,7 @@ def diagnose_document(doc: Document) -> Report:
     if findings:
         summary = "Import blocked. Custom logic needs review. No code was run or sent to a model."
         if not truncated:
-            rebuild = _fresh_recipe(doc)
+            rebuild = _fresh_preset(doc)
         if rebuild:
             review_id = hashlib.sha256((PACK.id + doc.paste).encode()).hexdigest()
     else:

@@ -5,14 +5,13 @@ from fastapi.testclient import TestClient
 
 from aura_goblin import layouts
 from aura_goblin.api import create_app
-from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode, encode
 from aura_goblin.copies import make_copy
 from aura_goblin.diagnostics import diagnose
 from aura_goblin.document import inspect
 from aura_goblin.editing import MakeCopy, Proposal, Resize
 from aura_goblin.history import History, compare
-from aura_goblin.paladin import seal_tracker
+from aura_goblin.recipes import RECIPES, group_preset
 from aura_goblin.serialization import AuraError, equal
 
 NESTED = (Path(__file__).parents[1] / "examples" / "m0-nested.txt").read_text(encoding="ascii")
@@ -43,7 +42,7 @@ def test_a05_fa_export_with_wa_prefix_needs_no_conversion():
     assert diagnose(old).provenance == "weakauras"
 
 
-@pytest.mark.parametrize("paste", [NESTED, seal_tracker(), rejuvenation()])
+@pytest.mark.parametrize("paste", [NESTED, group_preset("paladin"), RECIPES["druid"]()])
 def test_a05_copy_has_distinct_ids_and_valid_references(paste):
     start = History.start(paste)
     copied = start.apply(COPY)
@@ -70,7 +69,7 @@ def test_a05_copy_has_distinct_ids_and_valid_references(paste):
 
 
 def test_copy_of_copy_and_references():
-    data = decode(seal_tracker())
+    data = decode(group_preset("paladin"))
     root = {**data["d"], "regionType": "dynamicgroup", "sortHybridTable": {}}
     seal, judgement = data["c"][1], data["c"][2]
     root["sortHybridTable"] = {seal["id"]: True, "Elsewhere": True}
@@ -95,7 +94,7 @@ def test_copy_of_copy_and_references():
 
 
 def test_copy_rules():
-    start = History.start(seal_tracker())
+    start = History.start(group_preset("paladin"))
     with pytest.raises(AuraError, check=lambda error: "Make the copy first" in str(error)):
         start.apply(
             Proposal(
@@ -103,7 +102,7 @@ def test_copy_rules():
                 operations=(MakeCopy(op="make_copy"), Resize(op="resize", width=9, height=9)),
             )
         )
-    data = decode(seal_tracker())
+    data = decode(group_preset("paladin"))
     children = dict(data["c"])
     children[1] = {**children[1], "customText": "function() return WeakAuras.GetRegion('x') end"}
     with pytest.raises(AuraError, check=lambda error: "Copying is blocked" in str(error)):
@@ -127,7 +126,7 @@ def test_copy_in_the_workspace(tmp_path):
 
 
 def test_copy_rewrites_glow_targets_inside_the_export():
-    data = decode(seal_tracker())
+    data = decode(group_preset("paladin"))
     seal, judgement = data["c"][1], data["c"][2]
     target = "WeakAuras:" + seal["id"]
     glow = {"glow_action": "show", "glow_frame_type": "FRAMESELECTOR", "glow_frame": target}
@@ -182,7 +181,7 @@ def test_undoing_a_copy_says_the_previous_names_are_back(tmp_path):
 
 
 def test_fresh_names_avoid_names_the_export_mentions():
-    data = decode(seal_tracker())
+    data = decode(group_preset("paladin"))
     root = {**data["d"], "regionType": "dynamicgroup"}
     seal, judgement = data["c"][1], data["c"][2]
     root["sortHybridTable"] = {seal["id"] + " (copy)": True}

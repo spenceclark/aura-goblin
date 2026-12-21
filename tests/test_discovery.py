@@ -79,6 +79,12 @@ def test_discovery_scopes_count_examples_and_load_rules_to_reviewed_fields():
     )
     count = catalogue.discover("trigger", "Item Count")["matches"][0]
     assert count["via"] == "activation.filters" and count["display"]["via"] == stock["via"]
+    result = catalogue.discover("load", "player class")
+    assert "AuraGoblin" in result["scope"] and "subset of ForeverAuras" in result["scope"]
+    (selector,) = result["matches"]
+    assert selector["id"] == "class" and selector["via"] == "load" and selector["writable"]
+    assert "PALADIN" in selector["enum"] and "clear" in selector["enum"]
+    assert "AuraGoblin" in ai.INSTRUCTIONS and "supplied evidence" in ai.INSTRUCTIONS
     combat = catalogue.discover("load", "combat")["matches"][0]
     assert combat["via"] == "load" and combat["enum"] == [True, False, "clear"]
     assert not catalogue.discover("load", "never")["matches"][0]["writable"]
@@ -139,7 +145,16 @@ def test_discovery_can_explain_a_limit_after_lookup_without_mutating_the_icon():
 
 
 @pytest.mark.parametrize(
-    "load", [{}, {"alive": 0}, {"combat": "false"}, {"class": True}, {"never": False}]
+    "load",
+    [
+        {},
+        {"alive": 0},
+        {"combat": "false"},
+        {"class": True},
+        {"class": "MYSTERY"},
+        {"class": 1486},
+        {"never": False},
+    ],
 )
 def test_model_cannot_write_unknown_or_invalid_load_settings(load):
     with pytest.raises(ValidationError):
@@ -220,7 +235,7 @@ def test_discovery_once_with_charge_and_scoped_output(tmp_path, monkeypatch, all
         assert definitions["Native"] == catalogue.schema()
         assert definitions["Load"] == catalogue.load_schema()
         count = definitions["Cooldown"]["properties"]["inventory_count"]
-        assert {"$ref": "#/$defs/ItemId"} in count["anyOf"]
+        assert count["$ref"] == "#/$defs/ItemId"
         assert "spell" not in definitions["Cooldown"]["properties"]
         assert "source" in definitions["Cooldown"]["required"]
         assert 20130 in definitions["ItemId"]["enum"]
@@ -236,7 +251,8 @@ def test_discovery_once_with_charge_and_scoped_output(tmp_path, monkeypatch, all
                 result = next(p for p in messages[-1].parts if isinstance(p, ToolReturnPart))
                 assert result.content["matches"][0]["multipleOf"] == 0.01
             part = ToolCallPart(
-                tool.name, dict(result=dict(kind="propose", base_revision=0, design=PAIR))
+                tool.name,
+                dict(result=dict(kind="propose", unmet_request=None, base_revision=0, design=PAIR)),
             )
         return ModelResponse(
             parts=[part],
@@ -300,7 +316,7 @@ def test_manual_design_and_native_fields_require_review(tmp_path):
                 target="node_3",
                 native=NATIVE,
                 show="cooldown",
-                load={"alive": True},
+                load={"alive": True, "class": "HUNTER"},
                 inventory_count=13444,
             ),
         )
@@ -313,7 +329,11 @@ def test_manual_design_and_native_fields_require_review(tmp_path):
             and slot["cooldownEdge"] is True
         )
         assert trigger_of(slot)["genericShowOn"] == "showOnCooldown"
-        assert slot["load"] == {"use_alive": True}
+        assert slot["load"] == {
+            "use_alive": True,
+            "use_class_and_spec": True,
+            "class_and_spec": {"single": 1485, "multi": {}},
+        }
         assert slot["triggers"][2]["trigger"]["itemName"] == 13444
         assert slot["subRegions"][2]["text_text"] == "%2.stacks"
 

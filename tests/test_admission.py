@@ -15,9 +15,9 @@ from fastapi.testclient import TestClient
 
 from aura_goblin import imports, inference, throttle, worker_limits
 from aura_goblin.api import create_app
-from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import _printable, decode, encode
 from aura_goblin.compatibility import PACK
+from aura_goblin.recipes import RECIPES
 from aura_goblin.serialization import MAX_BYTES, MAX_DEPTH, AuraError
 from aura_goblin.throttle import IMPORT_BODY, SMALL_BODY, Admission, Buckets, network
 
@@ -37,7 +37,7 @@ def create(client):
 def test_real_worker_normalizes_and_preserves_original(app, monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "private-test-secret")
     monkeypatch.setenv("PYTHONPATH", "not-a-real-directory")
-    raw = " \n" + rejuvenation().replace("!WA:", "!FA:") + "\n"
+    raw = " \n" + RECIPES["druid"]().replace("!WA:", "!FA:") + "\n"
     from aura_goblin import document
 
     decode_doc = document.decode
@@ -80,15 +80,15 @@ def test_resource_and_input_limits(monkeypatch):
     runner = imports.ImportRunner(1)
     with pytest.raises(AuraError, check=lambda error: "256 KiB" in str(error)):
         runner.check("é" * 140000)
-    source = decode(rejuvenation())
+    source = decode(RECIPES["druid"]())
     huge = encode({**source, "d": {**source["d"], "id": "a" * 40000}})
     with pytest.raises(AuraError, check=lambda error: "editable display limit" in str(error)):
         runner.check(huge)
     with monkeypatch.context() as m:
         m.setattr(imports, "WALL_SECONDS", 0.001)
         with pytest.raises(imports.WorkerUnavailable):
-            runner.check(rejuvenation())
-    assert runner.check(rejuvenation()).report.editable
+            runner.check(RECIPES["druid"]())
+    assert runner.check(RECIPES["druid"]()).report.editable
 
 
 def test_native_worker_limits():
@@ -126,7 +126,7 @@ def test_bad_imports_leave_the_working_revision_and_meter_untouched(monkeypatch,
     def wire(data):
         return "!WA:2!" + _printable(zlib.compress(data, wbits=-15))
 
-    source = decode(rejuvenation())
+    source = decode(RECIPES["druid"]())
     newer = encode(
         {
             **source,
@@ -173,7 +173,7 @@ def test_no_fallback_on_failure(app, monkeypatch, broken):
     with TestClient(app) as c:
         url = create(c)
         before = c.get(url).json()
-        raw = rejuvenation()
+        raw = RECIPES["druid"]()
         for route, extra in [
             ("/inspect", {}),
             ("/sessions", {"mode": "edit"}),

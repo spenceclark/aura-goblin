@@ -6,7 +6,7 @@ of a standalone draft when it becomes the first member of a new group.
 """
 
 from collections.abc import Iterator
-from itertools import pairwise
+from itertools import batched, pairwise
 
 from . import layouts, regions
 from .codec import encode
@@ -22,9 +22,9 @@ from .editing import (
     aura_layout,
     check_icon_edit,
     edit_icon,
-    recipe_of,
+    trigger_kind,
 )
-from .groups import SIZED, Node, is_group, node_changes, nodes, recipe_icon, validate_group
+from .groups import SIZED, Node, editable_display, is_group, node_changes, nodes, validate_group
 from .serialization import AuraError, MutableTable, Table, Value, equal
 
 GAP = 4
@@ -57,9 +57,17 @@ def new_member(op: AddAura) -> MutableTable:
         row = dict(as_table(inspect(paste).original["d"]))
     else:
         row = dict(
-            aura_layout(op.spell, op.unit, op.caster, op.effect, op.aura_type, op.match_by_duration)
+            aura_layout(
+                op.spell,
+                op.unit,
+                op.caster,
+                op.effect,
+                op.aura_type,
+                op.match_by_duration,
+                spells=op.spells,
+            )
         )
-        # A new design starts without the example recipe's five-second glow.
+        # A new design starts without the starter icon's five-second glow.
         # Apply requested effects below. Existing displays keep their rules.
         row["conditions"] = {}
     if op.display:
@@ -107,7 +115,7 @@ def add_aura(doc: Document, op: AddAura) -> Document:
     row = new_member(op)
     if not is_group(doc):
         # A new draft's icon becomes the first member of a new group, at the same place.
-        recipe_of(as_table(doc.original["d"]))
+        trigger_kind(as_table(doc.original["d"]))
         original = as_table(doc.original["d"])
         first = {**original, "xOffset": 0, "yOffset": 0}
         first_name, second_name = str(first["id"]), str(row["id"])
@@ -124,7 +132,7 @@ def add_aura(doc: Document, op: AddAura) -> Document:
         envelope: MutableTable = {**doc.original, "d": group, "c": {1: first, 2: row}}
         result = inspect(encode(envelope))
         validate_group(result)
-        recipe_of(as_table(as_table(result.original["c"])[2]))
+        trigger_kind(as_table(as_table(result.original["c"])[2]))
         return result
     validate_group(doc)
     if len(doc.displays) >= MAX_MEMBERS:
@@ -151,7 +159,7 @@ def add_aura(doc: Document, op: AddAura) -> Document:
             data["controlledChildren"] = before.data.get("controlledChildren", {})
         if not equal(before.data, data):
             raise AuraError("An existing display changed unexpectedly.")
-    recipe_of(nodes(result)[-1].data)
+    trigger_kind(nodes(result)[-1].data)
     return result
 
 
@@ -159,22 +167,32 @@ ANCHORS = ("anchorFrameType", "anchorPoint", "selfPoint")
 
 
 def _positions(members: list[Node], op: Arrange) -> Iterator[tuple[float, float]]:
-    """Keep the first anchor fixed. Rows and columns measure gaps between edges."""
+    """Keep the first anchor fixed and measure gaps between edges."""
     first = members[0].data
     x, y = (_number(first[key]) or 0 for key in ("xOffset", "yOffset"))
+    # All members share their self point. Imported displays can anchor at a corner.
+    anchor = str(first.get("selfPoint"))
+    horizontal = 0 if "LEFT" in anchor else 1 if "RIGHT" in anchor else 0.5
+    vertical = 0 if "TOP" in anchor else 1 if "BOTTOM" in anchor else 0.5
     if op.layout == "grid":
-        width = max(_number(n.data["width"]) or 0 for n in members)
-        height = max(_number(n.data["height"]) or 0 for n in members)
-        for index in range(len(members)):
-            line, column = divmod(index, op.columns)
-            yield x + column * (width + op.spacing), y - line * (height + op.spacing)
+        # Rows share their left edge or midpoint. Each row's tallest member
+        # determines the vertical space it needs, independent of other rows.
+        sizes = [(_number(n.data["width"]) or 0, _number(n.data["height"]) or 0) for n in members]
+        lines = list(batched(sizes, op.columns, strict=False))
+        spans = [sum(w for w, _ in line) + (len(line) - 1) * op.spacing for line in lines]
+        left = -horizontal * sizes[0][0]
+        top = -vertical * max(h for _, h in lines[0])
+        for line, span in zip(lines, spans, strict=True):
+            edge = left + ((spans[0] - span) / 2 if op.alignment == "center" else 0)
+            height = max(h for _, h in line)
+            for width, _ in line:
+                yield x + (edge + horizontal * width), y - (top + vertical * height)
+                edge += width + op.spacing
+            top += height + op.spacing
         return
 
     row = op.layout == "row"
-    size, start, end = ("width", "LEFT", "RIGHT") if row else ("height", "TOP", "BOTTOM")
-    # All members share their self point. Imported displays can anchor at a corner.
-    anchor = str(first.get("selfPoint"))
-    leading = 0 if start in anchor else 1 if end in anchor else 0.5
+    size, leading = ("width", horizontal) if row else ("height", vertical)
     yield x, y
     for previous, current in pairwise(members):
         trailing_edge = (1 - leading) * (_number(previous.data[size]) or 0)
@@ -194,7 +212,10 @@ def arrange(doc: Document, op: Arrange) -> Document:
     members = [
         node
         for node in _members(doc)
-        if (node.display.region in SIZED or (node.display.region == "text" and recipe_icon(node)))
+        if (
+            node.display.region in SIZED
+            or (node.display.region == "text" and editable_display(node))
+        )
         and all(
             _number(node.data.get(k)) is not None for k in ("xOffset", "yOffset", "width", "height")
         )
@@ -318,7 +339,7 @@ def added(before: Document, after: Document, *, undo: bool = False) -> tuple[str
         start = 2
         prefix = (f"Started a new group with the {_region_name(before)} as Display 2.",)
     additions = nodes(after)[start:]
-    if any(not recipe_icon(node) for node in additions):
+    if any(not editable_display(node) for node in additions):
         return None
     if undo:
         count = len(additions)

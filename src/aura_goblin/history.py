@@ -16,6 +16,7 @@ from .editing import (
     Proposal,
     Rename,
     Reorder,
+    SetAuraSource,
     SetItemSource,
     TrackCooldown,
     TrackSpell,
@@ -49,11 +50,14 @@ def create_document(proposal: Proposal) -> Document:
     """Build the first requested display directly, then apply settings and any siblings."""
     if proposal.member_targets or any(isinstance(op, SetItemSource) for op in proposal.operations):
         raise AuraError("Select an existing item or slot timer before changing its source.")
+    if any(isinstance(op, SetAuraSource) for op in proposal.operations):
+        raise AuraError("Select an existing aura before changing its source.")
     first, *rest = proposal.operations
     if isinstance(first, TrackSpell):
         member = AddAura(
             op="add_aura",
             spell=first.spell,
+            spells=first.spells,
             match_by_duration=first.match_by_duration,
             effect=first.effect,
             aura_type=first.aura_type,
@@ -85,7 +89,17 @@ def create_document(proposal: Proposal) -> Document:
 
 def apply(doc: Document, proposal: Proposal) -> Document:
     if doc.newer_schema and any(
-        isinstance(op, AddAura | Arrange | Reorder | MakeCopy | TrackSpell | TrackCooldown | Rename)
+        isinstance(
+            op,
+            AddAura
+            | Arrange
+            | Reorder
+            | MakeCopy
+            | TrackSpell
+            | TrackCooldown
+            | SetAuraSource
+            | Rename,
+        )
         for op in proposal.operations
     ):
         raise AuraError(

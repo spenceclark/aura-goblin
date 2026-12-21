@@ -157,7 +157,7 @@ local function check_candidate(paste)
     local trigger = display.GetTrigger(data)
     assert(display.ShowOn(trigger) == "showOnActive")
     assert(not display.RemainingWindow(trigger))
-    assert(data.load.use_class and data.load.class.single == "DRUID")
+    assert(data.load.use_class_and_spec and data.load.class_and_spec.single == 1484)
     assert(trigger.unit == "player" and trigger.debuffType == "HELPFUL")
     assert(trigger.nativeFilters.PLAYER == true)
     assert(display.FilterString(trigger) == "HELPFUL|PLAYER")
@@ -296,6 +296,25 @@ local function check_judgement(paste, name, ids, mine)
     assert(not expected[20271])
     compareValues(expected, display.RawCandidateFilters(data).includeSpellIDs)
 end
+-- Compare the actual expanded union, including after FA imports and re-exports.
+local function check_union(paste, unit, filter, ids)
+    local data = prepare(paste).d
+    local display = private.BlizzardAuraDisplay
+    local problem = display.Validate(data)
+    assert(not problem, problem)
+    local trigger = display.GetTrigger(data)
+    assert(display.Eligible(data) and display.MaxAuras(data) == 1)
+    assert(display.UsesRankSpellIDs(trigger) and not display.UsesSpellIDs(trigger))
+    assert(trigger.unit == unit and display.FilterString(trigger) == filter)
+    local expected = {}
+    for _, id in ipairs(ids) do
+        expected[id] = true
+        -- Native Name(s) expands spellbook ranks to all same-name variants.
+        local name = C_Spell.GetSpellName(id)
+        for _, variant in ipairs(private.spellNameData[name] or {}) do expected[variant] = true end
+    end
+    compareValues(expected, display.RawCandidateFilters(data).includeSpellIDs)
+end
 local function check_edit(paste, expectedIndex)
     local data = prepare(paste).d
     local display = private.BlizzardAuraDisplay
@@ -414,6 +433,131 @@ local function check_group_edit(paste)
     for i = 2, #rows - 1 do assert(not rows[i].conditions or not rows[i].conditions[1]) end
 end
 
+local borderPrivate = {
+    TimedAPI = private.TimedAPI,
+    AddUpDownDeleteDuplicate = noop,
+    Private = {TraverseLeafsOrAura = function() return noop end},
+}
+local borderDefaults, borderOptions
+function WeakAuras.RegisterSubRegionType(kind, _, supports, _, modify, _, _, defaults)
+    assert(kind == "subborder" and supports("icon"))
+    borderDefaults = defaults
+end
+function WeakAuras.RegisterSubRegionOptions(kind, options)
+    assert(kind == "subborder")
+    borderOptions = options
+end
+local function check_border(paste, expected)
+    local data = prepare(paste).d
+    local part = data.subRegions[#data.subRegions]
+    assert(part.type == "subborder" and part.border_visible)
+    expected.type = nil
+    compareValues(expected, borderDefaults("icon"))
+    local prev = AceGUIWidgetLSMlists
+    AceGUIWidgetLSMlists = {border = {}}
+    local options = borderOptions(data, part, #data.subRegions, 1)
+    AceGUIWidgetLSMlists = prev
+    assert(options.border_size.min == 1 and options.border_color.hasAlpha)
+    assert(options.border_offset and options.border_edge and options.border_ppscale and options.border_visible)
+    local media = libraries["LibSharedMedia-3.0"]
+    local fetch, pixels = media.Fetch, PixelUtil
+    media.Fetch = function(_, kind, name)
+        assert(kind == "border" and name == "Square Full White")
+        return "texture"
+    end
+    PixelUtil = {GetPixelToUIUnitFactor = function() return 1 end}
+    local stub = {__index = function() return noop end}
+    local frame = setmetatable({
+        SetAlpha = function(_, a) assert(a == 0.75) end,
+        SetIgnoreParentScale = function(_, on) assert(on) end,
+        SetPoint = function(_, point, _, _, x, y)
+            if point == "TOPLEFT" then assert(x == 1 and y == -1)
+            else assert(point == "BOTTOMRIGHT" and x == -1 and y == 1) end
+        end,
+    }, stub)
+    local pieces, painted = {}, 0
+    for _, name in ipairs({"TOPLEFT","TOPRIGHT","BOTTOMLEFT","BOTTOMRIGHT","LEFT","RIGHT","TOP","BOTTOM"}) do
+        pieces[name] = setmetatable({
+            SetSize = function(_, x, y) assert(x == 3 and y == 3) end,
+            SetVertexColor = function(_, r,g,b,a)
+                assert(r == 1 and g == 128/255 and b == 0 and a == .5)
+                painted = painted + 1
+            end,
+        }, stub)
+    end
+    local entry = {borderPiecesReady=true, border=frame, borderPieces=pieces}
+    private.BlizzardAuraDisplay.StyleBorderFrame(entry, {}, {}, 48, 48, part, false)
+    media.Fetch, PixelUtil = fetch, pixels
+    assert(painted == 8)
+end
+
+local function check_zoom_timer(paste, compact)
+    local data = prepare(paste).d
+    local display = private.BlizzardAuraDisplay
+    local problem = display.Validate(data)
+    assert(not problem, problem)
+    local left, right, top, bottom = display.IconTexCoords(data)
+    assert(math.abs(left - 0.05) < 1e-6 and math.abs(right - 0.95) < 1e-6)
+    assert(top == left and bottom == right)
+    local timer
+    for _, part in ipairs(data.subRegions) do
+        if part.text_text == "%p" then timer = part end
+    end
+    assert(timer and timer.text_fontSize == 10)
+    local enum, strings = Enum, C_StringUtil
+    Enum = {NumericRuleFormatRounding = {Up = 1, Down = 2}}
+    C_StringUtil = {CreateNumericRuleFormatter = function()
+        return {SetBreakpoints = function(self, rules) self.rules = rules end}
+    end}
+    -- Same arguments as SecretAuraAppearance.BindText for a duration binding.
+    local style = timer.text_text_format_p_time_format
+    local formatter = private.GetDurationTextFormatter(99,
+        timer.text_text_format_p_time_dynamic_threshold,
+        timer.text_text_format_p_time_precision, style == -2, style)
+    Enum, C_StringUtil = enum, strings
+    local function ruleAt(seconds)
+        local selected
+        for _, rule in ipairs(formatter.rules) do
+            if rule.threshold <= seconds then selected = rule end
+        end
+        return selected
+    end
+    if compact then
+        local minutes = ruleAt(38 * 60)
+        assert(minutes.format == "%dm" and minutes.components[1].div == 60)
+        assert(ruleAt(3600).format == "%dh" and ruleAt(10).format == "%ds")
+    else
+        assert(ruleAt(38 * 60).format == "%d")
+    end
+end
+
+local function check_missing_glow(paste, combined)
+    local data = prepare(paste).d
+    local display = private.BlizzardAuraDisplay
+    local problem = display.Validate(data)
+    assert(not problem, problem)
+    local seconds, _, timed = display.LateGlowSpec(data, display.GetTrigger(data))
+    assert(seconds == (combined and 4 or nil))
+    local index
+    for i, part in ipairs(data.subRegions) do
+        if part.type == "subglow" and i ~= timed then index = i end
+    end
+    assert(index and not data.subRegions[index].glow)
+    assert(display.PrepareConditionAppearance(data).subRegions[index].glow)
+    local alpha = 1
+    local glow = {SetAlpha = function(_, value) alpha = value end}
+    local button = {
+        icon = {SetDesaturated = function() end},
+        sharedElements = {[index] = {elementFrames = {glow = glow}}},
+    }
+    display.ApplyPresentConditions(button, data)
+    display.ApplyConditionAppearance(button, {}, data, true)
+    assert(alpha == 0)
+    button.preview = true
+    display.ApplyMissingConditions(button, data)
+    assert(alpha == 1)
+end
+
 local function check_modes(paste, mode, unit, mine)
     local data = prepare(paste).d
     local display = private.BlizzardAuraDisplay
@@ -425,7 +569,7 @@ local function check_modes(paste, mode, unit, mine)
     local filter = unit == "target" and "HARMFUL" or "HELPFUL"
     assert(display.FilterString(trigger) == filter .. (mine and "|PLAYER" or ""))
     if unit == "target" then
-        if data.load.class.single == "DRUID" then
+        if data.load.class_and_spec.single == 1484 then
             compareValues(private.GetAuraSpellRanks(8921), display.GetSpellIDs(trigger, true))
         else
             local ids = display.RawCandidateFilters(data).includeSpellIDs
@@ -489,7 +633,12 @@ local function check_converted_cooldowns(source, paste, reference)
         assert(row.parent == (saved.c and saved.d.id or nil))
         assert(row.width == prior.width and row.height == prior.height)
         assert(row.xOffset == prior.xOffset and row.yOffset == prior.yOffset)
-        assert(row.load.use_class and row.load.class.single == "PALADIN")
+        assert(prior.load.use_class and prior.load.class.single == "PALADIN")
+        assert(row.load.use_class_and_spec and row.load.class_and_spec.single == 1486)
+        assert(not row.load.use_class)
+        prior.load.class, prior.load.use_class = nil, nil
+        prior.load.use_class_and_spec = true
+        prior.load.class_and_spec = {single = 1486, multi = {}}
         compareValues(prior.load, row.load)
         compareValues({{trigger = row.triggers[1].trigger, untrigger = {}}, activeTriggerMode = -10}, row.triggers)
         compareValues({init = {}, start = {}, finish = {}}, row.actions)
@@ -525,7 +674,7 @@ local function check_update(original, changed, renamed)
     db = {}
 end
 
-return { check_beside = check_beside, check_update = check_update, check_cooldown = check_cooldown, check_spell = check_spell, check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
+return { borderPrivate = borderPrivate, check_border = check_border, check_zoom_timer = check_zoom_timer, check_missing_glow = check_missing_glow, check_beside = check_beside, check_update = check_update, check_cooldown = check_cooldown, check_spell = check_spell, check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
     check_candidate = check_candidate, check_paladin = check_paladin, check_region = check_region,
-    check_judgement = check_judgement, check_converted_cooldowns = check_converted_cooldowns,
+    check_judgement = check_judgement, check_union = check_union, check_converted_cooldowns = check_converted_cooldowns,
     check_total_duration = check_total_duration, nested_example = nested_example }

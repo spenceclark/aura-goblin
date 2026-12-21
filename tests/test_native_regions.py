@@ -155,10 +155,10 @@ def test_mixed_hud_arrangement_reimport_and_selected_member_resize():
     [
         ("row", [(0, 0), (132, 0), (340, 0)]),
         ("column", [(0, 0), (0, -39.5), (0, -70)]),
-        ("grid", [(0, 0), (208, 0), (0, -56)]),
+        ("grid", [(0, 0), (132, 0), (76, -47)]),
     ],
 )
-def test_mixed_hud_layout_uses_edge_gaps_for_lines_and_uniform_grid_cells(layout, positions):
+def test_mixed_hud_layout_uses_edge_gaps_for_lines_and_grids(layout, positions):
     state = Workspace.start(Start(mode="create"))
     rows = apply(
         state,
@@ -215,6 +215,31 @@ def test_mixed_size_imports_keep_the_first_corner_anchor(anchor, second):
         rows = apply(state, Arrange(op="arrange", layout=layout, spacing=8))["c"]
         assert equal(rows[1], members[1])
         assert rows[2][axis] == expected
+
+
+@pytest.mark.parametrize(
+    "anchor,second,third",
+    [
+        ("TOPLEFT", (66, -19), (38, -75)),
+        ("BOTTOMRIGHT", (218, -19), (190, -42)),
+    ],
+)
+def test_centered_grid_keeps_corner_anchor_and_uses_each_rows_height(anchor, second, third):
+    state = Workspace.start(Start(mode="create"))
+    data = apply(
+        state,
+        aura(),
+        AddAura(op="add_aura", kind="cooldown", source=POTION, display=Bar(type="bar")),
+        AddAura(op="add_aura", kind="cooldown", source=SLOT, display=Bar(type="bar")),
+    )
+    members = {i: {**row, "selfPoint": anchor} for i, row in data["c"].items()}
+    members[1].update(xOffset=10, yOffset=-19)
+    state = Workspace.start(Start(mode="edit", paste=encode({**data, "c": members})))
+    rows = apply(
+        state, Arrange(op="arrange", layout="grid", spacing=8, columns=2, alignment="center")
+    )["c"]
+    assert equal(rows[1], members[1])
+    assert [(r["xOffset"], r["yOffset"]) for r in rows.values()] == [(10, -19), second, third]
 
 
 def test_cooldown_filter_updates_and_style_changes_keep_the_bar_foreground():

@@ -11,7 +11,7 @@ from aura_goblin import aura_filters as filters
 from aura_goblin import catalogue, gamedata
 from aura_goblin import inference as ai
 from aura_goblin.codec import decode
-from aura_goblin.editing import Caster, check_icon_edit, recipe_of, trigger_of
+from aura_goblin.editing import Caster, check_icon_edit, trigger_kind, trigger_of
 from aura_goblin.serialization import AuraError
 from aura_goblin.workspace import Decision, Navigate, Start, Workspace
 
@@ -186,7 +186,7 @@ def test_wrong_polarity_cooldown_or_unapproved_edit_rejected():
         dict(nativeFilters={"Unknown": False}),
     ):
         with pytest.raises(AuraError):
-            recipe_of(changed(**bad))
+            trigger_kind(changed(**bad))
     with pytest.raises(AuraError):
         check_icon_edit(row, changed(isBossAura=True), (Caster(op="set_caster", caster="any"),))
     item = Workspace.start(Start(mode="create"))

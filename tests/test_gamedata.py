@@ -288,16 +288,94 @@ def test_missing_data_keeps_exact_ids_and_pinned_spells(tmp_path, monkeypatch):
     assert data["capabilities"]["items"] == "unavailable"
     assert data["capabilities"]["exact_item_ids"] == [123456]
     assert any(s["key"] == "druid/Rejuvenation" for s in data["spells"])
-    assert (
-        ai._offer_lookup(SimpleNamespace(run_step=1), SimpleNamespace(name="search_game")) is None
-    )
+    agent = ai.DeepSeek("offline")
+
+    def model(messages, info):
+        prompt = next(p.content for p in messages[0].parts if isinstance(p, UserPromptPart))
+        public = json.loads(prompt)
+        assert [entry["key"] for entry in public["spells"]] == ["druid/Rejuvenation"]
+        (supplied,) = public["player_supplied_ids"]
+        assert supplied["item_id"] == 123456 and supplied["spell"]["key"] == "id/123456"
+        if info.function_tools:
+            tools = {t.name: t for t in info.function_tools}
+            assert tools.keys() == {"get_capabilities", "search_game"}
+            props = tools["search_game"].parameters_json_schema["properties"]
+            assert "item_variants" not in props
+            assert props["queries"]["items"]["properties"]["use"] == {"const": "aura_family"}
+            call = ToolCallPart(
+                "search_game", dict(queries=[dict(use="aura_family", query="Seals")])
+            )
+        else:
+            defs = info.output_tools[0].parameters_json_schema["$defs"]
+            assert "paladin/Seal of Fury" in defs["Aura"]["properties"]["spells"]["items"]["enum"]
+            assert defs["ItemId"]["enum"] == [123456]
+            call = ToolCallPart(
+                info.output_tools[0].name, dict(result=dict(kind="explain", answer="OK"))
+            )
+        return ModelResponse(parts=[call])
+
+    with agent.agent.override(model=FunctionModel(model)):
+        result = asyncio.run(agent.respond(json.dumps(data)))
+    assert len(result.hits) == 7
 
 
-def test_exact_client_item_precedes_partial_spell_suggestion():
+def test_exact_client_item_does_not_offer_unrelated_spells():
     state = Workspace.start(Start(mode="create"))
     data = json.loads(ai.context(state, "Show my Shadowfang Blade proc"))
     assert data["exact_item_matches"] == {"Shadowfang": 1482}
     assert not data["spells"]
+
+
+@pytest.mark.parametrize(
+    "query,expected",
+    [
+        ("health potion", 929),
+        ("health potions", 929),
+        ("major health potion", 13446),
+        ("minor health potion", 118),
+        ("superior health potion", 3928),
+        ("greater health potion", 1710),
+        ("mana potions", 3827),
+        ("heavy mageweave bandages", 8545),
+    ],
+)
+def test_item_discovery_matches_colloquial_names_only_on_search(monkeypatch, query, expected):
+    items = gamedata.Index(
+        "item",
+        {
+            "a": ("Healing Potion", [929]),
+            "b": ("Major Healing Potion", [13446]),
+            "c": ("Minor Healing Potion", [118]),
+            "d": ("Superior Healing Potion", [3928, 288896]),
+            "e": ("Greater Healing Potion", [1710]),
+            "f": ("Mana Potion", [3827]),
+            "g": ("Heavy Mageweave Bandage", [8545]),
+            "h": ("Waylaid Supplies: Heavy Mageweave Bandages", [220921]),
+            "i": ("Manual: Major Healing Potion", [255729]),
+        },
+    )
+    db = gamedata.GameData("example", "local", items, gamedata.Index("spell", {}))
+    monkeypatch.setattr(gamedata, "current", lambda: db)
+    state = Workspace.start(Start(mode="create"))
+    prompt = ai.context(state, f"Track my {query}")
+    data = json.loads(prompt)
+    assert not data["spells"]  # No Health Funnel or Hunter tracking spells.
+    assert not data["capabilities"]["exact_item_ids"]
+    assert "exact_item_matches" not in data
+    ctx = SimpleNamespace(deps=ai.TurnScope(prompt), run_step=1)
+    result = ai.search_game(ctx, [ai.ItemQuery(use="item_cooldown", query=query)])
+    assert result["matches"][0] == items.ids[expected].record()
+    assert 288896 not in [hit.id for hit in ctx.deps.hits]
+
+
+def test_item_ending_suggestions_need_a_matching_word_and_respect_exact_names():
+    items = gamedata.Index("item", {"a": ("Frosted Pearl", [101]), "b": ("Frosting Pearl", [102])})
+    assert [hit.id for hit in items.search("Frosted Pearl", 5)] == [101]
+    assert {hit.id for hit in items.search("Frosty Pearls", 5)} == {101, 102}
+    assert not items.search("Frosty", 5)
+    assert not items.search("Frosty Pearly", 5)
+    assert not items.search("Frosty Blue Pearls", 5)
+    assert not items.search("Frox Pearl", 5)
 
 
 def test_category_and_related_aura_lookup_keep_both_namespaces(monkeypatch):
@@ -398,7 +476,12 @@ def test_typed_game_queries_only_grant_spell_ids_after_lookup():
         aura_type="debuff",
         display_name="Forbearance",
     )
-    proposal = dict(kind="propose", base_revision=0, design=dict(type="create", icons=[aura]))
+    proposal = dict(
+        kind="propose",
+        unmet_request=None,
+        base_revision=0,
+        design=dict(type="create", icons=[aura]),
+    )
 
     def model(messages, info):
         (tool,) = info.output_tools
@@ -432,7 +515,8 @@ def test_typed_game_queries_only_grant_spell_ids_after_lookup():
     assert state.pending
 
 
-def test_item_schema_expands_after_search_without_a_stale_default():
+@pytest.mark.parametrize("query", ["Superior Healing Potion", "Superior Health Potion"])
+def test_item_schema_expands_after_search_without_a_stale_default(query):
     state = Workspace.start(Start(mode="create"))
     prompt = ai.context(state, "Track Healthstone and superior health potion with their counts.")
     agent = ai.DeepSeek("offline")
@@ -448,7 +532,7 @@ def test_item_schema_expands_after_search_without_a_stale_default():
             assert defs["Item"]["default"]["item_id"] == 5509
             call = ToolCallPart(
                 "search_game",
-                dict(queries=[dict(use="item_cooldown", query="Superior Healing Potion")]),
+                dict(queries=[dict(use="item_cooldown", query=query)]),
             )
         else:
             assert defs["ItemId"]["enum"] == [3928, 5509]
@@ -466,7 +550,10 @@ def test_item_schema_expands_after_search_without_a_stale_default():
             ]
             design = dict(type="create", group_name="Recovery", icons=icons)
             call = ToolCallPart(
-                tool.name, dict(result=dict(kind="propose", base_revision=0, design=design))
+                tool.name,
+                dict(
+                    result=dict(kind="propose", unmet_request=None, base_revision=0, design=design)
+                ),
             )
         return ModelResponse(parts=[call])
 
@@ -558,6 +645,7 @@ def test_turn_bound_game_search_populates_schema_and_validates_export():
                 dict(
                     result=dict(
                         kind="propose",
+                        unmet_request=None,
                         base_revision=0,
                         design=dict(type="create", icons=icons, group_name="Recovery"),
                     )

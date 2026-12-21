@@ -12,7 +12,7 @@ from pydantic_ai.messages import ModelResponse
 
 from . import inference as ai
 from .serialization import AuraError
-from .validation import DesignError
+from .validation import DesignError, UnsupportedBehaviour
 from .workspace import Message, Workspace
 
 
@@ -138,7 +138,11 @@ class Attempt:
                         )
                 trial = state.model_copy(deep=True)
                 trial.messages.append(Message(role="user", text=data["request"]))
-                ai.handle_reply(trial, current, reply, result.hits)
+                try:
+                    ai.handle_reply(trial, current, reply, result.hits)
+                except UnsupportedBehaviour as exc:
+                    # A change of behaviour needs the player, never an automatic retry.
+                    ai.handle_reply(trial, current, ai.ask_about_gap(str(exc)), result.hits)
                 return trial
             except (OutputRetriesExceeded, DesignError) as exc:
                 if isinstance(exc, OutputRetriesExceeded):

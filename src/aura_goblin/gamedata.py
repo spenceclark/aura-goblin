@@ -4,6 +4,7 @@ import gzip
 import hashlib
 import json
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from difflib import get_close_matches
 from functools import cache
@@ -44,6 +45,34 @@ class Export(BaseModel):
 
 def normalize(text: str) -> str:
     return catalogue_words(text.replace("'", "").replace("’", "")).strip()
+
+
+def _singular(word: str) -> str:
+    return word.removesuffix("s") if len(word) > 3 else word
+
+
+def _item_suggestions(names: Iterable[str], parts: list[str]) -> list[str]:
+    """Match a contiguous phrase with simple plurals and at most one changed ending."""
+    terms = [_singular(part) for part in parts]
+    prefixes = [term[:4] for term in terms]
+    ranked: list[tuple[int, int, int, str]] = []
+    for name in names:
+        if not all(prefix in name for prefix in prefixes):
+            continue
+        words = [_singular(word) for word in name.split()]
+        for start in range(len(words) - len(terms) + 1):
+            changed = [(a, b) for a, b in zip(terms, words[start:], strict=False) if a != b]
+            if changed:
+                # Require another matching word and at least four shared letters.
+                if len(terms) < 2 or len(changed) > 1:
+                    continue
+                a, b = changed[0]
+                shared = max(4, len(a) - 3, len(b) - 3)
+                if not (a.isalpha() and b.isalpha() and a[:shared] == b[:shared]):
+                    continue
+            ranked.append((len(words), len(changed), len(name), name))
+            break
+    return [name for *_, name in sorted(ranked)]
 
 
 @dataclass(frozen=True)
@@ -90,6 +119,7 @@ class Index:
         dispels: dict[int, DispelType] | None = None,
         flags: dict[int, AuraFlags] | None = None,
     ):
+        self.kind = kind
         self.names: dict[str, list[Hit]] = {}
         self.ids: dict[int, Hit] = {}
         for name, ids in rows.values():
@@ -114,11 +144,6 @@ class Index:
         for hits in self.names.values():
             hits.sort(key=lambda hit: hit.id)
         self.words = max((len(name.split()) for name in self.names), default=0)
-        self.item_terms = (
-            frozenset(word for name in self.names for word in name.split())
-            if kind == "item"
-            else frozenset[str]()
-        )
 
     def fixed_seconds(self, ids: tuple[int, ...]) -> float | None:
         """An indefinite variant cannot supply a timer. Unknown or varying values are ambiguous."""
@@ -200,20 +225,11 @@ class Index:
         parts = key.split()
         names = [name for name in self.names if all(part in name for part in parts)]
         names.sort(key=lambda name: (not name.startswith(key), len(name), name))
-        # Single-word item searches can name a category rather than a complete
-        # item. Interleave close catalogue terms without changing exact matches.
-        if len(parts) == 1 and self.item_terms:
-            related = set(get_close_matches(key, self.item_terms, n=2, cutoff=0.88)) - {key}
-            if related:
-                alternatives = sorted(
-                    (name for name in self.names if related.intersection(name.split())),
-                    key=lambda name: (len(name), name),
-                )
-                names = [n for pair in zip_longest(names, alternatives) for n in pair if n]
+        suggestions = _item_suggestions(self.names, parts) if self.kind == "item" else []
         # A near-complete name can be a better match than an unrelated record
         # that contains the whole query. Only return candidates, never rewrite input.
         close = get_close_matches(key, self.names, n=min(4, limit), cutoff=0.88)
-        names = list(dict.fromkeys([*close, *names]))
+        names = list(dict.fromkeys([*close, *suggestions, *names]))
         per_name = limit if variants else 1
         return [hit for name in names[:limit] for hit in self.names[name][:per_name]][:limit]
 

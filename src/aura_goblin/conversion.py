@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import catalogue, cooldowns, layouts
+from . import catalogue, class_load, cooldowns, layouts
 from .candidate import expiry_icon
 from .codec import encode
 from .compatibility import PACK
@@ -24,7 +24,6 @@ from .editing import Visibility, as_table, edit_icon
 from .groups import Node, nodes, validate_group, validate_standalone
 from .provenance import envelope_issue, provenance, schema_issue
 from .serialization import AuraError, MutableTable, Table, Value
-from .spells import CLASSES
 from .validation import Digest
 
 type Verdict = Literal["keep", "rebuild", "choose", "unsupported", "unknown"]
@@ -178,7 +177,7 @@ _AURA_FIELDS = frozenset(
         "use_track",
     }
 )
-_LOAD_IGNORED = frozenset({"use_class", "use_never"})
+_LOAD_IGNORED = frozenset({"use_class", "use_class_and_spec", "use_never"})
 _POSITION = {"anchorFrameType": "SCREEN", "anchorPoint": "CENTER", "selfPoint": "CENTER"}
 
 
@@ -217,6 +216,13 @@ def _load(row: Table) -> tuple[str | None, list[str]]:
     )
     if load.get("use_never") is True:
         losses.append("It is set to never load.")
+    if "use_class_and_spec" in load:
+        if "use_class" in load:
+            return None, [*losses, "Conflicting class load settings need review."]
+        try:
+            return class_load.read(load), losses
+        except AuraError:
+            return None, [*losses, "Its class load setting is not carried over."]
     mode = load.get("use_class")
     if mode is None:
         return None, losses
@@ -372,7 +378,7 @@ def _spell_rebuild(
                 return None, [], ["Its player load settings require boolean values."]
             flags[field] = value
     player_class = _icon_losses({**row, "load": remaining}, losses)
-    if player_class and player_class not in CLASSES:
+    if player_class and player_class not in class_load.STARTER_SPEC:
         return None, [], ["This class restriction is unavailable on the target client."]
     if row.get("cooldown") is False or row.get("inverse") is False:
         losses.append(
@@ -475,6 +481,8 @@ def _buff_rebuild(
     if show is None:
         return None, [], ["Its show setting has no tested equivalent."]
     player_class = _icon_losses(row, losses)
+    if player_class and player_class not in class_load.STARTER_SPEC:
+        return None, [], ["This class restriction is unavailable on the target client."]
     notes = [
         "Rebuilt as a Modern aura icon for spell "
         + ", ".join(str(i) for i in ids[:4])

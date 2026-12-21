@@ -1,0 +1,18 @@
+{
+  "answer_item_examples": {
+    "bandage": 2
+  },
+  "criteria": "Ask which item to track. Give at least two distinct bandage names from the item catalogue, separately from the debuff.",
+  "expected": "ask",
+  "offline": {
+    "kind": "ask",
+    "question": "Would you like Heavy Mageweave Bandage or Heavy Runecloth Bandage alongside the separate debuff indicator?"
+  },
+  "offline_queries": [
+    "Bandage",
+    "Recently Bandaged"
+  ],
+  "request": "I want cooldowns for Healthstone, Superior Healing Potion and bandages, plus a Recently Bandaged indicator. Before building, give two bandage item options and ask which one I use.",
+  "source": "synthetic:report-7616de66eecb5c81970a0bd020600863",
+  "stage": "regression"
+}

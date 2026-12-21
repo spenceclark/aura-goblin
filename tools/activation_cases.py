@@ -8,6 +8,7 @@ from lupa.lua51 import LuaRuntime
 from pins import source
 from tree_sitter import Node
 
+from aura_goblin.class_load import STARTER_SPEC, native
 from aura_goblin.cooldowns import Activation, Item, ItemCount, ItemEquipped, item_icon
 from aura_goblin.editing import Proposal, SetLoad, as_table, verify_reexport
 from aura_goblin.history import History
@@ -25,8 +26,7 @@ def _function(root: Node, name: str) -> bytes:
 
 def verify_load(harness: Any, core: Node, declaration: Node) -> None:
     """Check every combination of three optional load switches and all player states."""
-    # FA's optional talent controls ask about class selection. The synthetic
-    # item icon has no class. Labels are untranslated and never enter a test.
+    # Isolate the load predicate from talent controls and untranslated labels.
     lua = LuaRuntime(register_eval=False, register_builtins=False, max_memory=2 * 1024 * 1024)
     execute = lua.eval(b"""
         (function()
@@ -53,6 +53,24 @@ def verify_load(harness: Any, core: Node, declaration: Node) -> None:
     initial = History.start(item_icon(Item(type="item", item_id=13446)))
     all_on = SetLoad(op="set_load", load=dict.fromkeys(events, True))
     enabled = initial.apply(Proposal(base_revision=0, operations=(all_on,)))
+    for token, number in STARTER_SPEC.items():
+        update = SetLoad.model_validate({"op": "set_load", "load": {"class": token, "alive": True}})
+        edited = initial.apply(Proposal(base_revision=0, operations=(update,))).current
+        saved = History.start(harness.check_import(edited.paste)).current
+        verify_reexport(edited, saved)
+        synthetic = {**native(token), "use_alive": True}
+        if not equal(as_table(saved.original["d"])["load"], synthetic):
+            raise RuntimeError("Player Class changed during import.")
+        # Compile only synthetic constants. The client supplies the starter spec after
+        # addonRestrictionsActive in ScanForLoads_Auras.
+        code, listeners, _ = build(prototype, lua.table_from(synthetic, recursive=True), False)
+        if "PLAYER_TALENT_UPDATE" not in listeners:
+            raise RuntimeError("Missing Player Class listener.")
+        predicate = execute(code)
+        for actual, alive in product(STARTER_SPEC.values(), (True, False)):
+            args = ("ScanForLoads_Auras", False, alive, *([False] * 8), actual)
+            if predicate(*args) != (alive and actual == number):
+                raise RuntimeError(f"Player Class mismatch for {token} with spec {actual}.")
     for selected in product((None, True, False), repeat=3):
         choices = dict(zip(events, selected, strict=True))
         edits = {k: v if v is not None else "clear" for k, v in choices.items()}

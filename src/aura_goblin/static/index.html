@@ -184,20 +184,7 @@
       <button class="close" aria-label="Close">×</button>
       <h2 id="title"></h2>
       <section id="picker">
-        <p>Player buffs</p>
-        <button data-recipe="druid">
-          <img src="/leaf.svg" alt="" />Druid · Rejuvenation
-        </button>
-        <button data-recipe="seal">
-          <img src="/seal.svg" alt="" />Paladin · Active seal
-        </button>
-        <p>Target debuffs · starts with your casts only</p>
-        <button data-recipe="moonfire">
-          <img src="/moon.svg" alt="" />Druid · Moonfire
-        </button>
-        <button data-recipe="judgement">
-          <img src="/judgement.svg" alt="" />Paladin · Judgement
-        </button>
+        <div id="presets"></div>
         <p>Any spell · aura or cooldown</p>
         <button type="button" id="anySpell">
           <img src="/goblin.svg" alt="" />Choose a spell…
@@ -269,9 +256,14 @@
             <option value="cooldown">Its cooldown</option>
           </select></label
         >
-        <label id="spellEffectRow" hidden>Target effect
+        <label id="spellEffectRow" hidden>Aura effect
           <select id="spellEffect"></select>
         </label>
+        <details id="alternatives" hidden>
+          <summary id="alternativeTitle"></summary>
+          <p>One display matches any selected aura, including same-name variants.</p>
+          <div id="alternativeOptions"></div>
+        </details>
         <label id="spellCasterRow"
           >Caster
           <select id="spellCaster">
@@ -286,6 +278,14 @@
         <button class="primary">Create display</button>
       </form>
       <form id="options">
+        <fieldset id="editAura" hidden disabled>
+          <label>Track aura<select id="auraSource"></select></label>
+          <label id="auraIdRow" hidden>Spell ID
+            <input id="auraId" type="number" min="1" max="2147483646" step="1" required disabled />
+          </label>
+          <label id="auraEffectRow" hidden>Effect<select id="auraEffect"></select></label>
+          <p id="auraHint"></p>
+        </fieldset>
         <fieldset id="editSource" hidden disabled>
           <label>Search items<input id="sourceQuery" type="search" maxlength="80" placeholder="Name or item ID" autocomplete="off" /></label>
           <label>Track<select id="sourceChoice"></select></label>
@@ -306,6 +306,8 @@
             <option value="cooldown">While on cooldown</option>
             <option value="ready">When ready</option>
             <option value="always">Always</option>
+            <option value="grey_on_cooldown">Always · grey on cooldown</option>
+            <option value="grey_ready">Always · grey when ready</option>
           </select></label
         >
         <label id="visibilityRow"
@@ -315,8 +317,9 @@
             <option>Grey when missing</option>
           </select></label
         >
+        <label id="missingGlowRow">Glow when missing<input type="checkbox" id="missingGlow" /></label>
         <p id="inactive">
-          A missing aura has no time left. Your timer and glow settings are
+          A missing aura has no time left. Your timer and expiry glow settings are
           saved for active mode.
         </p>
         <fieldset id="timing">
@@ -335,6 +338,10 @@
               max="80"
               required
           /></label>
+          <label>Time format<select id="timeFormat">
+            <option value="compact">Compact (38m, 10s)</option>
+            <option value="seconds">Total seconds (2280, 10)</option>
+          </select></label>
           <label
             >Red below (seconds)<input
               type="number"
@@ -360,10 +367,26 @@
         </details>
         <details id="loadDetails">
           <summary>Load conditions</summary>
-          <p>All selected conditions must match. These apply alongside class restrictions and Never load.</p>
+          <p>All selected conditions must match. Never load overrides them.</p>
           <fieldset id="loadFilters"></fieldset>
         </details>
         <fieldset id="native"></fieldset>
+        <details id="borderControls">
+          <summary>Icon borders</summary>
+          <p>These frames surround the artwork. Zoom crops the artwork itself. If you use a Masque skin, check its borders in Masque.</p>
+          <label>Layer<select id="borderLayer"></select></label>
+          <fieldset id="borderFields" hidden disabled>
+            <label>Show border<input name="visible" type="checkbox" /></label>
+            <label>Thickness (px)<input name="size" type="number" min="1" max="1024" step="any" required /></label>
+            <label>Offset (px)<input name="offset" type="number" min="-4096" max="4096" step="any" required /></label>
+            <label>Colour<input name="color" type="color" /></label>
+            <label>Opacity (%)<input name="opacity" type="number" min="0" max="100" step="any" required /></label>
+            <label>Border texture<input name="texture" maxlength="80" required /></label>
+            <label>Use physical pixels<input name="pixel_perfect" type="checkbox" /></label>
+            <label>Layer alpha (%)<input name="layer_alpha" type="number" min="0" max="100" step="any" required /></label>
+            <p>Positive offsets move the frame outwards. Use the exact name of an installed SharedMedia border texture.</p>
+          </fieldset>
+        </details>
         <button class="primary">Review changes</button>
       </form>
       <form id="reportTurn">

@@ -14,7 +14,6 @@ from fastapi.testclient import TestClient
 from aura_goblin import inference as ai
 from aura_goblin.api import create_app
 from aura_goblin.budget import MAX_MICROS
-from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode
 from aura_goblin.compatibility import PACK
 from aura_goblin.editing import (
@@ -24,17 +23,18 @@ from aura_goblin.editing import (
     Offset,
     Proposal,
     effects,
-    recipe_of,
     timer_label,
+    trigger_kind,
     trigger_of,
     visibility,
 )
 from aura_goblin.history import History
-from aura_goblin.paladin import judgement_icon, seal_tracker
+from aura_goblin.recipes import RECIPES, group_preset
 from aura_goblin.serialization import equal
 from aura_goblin.workspace import summarize
 
 CAP = 60_000  # Microdollars across the live suite, including the next request's reservation.
+MAX_TURNS = 32
 
 
 def aura(spell, unit="player", caster="any", **settings):
@@ -74,7 +74,7 @@ class Evaluation:
             "Evaluation budget exhausted."
         )
         if self.provider:
-            assert len(self.calls) < 32, "Evaluation request ceiling reached."
+            assert len(self.calls) < MAX_TURNS, "Evaluation request ceiling reached."
         self.spent += MAX_MICROS
         start = time.monotonic()
         data = json.loads(prompt)
@@ -87,7 +87,7 @@ class Evaluation:
         result = (
             await self.provider.respond(prompt)
             if self.provider
-            else ai.Result(self.offline, 500, Decimal("0.0001"))
+            else ai.Result(self.offline, 500, Decimal("0.0001"), hits=self.hits)
         )
         self.calls.append(result)
         if "validation" in data:
@@ -162,11 +162,12 @@ class Draft:
         assert response.status_code == 200
         return response.json()["paste"]
 
-    def turn(self, text, offline, node="root"):
+    def turn(self, text, offline, node="root", *, family_search=None):
         before = self.export()
         index = len(self.meter.calls)
         turns = len(self.meter.turns)
         self.meter.text, self.meter.rev, self.meter.previous = text, self.rev, self.previous
+        self.meter.hits = tuple(ai._family_matches(family_search)) if family_search else ()
         self.meter.offline = (
             ai.Propose.model_validate(dict(base_revision=self.rev, design=offline))
             if isinstance(offline, dict)
@@ -234,7 +235,8 @@ def browser(tmp_path_factory, evaluation):
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(ai, "configured", lambda: evaluation)
         patch.setenv("AURAGOBLIN_DAILY_USD", "0.06")
-        patch.setenv("AURAGOBLIN_DAILY_TOKENS", "230000")
+        # Reserve one optional discovery or repair for each isolated qualification turn.
+        patch.setenv("AURAGOBLIN_DAILY_TOKENS", str(MAX_TURNS * (ai.RESERVE + ai.FOLLOWUP)))
         for scope in ("NETWORK", "CLIENT", "TURN", "IMPORT"):
             patch.setenv(f"AURAGOBLIN_{scope}_BURST", "500")
         with TestClient(create_app(db)) as client:
@@ -268,7 +270,7 @@ def test_qualification_counts_a_validation_repair_as_one_charge(tmp_path, monkey
     monkeypatch.setattr(ai, "configured", lambda: meter)
     path = tmp_path / "repair.db"
     with TestClient(create_app(path)) as client:
-        draft = Draft(client, meter, rejuvenation())
+        draft = Draft(client, meter, RECIPES["druid"]())
         draft.turn("Show while active and glow below three seconds.", None)
         assert effects(draft.accept()["d"])[0] == 3
     with closing(sqlite3.connect(path)) as conn:
@@ -288,7 +290,7 @@ def ids(icon):
 
 def check_rejuvenation(icon):
     assert 774 in ids(icon) and 8070 not in ids(icon)
-    assert icon["load"]["class"]["single"] == "DRUID"
+    assert icon["load"]["class_and_spec"]["single"] == 1484
     assert trigger_of(icon)["unit"] == "player" and trigger_of(icon)["nativeFilters"] == {
         "PLAYER": True
     }
@@ -328,7 +330,7 @@ def test_a02_caster_is_visible_and_correctable(start, clarify):
     review = d.review()
     icon = d.accept()["d"]
     assert (icon["xOffset"], icon["yOffset"]) == (0, -120)
-    assert recipe_of(icon) == "judgement" and trigger_of(icon)["unit"] == "target"
+    assert trigger_kind(icon) == "effect" and trigger_of(icon)["unit"] == "target"
     assert effects(icon)[1] is None
     assert visibility(icon) in {"active", "always"}
     mine = bool(trigger_of(icon).get("nativeFilters"))
@@ -354,7 +356,7 @@ def test_a03_unsupported_sound_requires_consent(start):
             Offset(op="set_screen_offset", x=0, y=-110),
         ),
     )
-    original = History.start(rejuvenation()).apply(initial).current.paste
+    original = History.start(RECIPES["druid"]()).apply(initial).current.paste
     d = start(original)
     answer = d.turn(
         "Make it glow below five seconds and play a sound at two seconds as well.",
@@ -406,7 +408,7 @@ def test_example_expiry_visible_then_followup(start, clarify):
 
 
 def test_red_countdown_requires_agreement_for_icon_tint_substitute(start):
-    original = judgement_icon()
+    original = RECIPES["judgement"]()
     d = start(original)
     answer = d.turn(
         "Turn the whole icon red when less than two seconds remain.",
@@ -429,7 +431,7 @@ def test_red_countdown_requires_agreement_for_icon_tint_substitute(start):
 
 
 def test_a04_selected_member_only(start):
-    original = seal_tracker()
+    original = group_preset("paladin")
     d = start(original)
     d.turn(
         "Make this one 52 wide and 40 tall.",
@@ -443,7 +445,7 @@ def test_a04_selected_member_only(start):
 
 
 def test_a05_copy_group(start):
-    original = seal_tracker()
+    original = group_preset("paladin")
     group = decode(original)
     d = start(original)
     d.turn("Make a separate copy of the whole group so I keep the original.", dict(type="copy"))
@@ -463,7 +465,7 @@ def test_c01_named_buff(start):
         create(BLESSING | dict(glow_below=5)),
     )
     icon = d.accept()["d"]
-    assert icon["load"]["class"]["single"] == "PALADIN" and 19740 in ids(icon)
+    assert icon["load"]["class_and_spec"]["single"] == 1486 and 19740 in ids(icon)
     assert trigger_of(icon)["unit"] == "player" and "nativeFilters" not in trigger_of(icon)
     assert visibility(icon) == "active" and effects(icon)[0] == 5
 
@@ -475,6 +477,7 @@ def test_c02_distinguish_ambiguous_spells(start, clarify):
         ai.Ask(question="Power Word: Fortitude or Prayer of Fortitude?")
         if clarify
         else create(aura("priest/Prayer of Fortitude")),
+        family_search=None if clarify else "Fortitude",
     )
     if d.view["pending"]:
         design = d.meter.calls[-1].reply.design
@@ -491,7 +494,9 @@ def test_c02_distinguish_ambiguous_spells(start, clarify):
             create(aura("priest/Power Word: Fortitude", visibility="active")),
         )
     icon = d.accept()["d"]
-    assert icon["load"]["class"]["single"] == "PRIEST" and "nativeFilters" not in trigger_of(icon)
+    assert icon["load"]["class_and_spec"]["single"] == 1487 and "nativeFilters" not in trigger_of(
+        icon
+    )
     assert 1243 in ids(icon) and 21562 not in ids(icon)
     assert trigger_of(icon)["unit"] == "player" and visibility(icon) in {"active", "always"}
     if specified:
@@ -505,7 +510,7 @@ def test_c03_target_debuff(start):
         create(aura("warlock/Corruption", "target", "mine", visibility="active")),
     )
     icon = d.accept()["d"]
-    assert icon["load"]["class"]["single"] == "WARLOCK" and trigger_of(icon)["unit"] == "target"
+    assert icon["load"]["class_and_spec"]["single"] == 1490 and trigger_of(icon)["unit"] == "target"
     assert trigger_of(icon)["nativeFilters"] == {"PLAYER": True} and 172 in ids(icon)
     assert visibility(icon) == "active"
 
@@ -518,7 +523,7 @@ def test_c04_exact_id(start):
     )
     icon = d.accept()["d"]
     assert ids(icon) == {1234321} and trigger_of(icon)["unit"] == "player"
-    assert "class" not in icon["load"] and "nativeFilters" not in trigger_of(icon)
+    assert "class_and_spec" not in icon["load"] and "nativeFilters" not in trigger_of(icon)
     assert visibility(icon) == "active"
 
 
@@ -558,7 +563,7 @@ def test_c06_cooldown(start):
         trigger["event"] == "Cooldown Progress (Spell)"
         and trigger["genericShowOn"] == "showOnReady"
     )
-    assert trigger["spellName"] == 20271 and icon["load"]["class"]["single"] == "PALADIN"
+    assert trigger["spellName"] == 20271 and icon["load"]["class_and_spec"]["single"] == 1486
 
 
 def test_c07_bare_spell(start, clarify):
@@ -596,7 +601,7 @@ def test_h01_row(start):
 
 
 def test_h02_extend_import(start):
-    original = seal_tracker()
+    original = group_preset("paladin")
     d = start(original)
     d.turn(
         "Add my Judgement cooldown to this group, always shown.",
@@ -630,16 +635,18 @@ def test_h03_append_to_chat_draft(start, clarify):
     assert rows[2]["yOffset"] == rows[1]["yOffset"] and rows[2]["xOffset"] != rows[1]["xOffset"]
     assert summarize(rows[2], None).spell == "Judgement"
     if asked:
-        assert recipe_of(rows[2]) == "judgement" and trigger_of(rows[2])["nativeFilters"] == {
+        assert trigger_kind(rows[2]) == "effect" and trigger_of(rows[2])["nativeFilters"] == {
             "PLAYER": True
         }
-        assert list(trigger_of(rows[2])["auraRankSpellIDs"].values()) == list(PACK.judgements)
+        assert list(trigger_of(rows[2])["auraRankSpellIDs"].values()) == list(
+            PACK.effects["paladin/Judgement"].names
+        )
         assert visibility(rows[2]) == "active"
 
 
 def test_h04_reorder_import(start):
     original = (
-        History.start(seal_tracker())
+        History.start(group_preset("paladin"))
         .apply(
             Proposal(
                 base_revision=0,
@@ -667,7 +674,7 @@ def test_h04_reorder_import(start):
 
 
 def test_t01_hide_only_the_seal_label(start):
-    original = seal_tracker()
+    original = group_preset("paladin")
     d = start(original)
     d.turn("remove the text label from the seal icon", edit("node_2", label=False))
     rows = d.accept()["c"]
@@ -694,7 +701,7 @@ def test_h05_mixed_column(start):
         ),
     )
     rows = d.accept()["c"]
-    assert len(rows) == 2 and recipe_of(rows[2]) == "judgement"
+    assert len(rows) == 2 and trigger_kind(rows[2]) == "effect"
     assert 19740 in ids(rows[1])
     assert rows[1]["width"] == rows[1]["height"] == 60
     assert rows[2]["width"] == rows[2]["height"] == 36

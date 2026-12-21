@@ -5,7 +5,7 @@ import pytest
 from aura_goblin.codec import decode
 from aura_goblin.editing import Proposal, Texts, text_shown
 from aura_goblin.history import History, compare
-from aura_goblin.paladin import seal_icon, seal_tracker
+from aura_goblin.recipes import RECIPES, group_preset
 from aura_goblin.serialization import AuraError
 from aura_goblin.workspace import Start, Turn, Workspace
 
@@ -19,7 +19,7 @@ def regions(paste):
 
 
 def test_the_label_hides_without_touching_the_name_or_countdown():
-    history = History.start(seal_icon())
+    history = History.start(RECIPES["seal"]())
     changed = history.apply(
         Proposal(base_revision=0, operations=(Texts(op="set_texts", label=False),))
     )
@@ -33,7 +33,7 @@ def test_the_label_hides_without_touching_the_name_or_countdown():
 
 
 def test_members_of_a_group_and_local_commands():
-    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state = Workspace.start(Start(mode="edit", paste=group_preset("paladin")))
     state.turn(
         Turn(
             text="remove text label from Seal 2",
@@ -47,9 +47,8 @@ def test_members_of_a_group_and_local_commands():
 
 
 def test_icons_without_that_text_say_so():
-    from aura_goblin.candidate import rejuvenation
 
     with pytest.raises(AuraError, check=lambda error: "no text label" in str(error)):
-        History.start(rejuvenation()).apply(
+        History.start(RECIPES["druid"]()).apply(
             Proposal(base_revision=0, operations=(Texts(op="set_texts", label=False),))
         )

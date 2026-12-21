@@ -7,7 +7,6 @@ import pytest
 from fastapi.testclient import TestClient
 
 from aura_goblin.api import create_app
-from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode, encode
 from aura_goblin.compatibility import PACK
 from aura_goblin.conversion import assess
@@ -24,7 +23,7 @@ from aura_goblin.editing import (
 )
 from aura_goblin.history import History
 from aura_goblin.inference import context
-from aura_goblin.paladin import seal_tracker
+from aura_goblin.recipes import RECIPES, group_preset
 from aura_goblin.serialization import AuraError, equal
 from aura_goblin.workspace import Start, Workspace
 
@@ -36,7 +35,7 @@ SHOW = Visibility(op="set_visibility", mode="always")
 
 
 def newer(source=None, **changes):
-    data = decode(source or rejuvenation())
+    data = decode(source or RECIPES["druid"]())
     return {**data, "d": {**data["d"], "internalVersion": NEW, **EXTRA, **changes}}
 
 
@@ -51,7 +50,7 @@ def test_matching_layout_keeps_controls_and_preserves_extensions(version):
     report = diagnose(paste)
     assert report.editable and f"unverified schema {NEW}" in report.summary
     state = Workspace.start(Start(mode="edit", paste=paste))
-    assert state.view("demo").newer_schema and state.view("demo").summary.recipe == "druid"
+    assert state.view("demo").newer_schema and state.view("demo").summary.recipe == "spell"
     prompt = context(state, "grey when missing")
     assert "private extension" not in prompt
     assert "visibility" in json.loads(prompt)["capabilities"]["selected_fields"]
@@ -115,13 +114,13 @@ def test_mixed_nested_group_validates_only_the_selected_operation():
 
 
 def test_unverified_schemas_cannot_rebuild_or_rewrite_identity():
-    data = newer(seal_tracker())
+    data = newer(group_preset("paladin"))
     paste = encode(data)
     with pytest.raises(AuraError, match="identities"):
         History.start(paste).apply(proposal(MakeCopy(op="make_copy")))
     with pytest.raises(AuraError, match="Conversion"):
         assess(inspect(paste))
-    for source in (rejuvenation(), seal_tracker()):
+    for source in (RECIPES["druid"](), group_preset("paladin")):
         unsafe = encode(newer(source, customText="private"))
         report = diagnose(unsafe)
         assert (
@@ -133,7 +132,7 @@ def test_unverified_schemas_cannot_rebuild_or_rewrite_identity():
 
 @pytest.mark.parametrize("version", ["5.19.2", "9.0.0"])
 def test_newer_schemas_do_not_establish_provenance(version):
-    report = diagnose(encode({**newer(seal_tracker()), "s": version}))
+    report = diagnose(encode({**newer(group_preset("paladin")), "s": version}))
     assert not report.editable and not report.conversion and report.provenance != "foreverauras"
 
 

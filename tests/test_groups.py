@@ -6,7 +6,7 @@ from aura_goblin.codec import decode, encode
 from aura_goblin.editing import Glow, Offset, Proposal, Resize
 from aura_goblin.groups import nodes
 from aura_goblin.history import History, compare
-from aura_goblin.paladin import seal_tracker
+from aura_goblin.recipes import group_preset
 from aura_goblin.serialization import AuraError, equal
 
 NESTED = Path(__file__).parents[1] / "examples" / "m0-nested.txt"
@@ -14,7 +14,7 @@ UNFAMILIAR = {"zzFutureSetting": {1: "keep me", "depth": {"x": 7.5}}}
 
 
 def tracker(**extra):
-    data = decode(seal_tracker())
+    data = decode(group_preset("paladin"))
     children = dict(data["c"])
     children[2] = {**children[2], **UNFAMILIAR, **extra}
     return encode({**data, "c": children})
@@ -104,7 +104,7 @@ def test_invalid_group_edits_leave_history_unchanged(operations, message):
 
 
 def test_dynamic_group_members_cannot_move():
-    data = decode(seal_tracker())
+    data = decode(group_preset("paladin"))
     paste = encode({**data, "d": {**data["d"], "regionType": "dynamicgroup"}})
     start = History.start(paste)
     with pytest.raises(AuraError, check=lambda error: "Move the group" in str(error)):
@@ -115,7 +115,7 @@ def test_dynamic_group_members_cannot_move():
 def test_groups_with_custom_code_or_missing_uids_are_inspection_only():
     with pytest.raises(AuraError, check=lambda error: "Custom code" in str(error)):
         History.start(tracker(customText="function() return 1 end"))
-    data = decode(seal_tracker())
+    data = decode(group_preset("paladin"))
     children = dict(data["c"])
     children[1] = {k: v for k, v in children[1].items() if k != "uid"}
     with pytest.raises(AuraError, check=lambda error: "UID" in str(error)):
@@ -134,7 +134,7 @@ def test_a04_group_session_through_the_api(tmp_path):
         url = "/sessions/" + view["id"]
         assert [n["id"] for n in view["nodes"]] == ["node_1", "node_2", "node_3"]
         assert view["summary"] is None and view["selected"] == "node_1"
-        assert view["nodes"][1]["summary"]["recipe"] == "seal"
+        assert view["nodes"][1]["summary"]["recipe"] == "rank"
         assert view["nodes"][2]["summary"] is None and view["nodes"][2]["width"] == 48
         turn = {"base_revision": 0, "turn_id": "t1", "text": "size 52x40"}
         pending = client.post(url + "/turns", json={**turn, "selected_node": "node_3"}).json()
@@ -174,4 +174,4 @@ def test_group_model_context_withholds_names():
     assert "AuraGoblin" not in prompt and "zzFuture" not in prompt
     context_data = json.loads(prompt)
     assert context_data["selected_node"] == "node_3" and context_data["group"]
-    assert any(node.get("recipe") == "seal" for node in context_data["group"])
+    assert any(node.get("recipe") == "rank" for node in context_data["group"])

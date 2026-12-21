@@ -13,7 +13,7 @@ from pydantic_ai.models.function import FunctionModel
 from aura_goblin import inference as ai
 from aura_goblin.api import create_app
 from aura_goblin.codec import decode
-from aura_goblin.editing import effects, recipe_of
+from aura_goblin.editing import effects, trigger_kind
 from aura_goblin.serialization import AuraError, equal
 from aura_goblin.spells import catalog
 from aura_goblin.workspace import Decision, Navigate, Start, Workspace
@@ -127,7 +127,7 @@ def test_full_hud_in_one_message_discard_undo_redo_and_branch():
     paste = state.export_paste()
     hud = decode(paste)
     assert hud["d"]["xOffset"] == 14 and hud["d"]["yOffset"] == -67
-    assert len(hud["c"]) == 7 and recipe_of(hud["c"][1]) == "cooldown"
+    assert len(hud["c"]) == 7 and trigger_kind(hud["c"][1]) == "cooldown"
     assert len({icon["uid"] for icon in hud["c"].values()}) == 7
     state.select("node_8")
     state.navigate(Navigate(base_revision=1, direction="undo"))
@@ -171,7 +171,23 @@ def test_blank_tool_schema_allows_conversation_and_only_genuine_creation():
         design = with_keys["$defs"][owner]["properties"]["design"]
         assert set(design["discriminator"]["mapping"]) == {"create"}
     assert "Edit" not in with_keys["$defs"]
-    assert set(with_keys["$defs"]["Propose"]["properties"]) == {"kind", "base_revision", "design"}
+    proposal_schema = with_keys["$defs"]["Propose"]
+    assert set(proposal_schema["properties"]) == {
+        "kind",
+        "base_revision",
+        "design",
+        "unmet_request",
+    }
+    assert "unmet_request" in proposal_schema["required"]
+    assert "glow_when_missing" in with_keys["$defs"]["Aura"]["properties"]
+    [reminder] = [
+        rule["then"]["properties"]
+        for rule in with_keys["$defs"]["Aura"]["allOf"]
+        if "glow_when_missing" in rule["if"].get("required", [])
+    ]
+    assert reminder["display"] is False
+    assert reminder["visibility"]["enum"] == ["always", "missing"]
+    assert "glow_when_missing" not in limited["Cooldown"]["properties"]
     with pytest.raises(AuraError):
         ai.handle_reply(state, ai.context(state, "Judgement"), proposal(READY, kind="extend"))
     assert state.empty and not state.pending

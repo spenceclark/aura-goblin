@@ -193,19 +193,32 @@ caster, difficulty or encounter availability.
 
 ## What the model sees
 
-The model gets exact item matches and candidates from FA's rank list.
-Once per turn it may request FA metadata, compare auras, or use `search_game` with
+The model initially sees exact item names and whole spell names from FA's
+rank list that occur in the request. Individual words like “track” and
+“health” do not suggest unrelated spells. The model sees a player-supplied
+numeric ID as a possible item or spell. Either can be tracked directly
+even if the local client index has no record for that ID.
+Once per turn the model may request FA metadata, compare auras, or use `search_game` with
 `use` specifying the source for each query. A mixed batch accepts up to
 six names, fragments or numeric IDs. The model receives at most 12 hits and 2,048
 bytes. An item hit carries `item_id` and a spell hit carries `spell` with
-an `id/<number>` key. A search only authorizes the hits returned in that
-turn. The model never receives the entire database.
+an `id/<number>` key. A named spell lookup also returns matching verified
+FA rank families ahead of individual ranks. A numeric lookup stays exact.
+The current display can supply a family option when its ID identifies one
+verified family. A shared name alone never creates a new rank relationship.
+An `aura_family` query searches the pinned FA rank
+list for shared words and returns family keys such as `druid/Regrowth`.
+This query works without the optional client index. A search only authorizes
+the hits returned in that turn. The model never receives the entire database.
 
 The browser queries `/catalogue/game?kind=item&q=Healthstone` for up to
 24 matches. In **Customize**, choose an item for the timer or its count.
-Each selection displays its own ID. Search ranks close spellings before
-partial matches. The model gets the lowest item ID per matching name by
-default, a deterministic suggestion with no rank or quality inference.
+Each selection displays its own ID. Search checks IDs and exact names first.
+It offers close spellings and partial matches. For items it also recognises
+simple plurals and one changed word ending in a phrase with another matching
+word. For example, “major health potion” can suggest Major Healing Potion.
+These suggestions are available only through search. By default the model
+gets the lowest item ID per matching name, with no rank or quality inference.
 It can request `item_variants=true` or search by ID. The picker shows the
 variants directly. Spells keep their separate IDs even with identical names.
 

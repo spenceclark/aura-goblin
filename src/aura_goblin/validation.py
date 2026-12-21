@@ -1,10 +1,17 @@
 """Shared scalar types for stored data and untrusted requests."""
 
-from typing import Annotated, Literal, LiteralString
+from typing import Annotated, Literal, LiteralString, cast
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, BeforeValidator, Field, ValidationInfo
 
 from .serialization import AuraError
+
+
+class UnsupportedBehaviour(AuraError):
+    """A known capability gap needs a player decision, not an automatic replacement."""
+
+    def __init__(self, message: LiteralString):
+        super().__init__(message)
 
 
 class DesignError(AuraError):
@@ -27,7 +34,11 @@ def digits(value: str, length: int) -> bool:
     return len(value) <= length and value.isascii() and value.isdecimal()
 
 
-def _node(value: str) -> str:
+def _node(value: str, info: ValidationInfo) -> str:
+    # Only the model adapter supplies aliases for the current document. API
+    # requests and stored operations must still use canonical display IDs.
+    if info.context and "target_aliases" in info.context:
+        value = info.context["target_aliases"].get(value, value)
     number = value.removeprefix("node_")
     if value != "root" and (number == value or not digits(number, 3) or number.startswith("0")):
         raise ValueError("Expected root or a display ID.")
@@ -70,5 +81,28 @@ DisplayName = Annotated[str, Field(min_length=1, max_length=80), AfterValidator(
 NodeId = Annotated[str, AfterValidator(_node)]
 type AuraType = Literal["buff", "debuff"]
 SpellKey = Annotated[str, Field(min_length=3, max_length=120), AfterValidator(_key)]
+
+
+def _tuple(value: object) -> object:
+    # Strict validation also receives JSON arrays decoded by FastAPI and model tools.
+    return tuple(cast(list[object], value)) if isinstance(value, list) else value
+
+
+def _distinct(values: tuple[str, ...]) -> tuple[str, ...]:
+    if len(set(values)) != len(values):
+        raise ValueError("Choose distinct aura filters.")
+    return values
+
+
+type Alternatives[T] = Annotated[
+    tuple[T, ...],
+    Field(min_length=2, max_length=64),
+    BeforeValidator(_tuple),
+    AfterValidator(_distinct),
+]
+Families = Alternatives[SpellKey]
+EffectName = Annotated[str, Field(min_length=1, max_length=80)]
+Effect = EffectName | Alternatives[EffectName]
+
 Digest = Annotated[str, Field(min_length=64, max_length=64), AfterValidator(_digest)]
 TurnId = Annotated[str, Field(min_length=1, max_length=80), AfterValidator(_turn)]

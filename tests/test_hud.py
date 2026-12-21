@@ -4,7 +4,7 @@ from aura_goblin.codec import decode
 from aura_goblin.document import inspect
 from aura_goblin.editing import AddAura, Arrange, Proposal, Resize, TrackSpell
 from aura_goblin.history import History
-from aura_goblin.paladin import seal_tracker
+from aura_goblin.recipes import RECIPES, group_preset
 from aura_goblin.serialization import AuraError, equal
 from aura_goblin.workspace import Decision, Start, Turn, Workspace
 
@@ -49,7 +49,8 @@ def test_a_new_draft_grows_into_a_group_one_aura_at_a_time():
     )
     assert changes == (
         "Added Display 4: This icon tracks Blessing of Might on yourself (any caster). "
-        "It disappears on expiry. Countdown: Client default. Size 48 x 48 px at (104, 0) in the group.",
+        "It disappears on expiry. Countdown: Client default. Loads only for Paladin characters. "
+        "Size 48 x 48 px at (104, 0) in the group.",
     )
     accept(state)
     rows = state.document().original["c"]
@@ -63,7 +64,7 @@ def test_a_new_draft_grows_into_a_group_one_aura_at_a_time():
 
 
 def test_adding_to_flat_and_nested_imports_keeps_every_existing_display():
-    for paste in (seal_tracker(),):
+    for paste in (group_preset("paladin"),):
         doc = inspect(paste)
         state = Workspace.start(Start(mode="edit", paste=paste))
         propose(
@@ -84,13 +85,11 @@ def test_adding_to_flat_and_nested_imports_keeps_every_existing_display():
 
 
 def decode_paste_icon():
-    from aura_goblin.recipes import RECIPES
-
     return RECIPES["druid"]()
 
 
 def test_arrange_moves_only_member_positions():
-    paste = seal_tracker()
+    paste = group_preset("paladin")
     doc = inspect(paste)
     history = History.start(paste)
     for layout, positions in (("row", [(0, 0), (54, 0)]), ("column", [(0, 0), (0, -54)])):
@@ -118,7 +117,7 @@ def test_arrange_moves_only_member_positions():
 
 
 def test_local_command_arranges_a_group():
-    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state = Workspace.start(Start(mode="edit", paste=group_preset("paladin")))
     state.turn(Turn(text="arrange in a row with 10 px spacing", turn_id="t", base_revision=0))
     assert state.pending and any("Position" in c for c in state.pending.changes)
 
@@ -154,7 +153,7 @@ def test_nested_import_gains_a_root_member_and_undo_takes_it_back():
 def test_since_start_lists_member_edits_with_additions():
     from aura_goblin.history import compare
 
-    paste = seal_tracker()
+    paste = group_preset("paladin")
     start = History.start(paste)
     resized = start.apply(
         Proposal(
@@ -218,7 +217,7 @@ def test_copies_and_additions_mix_without_breaking_the_session(order):
     if order == "draft":
         state = Workspace.start(Start(mode="create", recipe="seal"))
     else:
-        state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+        state = Workspace.start(Start(mode="edit", paste=group_preset("paladin")))
     steps = [
         AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown"),
         MakeCopy(op="make_copy"),
@@ -238,7 +237,7 @@ def test_large_huds_fit_the_chat_context_and_stop_at_the_limit():
     from aura_goblin import inference
     from aura_goblin.hud import MAX_MEMBERS
 
-    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state = Workspace.start(Start(mode="edit", paste=group_preset("paladin")))
     state.select("root")
     while len(state.document().displays) < MAX_MEMBERS:
         propose(state, AddAura(op="add_aura", spell="paladin/Judgement", kind="cooldown"))
@@ -271,7 +270,7 @@ def test_structural_changes_refuse_subgroup_targets_and_mixed_anchors():
                     operations=(AddAura(op="add_aura", target=target, spell="paladin/Judgement"),),
                 )
             )
-    tracker = decode(seal_tracker())
+    tracker = decode(group_preset("paladin"))
     children = dict(tracker["c"])
     children[2] = {**children[2], "selfPoint": "LEFT"}
     from aura_goblin.codec import encode
@@ -289,7 +288,7 @@ def test_a_new_hud_never_repeats_a_display_name():
 
 
 def test_judgement_debuffs_use_the_tested_judgement_tracker():
-    from aura_goblin.editing import recipe_of
+    from aura_goblin.editing import trigger_kind
 
     state = Workspace.start(Start(mode="create"))
     propose(
@@ -303,17 +302,17 @@ def test_judgement_debuffs_use_the_tested_judgement_tracker():
     rows = inspect(state.apply(state.proposal)).original["c"]
     added = rows[2]
     assert (
-        recipe_of(added) == "judgement" and "nativeFilters" not in added["triggers"][1]["trigger"]
+        trigger_kind(added) == "effect" and "nativeFilters" not in added["triggers"][1]["trigger"]
     )
     assert "20271" not in str(dict(added["triggers"][1]["trigger"]))
-    with pytest.raises(AuraError, check=lambda error: "not a buff on you" in str(error)):
+    with pytest.raises(AuraError, match="linked aura"):
         propose(state, AddAura(op="add_aura", spell="paladin/Judgement", unit="player"))
     draft = Workspace.start(Start(mode="create"))
     propose(
         draft, TrackSpell(op="track_spell", spell="paladin/Judgement", unit="target", caster="mine")
     )
     icon = decode(draft.apply(draft.proposal))["d"]
-    assert recipe_of(icon) == "judgement" and icon["width"] == 48
+    assert trigger_kind(icon) == "effect" and icon["width"] == 48
 
 
 def test_moving_an_icon_to_the_start_keeps_the_row_shape():
@@ -344,7 +343,7 @@ def test_moving_an_icon_to_the_start_keeps_the_row_shape():
 
 def test_moving_works_in_flat_imports_and_locally_and_refuses_subgroups():
 
-    history = History.start(seal_tracker())
+    history = History.start(group_preset("paladin"))
     from aura_goblin.editing import Reorder
 
     moved = history.apply(
@@ -362,7 +361,7 @@ def test_moving_works_in_flat_imports_and_locally_and_refuses_subgroups():
             )
         )
 
-    state = Workspace.start(Start(mode="edit", paste=seal_tracker()))
+    state = Workspace.start(Start(mode="edit", paste=group_preset("paladin")))
     state.turn(
         Turn(text="move it to the start", turn_id="1", base_revision=0, selected_node="node_3")
     )

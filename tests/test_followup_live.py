@@ -228,6 +228,131 @@ def run_case(pytestconfig, monkeypatch, tmp_path):
         assert settled == 1 and spent <= 25000
 
 
+@pytest.mark.parametrize(
+    ("when", "needle", "appearance"),
+    [
+        ("ready", 0, "greyed when ready and in colour during cooldown"),
+        ("on_cooldown", 1, "in colour when available and grey with the timer while on CD"),
+    ],
+)
+def test_ready_grey_uses_native_condition_instead_of_plain_visibility(
+    run_case, when, needle, appearance
+):
+    agent, run = run_case
+    agent.expected = ai.Propose.model_validate(
+        dict(
+            base_revision=0,
+            design=dict(
+                type="create",
+                icons=[
+                    dict(
+                        type="cooldown",
+                        spell="priest/Mind Blast",
+                        show="always",
+                        grey_when=when,
+                    )
+                ],
+            ),
+        )
+    )
+    _, doc = run([f"Make me a Mind Blast cooldown icon, {appearance}."])
+    row = doc["d"]
+    assert row["triggers"][1]["trigger"]["genericShowOn"] == "showAlways"
+    assert row["conditions"][1]["check"] == {
+        "trigger": 1,
+        "variable": "onCooldown",
+        "value": needle,
+    }
+    assert row["conditions"][1]["changes"][1] == {"property": "desaturate", "value": True}
+
+
+def test_cooldown_and_missing_buff_glows(run_case):
+    agent, run = run_case
+    agent.expected = ai.Propose.model_validate(
+        dict(
+            base_revision=0,
+            design=dict(
+                type="create",
+                icons=[
+                    dict(
+                        type="cooldown",
+                        spell="priest/" + name,
+                        show="always",
+                        grey_when="on_cooldown",
+                    )
+                    for name in ("Shadow Word: Pain", "Mind Blast", "Power Word: Shield")
+                ]
+                + [
+                    dict(
+                        type="aura",
+                        spell="priest/" + name,
+                        unit="player",
+                        aura_type="buff",
+                        visibility="always",
+                        glow_when_missing=True,
+                    )
+                    for name in ("Power Word: Fortitude", "Inner Fire")
+                ],
+            ),
+        )
+    )
+    view, doc = run(
+        [
+            "Build a Priest HUD with Shadow Word: Pain, Mind Blast and Power Word: Shield "
+            "cooldown icons, coloured when ready and grey while on CD. Add Power Word: "
+            "Fortitude and Inner Fire buffs on me. Always show both and glow if missing."
+        ]
+    )
+    assert doc, view["messages"][-1]
+    assert len(doc["c"]) == 5
+    for i, row in doc["c"].items():
+        if i <= 3:
+            assert row["conditions"][1]["check"] == dict(trigger=1, variable="onCooldown", value=1)
+        else:
+            summary = summarize(row, None)
+            assert summary.glow_when_missing and not summary.glow
+            assert summary.visibility == "Grey when missing"
+
+
+def test_replace_expiry_glow_with_missing_reminder(run_case):
+    agent, run = run_case
+    agent.expected = ai.Propose.model_validate(
+        dict(
+            base_revision=0,
+            design=dict(
+                type="edit",
+                target="root",
+                visibility="always",
+                glow_below="clear",
+                glow_when_missing=True,
+            ),
+        )
+    )
+    view, doc = run(
+        [
+            "Replace the five-second warning. Always show this icon and glow only while the buff is missing."
+        ],
+        recipe="druid",
+    )
+    assert doc, view["messages"][-1]
+    summary = summarize(doc["d"], None)
+    assert summary.glow_when_missing and summary.glow is None
+    assert summary.visibility == "Grey when missing"
+
+
+def test_unsupported_missing_glow_on_bar_requires_consent(run_case):
+    agent, run = run_case
+    agent.expected = ai.Ask(question="A bar only shows the active buff. Would a glowing icon work?")
+    view, doc = run(
+        [
+            "Make a progress bar for Renew on me. Keep the bar visible and make it glow "
+            "whenever Renew is missing."
+        ]
+    )
+    assert doc is None and not view["pending"]
+    assert "bar" in view["messages"][-1]["text"].lower()
+
+
 def test_deferred_answer_after_explanations(run_case):
     agent, run = run_case
     agent.steps = [

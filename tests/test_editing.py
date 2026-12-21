@@ -1,11 +1,10 @@
 import pytest
 from pydantic import ValidationError
 
-from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode, encode
 from aura_goblin.editing import Glow, Offset, Proposal, Resize, review, verify_reexport
 from aura_goblin.history import History
-from aura_goblin.paladin import judgement_icon, seal_icon
+from aura_goblin.recipes import RECIPES
 from aura_goblin.serialization import AuraError, equal
 
 RESIZE = Resize(op="resize", width=64, height=64)
@@ -14,7 +13,7 @@ GLOW = Glow(op="set_expiry_glow", below_seconds=4)
 
 
 def test_reexport_allows_defaults_but_rejects_drift() -> None:
-    original = History.start(rejuvenation()).current
+    original = History.start(RECIPES["druid"]()).current
     data = decode(original.paste)
 
     def modified(**fields):
@@ -30,7 +29,7 @@ def test_reexport_allows_defaults_but_rejects_drift() -> None:
 
 
 def test_batch_is_one_revision_and_preserves_original() -> None:
-    paste = "  " + rejuvenation().replace("!WA:", "!FA:") + "\n"
+    paste = "  " + RECIPES["druid"]().replace("!WA:", "!FA:") + "\n"
     start = History.start(paste)
     proposal = Proposal(base_revision=0, operations=(RESIZE, MOVE, GLOW))
     changed = start.apply(Proposal.model_validate_json(proposal.model_dump_json()))
@@ -56,7 +55,7 @@ def test_batch_is_one_revision_and_preserves_original() -> None:
 
 
 def test_paladin_glow_append_reuse_and_noop() -> None:
-    before = History.start(seal_icon())
+    before = History.start(RECIPES["seal"]())
     first = before.apply(Proposal(base_revision=0, operations=(GLOW,)))
     assert first.apply(Proposal(base_revision=1, operations=(GLOW,))) is first
     second = first.apply(
@@ -72,7 +71,7 @@ def test_paladin_glow_append_reuse_and_noop() -> None:
 
 
 def test_existing_unused_glow_is_reused_in_its_actual_position() -> None:
-    source = decode(seal_icon())
+    source = decode(RECIPES["seal"]())
     icon = source["d"]
     regions = icon["subRegions"]
     moved = {
@@ -90,7 +89,7 @@ def test_existing_unused_glow_is_reused_in_its_actual_position() -> None:
 
 
 def test_resize_keeps_addon_defaults_and_changes_only_dimensions() -> None:
-    source = decode(rejuvenation())
+    source = decode(RECIPES["druid"]())
     icon = {**source["d"], "alpha": 1, "authorOptions": {}, "xOffset": -12.25}
     game = {**source, "d": icon, "s": "1.4.74"}
     h = History.start(encode(game))
@@ -130,7 +129,7 @@ def test_invalid_operations(operation: dict) -> None:
     ],
 )
 def test_other_imports_are_inspection_only(change: dict) -> None:
-    source = decode(rejuvenation())
+    source = decode(RECIPES["druid"]())
     paste = encode({**source, "d": {**source["d"], **change}})
     with pytest.raises(AuraError) as exc:
         History.start(paste)
@@ -138,14 +137,14 @@ def test_other_imports_are_inspection_only(change: dict) -> None:
 
 
 def test_invalid_batch_fails_without_commit() -> None:
-    start = History.start(rejuvenation())
+    start = History.start(RECIPES["druid"]())
     with pytest.raises(AuraError):
         start.apply(Proposal(base_revision=0, operations=(MOVE, RESIZE, RESIZE)))
     assert start.revision == 0 and len(start.documents) == 1
 
 
 def test_never_load_is_preserved_and_reported() -> None:
-    data = decode(judgement_icon())
+    data = decode(RECIPES["judgement"]())
     disabled = {**data, "d": {**data["d"], "load": {**data["d"]["load"], "use_never": True}}}
     start = History.start(encode(disabled))
     changed = start.apply(Proposal(base_revision=0, operations=(RESIZE,)))

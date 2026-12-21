@@ -7,7 +7,8 @@ from contextlib import closing, contextmanager
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import Literal, Self
+from types import SimpleNamespace
+from typing import Annotated, Literal, Self
 from unittest.mock import patch
 
 from fastapi.testclient import TestClient
@@ -26,6 +27,7 @@ from aura_goblin import (
 )
 from aura_goblin.api import create_app
 from aura_goblin.codec import decode
+from aura_goblin.compatibility import PACK
 from aura_goblin.design import Create
 from aura_goblin.validation import NodeId
 from aura_goblin.workspace import Input, Summary, summarize
@@ -37,6 +39,7 @@ type SummaryChecks = dict[
     | bool
     | int
     | float
+    | list[str]
     | dict[str, bool]
     | regions.Display
     | duration.TotalDuration
@@ -62,6 +65,13 @@ class IconChecks(Input):
         }
         if self.summary.keys() - supported:
             raise ValueError("Unknown summary check.")
+        for key, value in self.summary.items():
+            if isinstance(value, list) and (
+                key not in ("spells", "effect")
+                or not 1 <= len(value) <= 64
+                or len(set(value)) != len(value)
+            ):
+                raise ValueError("Invalid list of aura filters.")
         load = self.summary.get("load", {})
         if not isinstance(load, dict) or load.keys() - set(catalogue.LOAD_IDS):
             raise ValueError("Expected supported load flags.")
@@ -176,11 +186,23 @@ class ExpectedCase(traces.CapabilityCase, Scenario):
 class Script(Input):
     """A synthetic response for offline, isolated replay."""
 
-    offline_queries: list[str] = Field(default_factory=list, max_length=6)
+    offline_queries: (
+        Annotated[list[inference.GameQuery], Field(max_length=6)]
+        | Annotated[list[str], Field(max_length=6)]
+    ) = Field(default_factory=list)
     offline: inference.Reply = Field(discriminator="kind")
 
     async def respond(self, prompt: str) -> inference.Result:
         """Exercise the real turn handler and approval path with a scripted response."""
+        if self.offline_queries and not isinstance(self.offline_queries[0], str):
+            # Replay typed searches through the live tool, including family
+            # discovery, its single reservation and the turn's result limits.
+            scope = inference.TurnScope(prompt)
+            inference.search_game(SimpleNamespace(run_step=1, deps=scope), self.offline_queries)
+            return inference.Result(
+                self.offline, 500, Decimal("0.0001"), requests=2, hits=scope.hits
+            )
+        # Legacy string queries grant individual client IDs from both tables.
         hits = gamedata.current().search("both", self.offline_queries)
         return inference.Result(self.offline, 500, Decimal("0.0001"), hits=hits)
 
@@ -370,6 +392,18 @@ def check_icon(case: IconChecks, icon) -> None:
     ):
         raise ReplayFailure("unexpected exported activation")
     expected_summary = case.model_dump(mode="json")["summary"]
+    # Existing approved examples used a starter key as their trigger category.
+    # Keep the original checks and verify membership in the pinned selection.
+    if preset := PACK.templates.get(expected_summary.get("recipe")):
+        if preset.families:
+            expected_summary.update(recipe="rank", spells=list(preset.families))
+        elif preset.spell in PACK.effects:
+            expected_summary["recipe"] = "effect"
+            names = PACK.effects[preset.spell].names
+            name = expected_summary.get("spell")
+            expected_summary["effect"] = [name] if name in names else list(names)
+        else:
+            expected_summary["recipe"] = "spell"
     for key in ("countdown_style", "count_text"):
         if isinstance(expected_summary.get(key), dict):
             expected = expected_summary.pop(key)

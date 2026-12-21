@@ -8,15 +8,56 @@ from build_spells import rank_families
 from pins import ADDON, ROOT, SOURCES, source
 
 OUTPUT = ROOT / "src/aura_goblin/packs/fa-1.4.73-m1.json"
-FAMILIES = {
-    "Command": 20375,
-    "Fury": 20163,
-    "Justice": 20164,
-    "Light": 20165,
-    "Righteousness": 20154,
-    "Wisdom": 20166,
-    "the Crusader": 21082,
-}
+
+
+def presets(files: dict[str, str]):
+    """Resolve the reviewed links and starters against the pinned FA catalogues."""
+    entries = json.loads((ROOT / "tools/aura_presets.json").read_bytes())
+    if entries["default_preset"] not in entries["templates"]:
+        raise ValueError("Unknown default preset")
+    families = {
+        "/".join(part for part in (cls.lower(), name, variant) if part): (cls.upper(), ids)
+        for ids, cls, name, variant in rank_families(files["SecretAuraRanks"])
+    }
+    for key, seed in entries["rank_seeds"].items():
+        if seed not in families[key][1]:
+            raise ValueError(f"Review the rank seed for {key}")
+    known_names: set[str] = set()
+    for key, group in entries["effects"].items():
+        if key not in families or len(group["names"]) != len(set(group["names"])):
+            raise ValueError(f"Review effect names for {key}")
+        names = {}
+        for name in group["names"]:
+            if name in known_names or name.isdecimal() or name == "any":
+                raise ValueError(f"Ambiguous effect identifier for {key}")
+            known_names.add(name)
+            _, sep, tail = files["SpellNameData"].partition(f'["{name}"] = {{')
+            if not sep:
+                raise ValueError(f"No pinned spell name data for {name}")
+            values = tail.partition("}")[0]
+            ids = [int(i) for i in values.split(",")]
+            if set(ids).intersection(families[key][1]):
+                raise ValueError(f"An effect for {key} includes the cast ID")
+            names[name] = ids
+        group["names"] = names
+    for row in entries["templates"].values():
+        spell = row.setdefault("spell", None)
+        keys = row.setdefault("families", [])
+        if bool(spell) == bool(keys) or len(keys) != len(set(keys)):
+            raise ValueError("Choose one spell or a list of distinct rank families")
+        if any(key in entries["effects"] for key in keys):
+            raise ValueError("A mapped cast needs its named effects")
+        if spell in entries["effects"] and any(
+            row[k] != entries["effects"][spell][k] for k in ("unit", "filter")
+        ):
+            raise ValueError(f"Preset has the wrong unit or aura type for {spell}")
+        classes = {families[key][0] for key in ([spell] if spell else keys)}
+        row["player_class"] = classes.pop() if len(classes) == 1 else None
+    for group in entries["groups"].values():
+        for member in group["members"]:
+            if member["preset"] not in entries["templates"]:
+                raise ValueError("Group uses an unknown preset")
+    return entries
 
 
 def generate(fetch: bool) -> str:
@@ -26,34 +67,15 @@ def generate(fetch: bool) -> str:
         if not name.startswith("Lib")
     }
 
-    families = {}
-    for ids, player_class, name, _ in rank_families(files["SecretAuraRanks"]):
-        families.setdefault((player_class, name), ids)
-    ranks = {name: families["Druid", name] for name in ("Moonfire", "Rejuvenation")}
-    judgements = {}
     data = files["SpellNameData"]
-    for name, seed in FAMILIES.items():
-        key = "Seal of " + name
-        ranks[key] = families["Paladin", key]
-        if seed not in ranks[key]:
-            raise ValueError(f"Review seal seed for {name}")
-        key = "Judgement of " + name
-        values = data.split('["' + key + '"] = {', 1)[1].split("}", 1)[0]
-        judgements[key] = [int(i) for i in values.split(",")]
     build = int(data.split('spellNameDataBuild = "', 1)[1].split('"', 1)[0])
-    defaults = {}
+    defaults: dict[str, str] = {}
     body = files["Icon"].split("local default = {", 1)[1].split("};", 1)[0]
     for line in body.splitlines():
         if line.startswith("  "):
             key, _, value = line[2:].removesuffix(",").partition(" = ")
             if key.isidentifier() and value in ("true", "false"):
                 defaults[key] = value
-    recipes = {
-        "druid": ("Rejuvenation", "DRUID", "player", "m1-druid.txt"),
-        "moonfire": ("Moonfire", "DRUID", "target", "m1-moonfire.txt"),
-        "seal": ("Active seal", "PALADIN", "player", "paladin-seals.txt"),
-        "judgement": ("Judgement", "PALADIN", "target", "m1-judgement.txt"),
-    }
     rules = {
         "FA.WIRE": (
             "Transmission",
@@ -61,7 +83,7 @@ def generate(fetch: bool) -> str:
         ),
         "FA.ICON": (
             "BlizzardAuraDisplay",
-            "Edit one of the four supported standalone Modern icons. Groups can be inspected.",
+            "Validate the Modern trigger, filters and display layout before editing.",
         ),
         "FA.CASTER": (
             "BlizzardAuraDisplay",
@@ -95,8 +117,9 @@ def generate(fetch: bool) -> str:
         ),
         "LUA.ANCHOR": ("RegionPrototype", "A custom anchor computes where the display appears."),
     }
+    release = "fa-1.4.73-m1"
     data = dict(
-        release="fa-1.4.73-m1",
+        release=release,
         addon="1.4.73",
         accepted=["1.4.73", "1.4.74"],
         interface=16001,
@@ -110,19 +133,7 @@ def generate(fetch: bool) -> str:
             if name in files
         },
         rules={key: dict(source=src, guidance=note) for key, (src, note) in rules.items()},
-        templates={
-            key: dict(
-                name=name,
-                player_class=cls,
-                unit=unit,
-                filter="HELPFUL" if unit == "player" else "HARMFUL",
-                fixture="examples/" + example,
-            )
-            for key, (name, cls, unit, example) in recipes.items()
-        },
-        ranks=ranks,
-        seal_seeds=FAMILIES,
-        judgements=judgements,
+        **presets(files),
         icon_defaults={key: value == "true" for key, value in defaults.items()},
         evidence=[
             "tools/reference.lua",
@@ -132,7 +143,7 @@ def generate(fetch: bool) -> str:
         ],
     )
     raw = json.dumps(data, sort_keys=True).encode()
-    data["id"] = data["release"] + "-" + hashlib.sha256(raw).hexdigest()[:12]
+    data["id"] = release + "-" + hashlib.sha256(raw).hexdigest()[:12]
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n"
 
 

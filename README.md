@@ -252,8 +252,9 @@ Keep a copy of the previous server build and database when upgrading.
 
 ## Edit a standalone icon
 
-The editor accepts standalone Rejuvenation, Seal, Moonfire and Judgement
-icons. This PowerShell example creates a new Seal icon, resizes
+The editor recognises standalone icons by their trigger and layout. The four
+starter examples use the same settings as custom icons.
+This PowerShell example creates a new Seal icon, resizes
 it, moves it 90 below centre and adds a glow below four seconds.
 
 ```powershell
@@ -302,8 +303,8 @@ Undo rolls back the entire review in one step.
 
 Any icon, bar or texture with a fixed size can be resized. Displays and the
 group itself can be moved, except members of a dynamic group, which the group
-arranges. Glow, visibility, caster and countdown edits need a member that
-matches the Rejuvenation, Seal, Moonfire or Judgement recipe. A group with
+arranges. The trigger and display settings determine which glow, visibility,
+caster and countdown edits are available for each member. A group with
 custom code, missing UIDs or unknown export metadata stays inspection-only.
 
 Displays are numbered in the order shown, with the group as display 1. The
@@ -373,6 +374,15 @@ Review the proposed change before applying it.
 duration can show, and a shorter or longer version of the intended effect
 can be missed. The filter compares the full duration at application.
 An expiry glow or countdown still uses the time left.
+
+**Glow when missing** is available for aura icons that can show an absent
+aura. Choose it in Customize or ask “Always show my buff and glow while it’s
+missing.” With `glow_when_missing: true`, an active-only icon becomes grey
+and glowing during absence. Use `visibility: "missing"` to hide it while the
+aura is present. Set `glow_when_missing: false` to remove just the reminder.
+An optional `glow_below` threshold works independently while the aura is
+active. Set it to `"clear"` to remove an unwanted expiry glow. Player debuffs,
+duration-only matches, cooldowns, bars and text cannot use the missing glow.
 
 For a new display use `type: "duration_aura"` with `unit`, `aura_type`,
 `caster` and `match_by_duration`. The same field on an edit replaces
@@ -445,7 +455,20 @@ effects. The comparison itself leaves the draft unchanged.
 
 Choose **Its cooldown** under Track for a cooldown icon. It uses the
 game's cooldown swipe and numbers and shows while on cooldown, when ready, or
-always. Customize can change the swipe, edge and zoom. The spell is stored by
+always. **Always** keeps the icon in colour. Choose **Customize → Shows →
+Always · grey on cooldown** for full colour when ready and grey while the
+timer runs. **Always · grey when ready** reverses those colours.
+This also works on item and equipment-slot
+icons. A ready timer alone cannot confirm stock or usability.
+
+In a cooldown design, use `"show": "always", "grey_when": "on_cooldown"`.
+Use `"grey_when": "ready"` for the reverse.
+On an existing icon, enabling greying selects always-visible mode.
+Set `grey_when` to `"never"` to remove the effect. Choosing a single
+state such as **While on cooldown** also clears the effect.
+Item requirements and load filters still control when the icon appears.
+
+Customize can change the swipe, edge and zoom. The spell is stored by
 one ID without exact matching, so ForeverAuras follows the rank you know.
 The rank list holds aura IDs: a cooldown icon only works when the aura shares
 its name with a spell you cast. A proc or debuff with a name of its own gives an
@@ -459,11 +482,42 @@ It can suggest reasonable defaults or ask for details when it needs them.
 Check the spell, tracking mode, caster and visibility in the review. You can
 discard a proposal and clarify your request, or edit it after acceptance.
 
+### Track all ranks of a buff
+
+Choose the named spell to track its verified spellbook ranks. For example,
+**Power Word: Fortitude** covers six ranks. Select **Any caster** to include
+buffs from other players. Use **Mine only** to restrict it to your own casts.
+Chat defaults new buffs to **Any caster**. A spell ID by itself selects
+one rank.
+
+To fix an existing icon, select it and open **Customize → Track aura**.
+When a single ID belongs to a known family, its all-ranks option appears
+near the top. Choose it, check the caster and review the change. The
+display keeps its position, appearance, name, unit, aura type and load
+conditions. A class restriction controls who can see the display, independently
+of who cast the buff. Check the class setting when tracking another class's spell.
+
+### Match several auras on one display
+
+Under **Choose a spell**, select a class and the first spell. Open **Also
+match other spells** and tick the others. For example, one icon can match
+either Rejuvenation or Regrowth. The same unit, caster and buff or debuff
+filter apply to every choice. Use separate displays for independent timers.
+
+Combined families use ForeverAuras' **Name(s)** filter. It can include
+same-name variants outside the spellbook ranks. Choose **Exact spell ID
+instead** to track one specific ID.
+
+In chat, the model can search the pinned rank catalogue for a group such
+as “Seals”. Item search also handles simple wording differences like
+“major health potion”. Check the suggested item and ID before applying.
+
 ### Choose a Judgement effect
 
 Under **Choose a spell**, select Paladin and Judgement. For a target debuff,
-**Target effect** can match any listed Judgement or just one, such as
-[Judgement of Wisdom](examples/m2-judgement-wisdom.txt). In chat, try
+**Aura effect** defaults to any listed Judgement. Choose one, such as
+[Judgement of Wisdom](examples/m2-judgement-wisdom.txt), then use **Also
+match other effects** to include more. In chat, try
 “Show just my Judgement of Wisdom on the target. Beside it show Judgement
 when ready.” The first display filters target auras by the name that
 ForeverAuras resolves. The second follows the spell you cast, ID 20271.
@@ -513,11 +567,15 @@ The number appears at the bottom right and includes zero unless another
 rule hides the icon. A matching minimum and count share one FA trigger.
 The timer keeps its original source. Bank stock and charges are excluded.
 
-Under **Customize → Load conditions**, set **In combat**, **Alive** and
-**Mounted** to Yes, No or Either. Each icon loads when all specified
-conditions match. Either removes that restriction. Class restrictions and
-Never load still apply. Close FA's options before checking these filters
-in game because its options pass skips them.
+Under **Customize → Load conditions**, choose **Player Class** or **Any class**.
+Set **In combat**, **Alive** and **Mounted** to Yes, No or Either. Each display
+loads when all specified conditions match. Never load overrides these settings.
+For a whole HUD, ask AuraGoblin to apply the class to every member. Close FA's
+options before checking these filters in game.
+
+Older AuraGoblin exports may contain an inactive class field. If a display
+reports that warning, choose its intended Player Class, approve the edit and
+import the updated string. Unrelated edits preserve the original field.
 
 The [stock and load example](examples/m2-stock.txt) combines two
 [reviewed](tests/reviewed/potion-stock.json) potion timers with a
@@ -558,7 +616,47 @@ Sizes range from 6 to 80 px. Both layers support visibility, opacity,
 outline, shadow colour and offsets, positioning, alignment and rotation.
 Use a SharedMedia font name installed in your game. A custom countdown
 replaces the client digits. Only aura timers support the red expiry warning.
+New aura countdowns use compact units such as 38m and 10s. Font edits
+preserve the format of an existing countdown. To repair an older aura that
+shows total seconds, choose **Customize → Time format → Compact** or ask
+for compact aura timers. The aura field `countdown.time_format` accepts
+`compact` and `seconds`.
+
+To crop the artwork on every icon in a flat icon group, ask for 20% zoom.
+The corresponding design is `{"type":"style_all","native":{"zoom":0.2}}`.
+On square icons this crops 5% from each edge. Skins can draw their own borders.
 Verify rendering in game, especially in combat.
+
+### Icon borders
+
+Try “Give each icon a thin black outline” or “Hide the second frame and leave
+the artwork alone.” **Customize → Icon borders** lets you select an existing
+border or add another. A hidden frame keeps its settings. Zoom crops the icon
+texture. Masque manages its own skin, and the cooldown edge follows the swipe.
+
+For precise edits use the native field names in chat or the typed `border`
+object on an icon, an edit or a `style_all` design. For example, this adds or
+updates a single frame on each icon in a flat group.
+
+```json
+{
+  "type": "style_all",
+  "border": {"visible": true, "color": "#101010", "size": 1, "offset": 1, "pixel_perfect": true}
+}
+```
+
+| Design field | ForeverAuras setting |
+|---|---|
+| `visible` | `border_visible` |
+| `size`, `offset` | `border_size`, `border_offset` in pixels. Positive offsets expand the frame. |
+| `color`, `opacity` | `border_color` as RGB hex and opacity from 0 to 1 |
+| `texture` | `border_edge`, an installed SharedMedia border name |
+| `pixel_perfect` | `border_ppscale`, physical pixel scaling |
+| `layer_alpha` | `border_alpha`, a separate opacity multiplier |
+
+The optional `layer` selects a border by number starting at 1, `"new"` adds
+another frame, and `"all"` updates existing frames together. If several
+borders exist, specify which to change. Omitted fields retain their values.
 
 ## Progress bars and standalone text
 
@@ -586,8 +684,20 @@ seven seconds, and a 40 px Judgement cooldown shown only when ready.”
 A group can mix sizes, countdowns, warnings and visibility settings. The
 whole design has one review and one undo step. The group can hold up to 23
 displays. Detailed designs may need several turns to fit the model's response
-budget. You can append up to five displays per assisted turn. Rows and
-columns use edge-to-edge gaps. A grid uses uniform cells.
+budget. You can append up to five displays per assisted turn. Rows, columns
+and grids use edge-to-edge gaps. Grid rows align left by default. Ask for
+centred rows to keep a shorter row under the middle of the first one.
+For example, three 48 px icons above two 36 px icons with zero spacing
+leave 36 px of margin at each end of the second row. The icons touch.
+For a layout change, ask to centre the grid rows. In chat, changes to
+multiple members of a flat fixed group use the layout for positioning.
+You can still move a single member manually, which clears the saved layout.
+AuraGoblin stores the grid with the draft and exports fixed positions
+relative to the group. A hidden buff leaves its slot empty in game.
+The [Priest tracker](examples/priest-tracker.txt) uses this arrangement
+with three cooldowns that grey when ready and two active buffs from any caster.
+Existing positions change only when you edit or rearrange the layout,
+including adding a display to a saved grid.
 
 Ask for another aura in chat ("add my Judgement cooldown next to it") or use
 **Add a spell**. The picker preselects **Add to the current aura**. Your first
@@ -715,9 +825,10 @@ ceiling of USD 0.06. The scripted cases each have a USD 0.025 ceiling.
 Run `uv run python tools/langsmith_cases.py draft --live --watch --limit 5`
 to turn flagged traces into examples in the LangSmith `draft` split. This
 uses paid calls outside the editor budget. [Review and edit in LangSmith](docs/langsmith.md#review-and-approve-in-langsmith),
-then approve by changing the split from `draft` to `capability`. After ten
-passing live runs, promotion updates the same hosted example. Refresh the
-generated CI files with `uv run python tools/langsmith_cases.py snapshot`.
+then approve by changing the split from `draft` to `capability`. The
+[promotion worker](docs/langsmith.md#promote-and-refresh-ci) checks every
+minute when enabled. It runs ten paid evaluations, moves the same example
+to `regression` on 10/10 and refreshes the generated CI files for review.
 Ordinary pytest and CI verify the snapshot and use deterministic replies.
 
 The harness uses Lupa's Lua 5.1 runtime with

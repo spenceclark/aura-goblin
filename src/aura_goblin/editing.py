@@ -1,27 +1,51 @@
 """Typed, copy-on-write edits for recognised ForeverAuras displays."""
 
 from collections.abc import Mapping
-from functools import cache
 from types import MappingProxyType
 from typing import Annotated, Literal, Self, cast
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, PlainSerializer, model_validator
 
-from . import aura_filters, catalogue, cooldowns, duration, gamedata, text_style
+from . import (
+    aura_filters,
+    borders,
+    catalogue,
+    class_load,
+    cooldowns,
+    duration,
+    gamedata,
+    text_style,
+)
 from . import regions as presentation
-from .candidate import expiry_icon
+from .candidate import aura_frame, expiry_icon
 from .codec import encode
-from .compatibility import PACK, Recipe
+from .compatibility import PACK, DisplayKind
 from .custom_code import findings
 from .document import Document, inspect
-from .layouts import countdown_text
-from .paladin import judgement_icon
+from .layouts import AURA_TIME_FORMATS, TIME_FORMAT, AuraTimeFormat, countdown_text
 from .provenance import require_editable_format
-from .recipes import RECIPES
 from .serialization import AuraError, MutableTable, Table, Value, equal
-from .spells import AURA_RECIPES, CLASSES, aura_label, check_ids, checked_aura_type
+from .spells import (
+    NativeSelection,
+    aura_label,
+    check_ids,
+    checked_aura_type,
+    family,
+    mapped_icon,
+    native_selection,
+    rank_icon,
+)
 from .spells import resolve as resolve_spell
-from .validation import AuraType, DesignError, DisplayName, NodeId, SpellKey
+from .validation import (
+    AuraType,
+    DesignError,
+    DisplayName,
+    Effect,
+    Families,
+    NodeId,
+    SpellKey,
+    UnsupportedBehaviour,
+)
 
 
 class _Strict(BaseModel):
@@ -50,7 +74,12 @@ DEFAULT_POSITION = Offset(op="set_screen_offset", x=0, y=-120)
 
 class Glow(_Operation):
     op: Literal["set_expiry_glow"]
-    below_seconds: int = Field(gt=0, le=3600)
+    below_seconds: Annotated[int, Field(gt=0, le=3600)] | Literal["clear"]
+
+
+class MissingGlow(_Operation):
+    op: Literal["set_missing_glow"]
+    enabled: bool
 
 
 type Mode = Literal["active", "missing", "always"]
@@ -78,6 +107,7 @@ class Caster(_Operation):
 
 class Countdown(_Operation, text_style.TextStyle):
     op: Literal["set_countdown"]
+    time_format: AuraTimeFormat | None = None
 
 
 class CountText(_Operation, text_style.TextStyle):
@@ -102,6 +132,15 @@ class Rename(_Operation):
     display_name: DisplayName
 
 
+def _validate_match(op: TrackSpell | AddAura) -> None:
+    if sum(v is not None for v in (op.spell, op.spells, op.match_by_duration)) != 1:
+        raise ValueError("Choose one spell, a set of rank families or a duration filter.")
+    if op.effect and op.spell is None:
+        raise ValueError("Named effects require a single mapped spell.")
+    if op.match_by_duration and not op.aura_type:
+        raise ValueError("Duration matching needs a buff or debuff filter.")
+
+
 class TrackSpell(_Operation):
     """Start an aura using spell matching or total duration. New drafts only."""
 
@@ -111,20 +150,25 @@ class TrackSpell(_Operation):
     aura_type: AuraType | None = None
     spell: SpellKey | None = None
     match_by_duration: duration.TotalDuration | None = None
-    effect: str | None = Field(default=None, min_length=1, max_length=80)
+    spells: Families | None = None
+    effect: Effect | None = None
     unit: Literal["player", "target"]
     caster: Literal["mine", "any"]
     display: presentation.Display | None = None
 
     @model_validator(mode="after")
     def _match(self) -> Self:
-        if (self.spell is None) == (self.match_by_duration is None):
-            raise ValueError("Choose a spell or a duration filter.")
-        if self.match_by_duration and (self.effect or not self.aura_type):
-            raise ValueError(
-                "Duration matching needs a buff or debuff filter without a named effect."
-            )
+        _validate_match(self)
         return self
+
+
+class SetAuraSource(_Operation):
+    """Change only the identity filter on an existing Modern aura."""
+
+    op: Literal["set_aura_source"]
+    spell: SpellKey | None = None
+    spells: Families | None = None
+    effect: Effect | None = None
 
 
 class SetDuration(_Operation):
@@ -149,15 +193,8 @@ class _Tracking(_Operation):
 
     @model_validator(mode="after")
     def _one_source(self) -> Self:
-        if isinstance(self, AddAura) and self.match_by_duration:
-            if (
-                self.kind != "aura"
-                or self.spell
-                or self.source
-                or self.effect
-                or not self.aura_type
-            ):
-                raise ValueError("Choose total duration alone for a buff or debuff.")
+        if isinstance(self, AddAura) and self.kind == "aura":
+            _validate_match(self)
             return self
         if (self.spell is None) == (self.source is None):
             raise ValueError("Choose exactly one spell, item or equipment slot.")
@@ -178,6 +215,27 @@ class CooldownShow(_Operation):
 
     op: Literal["set_cooldown_show"]
     show: cooldowns.Show
+
+
+class SetCooldownGrey(_Operation):
+    """Select which state of the primary timer desaturates a cooldown icon."""
+
+    op: Literal["set_cooldown_grey", "set_ready_grey"]
+    when: cooldowns.GreyWhen
+
+    @model_validator(mode="before")
+    @classmethod
+    def _saved_boolean(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+        fields = cast(dict[str, object], value)
+        if fields.get("op") == "set_ready_grey":
+            fields = fields.copy()
+            if type(fields.get("enabled")) is not bool or "when" in fields:
+                raise ValueError("Invalid saved cooldown greying.")
+            fields["op"] = "set_cooldown_grey"
+            fields["when"] = "ready" if fields.pop("enabled") else "never"
+        return fields
 
 
 class SetItemSource(_Operation):
@@ -229,11 +287,16 @@ class SetProperties(_Operation):
         return hash((self.op, self.target, frozenset(self.properties.items())))
 
 
+class SetBorder(_Operation):
+    op: Literal["set_border"]
+    border: borders.Border
+
+
 class SetLoad(_Operation):
-    """Apply partial player-state restrictions without changing class or Never load."""
+    """Apply partial player-state restrictions without changing Never load."""
 
     op: Literal["set_load"]
-    load: _Changes[bool | Literal["clear"]]
+    load: _Changes[bool | class_load.ClassToken | Literal["clear"]]
 
     def __hash__(self) -> int:
         return hash((self.op, self.target, frozenset(self.load.items())))
@@ -242,11 +305,14 @@ class SetLoad(_Operation):
 MemberEdit = Annotated[
     Resize
     | Glow
+    | MissingGlow
+    | SetCooldownGrey
     | Countdown
     | CountText
     | Visibility
     | WarningColor
     | SetProperties
+    | SetBorder
     | SetLoad
     | SetAuraFilters,
     Field(discriminator="op"),
@@ -261,18 +327,19 @@ class AddAura(_Tracking):
     aura_type: AuraType | None = None
     match_by_duration: duration.TotalDuration | None = None
     kind: Literal["aura", "cooldown"] = "aura"
-    effect: str | None = Field(default=None, min_length=1, max_length=80)
+    spells: Families | None = None
+    effect: Effect | None = None
     unit: Literal["player", "target"] = "player"
     caster: Literal["mine", "any"] = "any"
     show: cooldowns.Show = "always"
-    settings: tuple[MemberEdit, ...] = Field(default=(), max_length=8)
+    settings: tuple[MemberEdit, ...] = Field(default=(), max_length=10)
 
     @model_validator(mode="after")
     def _item_cooldown(self) -> Self:
         if self.aura_type and self.kind != "aura":
             raise ValueError("Only auras have a buff or debuff filter.")
-        if self.effect is not None and self.kind != "aura":
-            raise ValueError("A named effect requires an aura.")
+        if (self.effect or self.spells or self.match_by_duration) and self.kind != "aura":
+            raise ValueError("Named effects, rank families and duration filters require an aura.")
         if (self.source or self.activation or self.inventory_count) and self.kind != "cooldown":
             raise ValueError(
                 "Items, equipment slots, counts and activation filters require a cooldown icon."
@@ -287,6 +354,7 @@ class Arrange(_Operation):
     layout: Literal["row", "column", "grid"]
     spacing: int = Field(default=4, ge=0, le=200)
     columns: int = Field(default=3, ge=2, le=12)
+    alignment: Literal["left", "center"] = "left"
 
 
 class Reorder(_Operation):
@@ -309,6 +377,7 @@ type Operation = Annotated[
     Resize
     | Offset
     | Glow
+    | MissingGlow
     | Visibility
     | Caster
     | Countdown
@@ -316,15 +385,18 @@ type Operation = Annotated[
     | WarningColor
     | Texts
     | TrackSpell
+    | SetAuraSource
     | SetDuration
     | SetAuraFilters
     | TrackCooldown
     | CooldownShow
+    | SetCooldownGrey
     | SetItemSource
     | SetActivation
     | SetInventoryCount
     | SetDisplay
     | SetProperties
+    | SetBorder
     | SetLoad
     | AddAura
     | Arrange
@@ -423,7 +495,7 @@ _DEFAULTS: dict[str, Table] = {
         "displayText_format_p_time_legacy_floor": False,
     },
     # The game adds empty choices on export, including class on class-less icons.
-    "load": {k: {"multi": {}} for k in ("talent", "spec", "size", "class")},
+    "load": {k: {"multi": {}} for k in ("talent", "spec", "size", "class", "class_and_spec")},
     "trigger": {
         "event": "Health",
         "subeventSuffix": "_CAST_START",
@@ -496,7 +568,7 @@ def _matches_display(icon: Table, expected: Table) -> bool:
     schema = icon.get("internalVersion")
     if type(schema) is int and schema > PACK.schema_version:
         # Only the display root is extensible. Trigger/condition/subregion layouts
-        # must still match exactly before a recipe can modify those structures.
+        # must still match exactly before an edit can modify those structures.
         known = expected.keys() | _DEFAULTS.get(region, {}).keys()
         icon = {key: value for key, value in icon.items() if key in known}
         expected = {**expected, "internalVersion": schema}
@@ -514,11 +586,20 @@ def _condition(index: int, seconds: int | float, *, red: bool = False) -> Table:
     }
 
 
-def _glow_index(regions: Table) -> int | None:
-    for i in range(1, len(regions) + 1):
-        if as_table(regions.get(i)).get("type") == "subglow":
-            return i
-    return None
+_GLOW_ELEMENT: Table = {"type": "subglow", "glow": False, "glowType": "buttonOverlay"}
+
+
+def _glow_indices(regions: Table) -> list[int]:
+    return [
+        i for i in range(1, len(regions) + 1) if as_table(regions.get(i)).get("type") == "subglow"
+    ]
+
+
+def _missing_glow(index: int) -> Table:
+    return {
+        "check": {"trigger": 1, "variable": "faAuraActive", "value": 0},
+        "changes": {1: {"property": f"sub.{index}.glow", "value": True}},
+    }
 
 
 _GREY: Table = {
@@ -529,16 +610,6 @@ _GREY: Table = {
 
 def trigger_of(icon: Table) -> Table:
     return as_table(as_table(as_table(icon.get("triggers")).get(1)).get("trigger"))
-
-
-def judgement_effect(icon: Table) -> str | None:
-    """Only a single reviewed Name(s) filter can narrow the Judgement template."""
-    names = trigger_of(icon).get("auraRankSpellIDs")
-    if isinstance(names, Mapping) and len(names) == 1:
-        name = as_table(names).get(1)
-        if isinstance(name, str) and name in PACK.judgements:
-            return name
-    return None
 
 
 def visibility(icon: Table) -> Mode:
@@ -582,6 +653,19 @@ def text_shown(icon: Table, kind: Literal["name", "label"]) -> bool | None:
     return any(as_table(regions[i]).get("text_visible") is True for i in found)
 
 
+def aura_time_format(icon: Table) -> AuraTimeFormat | None:
+    if cooldowns.is_cooldown(icon) or icon.get("regionType") != "icon":
+        return None
+    regions = as_table(icon["subRegions"])
+    if not (index := _timer_index(regions)):
+        return None
+    value = as_table(regions[index]).get(TIME_FORMAT)
+    for name, code in AURA_TIME_FORMATS.items():
+        if value is not None and equal(value, code):
+            return name
+    raise AuraError("Unsupported aura countdown format.")
+
+
 def timer_size(icon: Table) -> int | None:
     regions = as_table(icon["subRegions"])
     index = _timer_index(regions)
@@ -594,22 +678,25 @@ def timer_size(icon: Table) -> int | None:
     return size if timer["text_visible"] else None
 
 
-def effects(icon: Table) -> tuple[int | float | None, int | float | None]:
+def _aura_effects(icon: Table) -> tuple[int | float | None, int | float | None, bool]:
     regions = as_table(icon["subRegions"])
-    glow = _glow_index(regions)
+    glows = _glow_indices(regions)
     timer = _timer_index(regions)
     conditions = as_table(icon["conditions"])
     late = red = None
-    grey = False
+    grey = missing = False
     for i in range(1, len(conditions) + 1):
         rule = as_table(conditions.get(i))
         if equal(rule, _GREY) and not grey:
             grey = True
             continue
+        if glows and not missing and equal(rule, _missing_glow(glows[-1])):
+            missing = True
+            continue
         seconds = as_table(rule.get("check")).get("value")
         if isinstance(seconds, bool) or not isinstance(seconds, int | float) or seconds <= 0:
             raise AuraError("Invalid time threshold.")
-        if glow and late is None and equal(rule, _condition(glow, seconds)):
+        if glows and late is None and equal(rule, _condition(glows[0], seconds)):
             late = seconds
         elif (
             timer
@@ -622,34 +709,51 @@ def effects(icon: Table) -> tuple[int | float | None, int | float | None]:
             raise AuraError("Unknown or duplicate icon condition.")
     if grey != (visibility(icon) == "always"):
         raise AuraError("Expected a grey reminder only in always-visible mode.")
+    if missing and visibility(icon) == "active":
+        raise AuraError("A missing glow needs a visible missing icon.")
+    if len(glows) > 2 or (missing and late and len(glows) != 2):
+        raise AuraError("Expiry and missing glows require separate elements.")
+    return late, red, missing
+
+
+def effects(icon: Table) -> tuple[int | float | None, int | float | None]:
+    late, red, _ = _aura_effects(icon)
     return late, red
 
 
-@cache
-def _templates() -> tuple[tuple[Recipe, Table], ...]:
-    return tuple(
-        (recipe, as_table(inspect(make()).original["d"])) for recipe, make in RECIPES.items()
-    )
+def glow_when_missing(icon: Table) -> bool:
+    return _aura_effects(icon)[2]
 
 
-def _spell_template(icon: Table) -> Table | None:
-    """Rebuild the supported Modern trigger independently of its presentation."""
+def _aura_template(icon: Table) -> tuple[DisplayKind, Table] | None:
+    """Rebuild a trusted layout from the trigger's matching strategy."""
     trigger = trigger_of(icon)
     total = duration.read(trigger)
+    if trigger.get("secretUseRankSpellIDs"):
+        selection = native_selection(trigger)
+        if total or selection is None:
+            return None
+        template = aura_layout(
+            selection.keys[0] if selection.kind == "effect" else None,
+            "target" if trigger.get("unit") == "target" else "player",
+            "mine" if aura_filters.native(trigger).get("PLAYER") else "any",
+            selection.effects or None,
+            aura_type_of(trigger),
+            spells=selection.keys if selection.kind == "rank" else None,
+        )
+        return selection.kind, template
     stored = trigger.get("auraspellids", {})
     if not isinstance(stored, Mapping):
         return None
     values = [stored.get(i) for i in range(1, len(stored) + 1)]
-    if not all(isinstance(v, str) and v.isdigit() and v == str(int(v)) for v in values):
+    if not all(
+        isinstance(v, str) and v.isascii() and v.isdigit() and len(v) <= 10 and v == str(int(v))
+        for v in values
+    ):
         return None
     ids = tuple(int(str(v)) for v in values)
     load = as_table(icon.get("load"))
-    player_class: str | None = None
-    if load.get("use_class") is True:
-        single = as_table(load.get("class")).get("single")
-        if single not in CLASSES:
-            return None
-        player_class = str(single)
+    player_class = class_load.read(load)
     try:
         if total:
             if ids or trigger.get("secretUseSpellIDs", False) is not False:
@@ -667,7 +771,7 @@ def _spell_template(icon: Table) -> Table | None:
         )
     except AuraError:
         return None
-    return as_table(inspect(made).original["d"])
+    return "spell", as_table(inspect(made).original["d"])
 
 
 def never_load(icon: Table) -> bool:
@@ -706,7 +810,7 @@ def describe_load(values: Mapping[str, bool]) -> str:
 
 
 def _player_flags(original: Table) -> MutableTable:
-    """Only the player-state filters and Never load survive a recipe switch."""
+    """Only the player-state filters and Never load survive a source switch."""
     result: MutableTable = {}
     if "use_never" in as_table(original["load"]):
         result["use_never"] = never_load(original)
@@ -723,6 +827,12 @@ def _edited_load(icon: Table, op: SetLoad) -> MutableTable:
     catalogue.validate_load(op.load)
     result = dict(as_table(icon["load"]))
     for key, value in op.load.items():
+        if key == "class":
+            for field in ("use_class", "class", "use_class_and_spec", "class_and_spec"):
+                result.pop(field, None)
+            if isinstance(value, str) and value != "clear":
+                result.update(class_load.native(value))
+            continue
         field = catalogue.load_field(key)
         if value == "clear":
             result.pop(field, None)
@@ -733,7 +843,17 @@ def _edited_load(icon: Table, op: SetLoad) -> MutableTable:
 
 def _load_changes(old: Table, new: Table) -> list[str]:
     left, right = load_filters(old), load_filters(new)
-    return [
+    before, after = as_table(old["load"]), as_table(new["load"])
+    prior = class_load.read(before)
+    current = class_load.read(after)
+    changes: list[str] = []
+    if prior != current:
+        changes.append(
+            f"Player Class changed from {prior or 'unrestricted'} to {current or 'unrestricted'}."
+        )
+    elif before.get("use_class") and not after.get("use_class"):
+        changes.append("Removed the inactive legacy class setting.")
+    return changes + [
         f"{catalogue.load_label(key)} changed from {_load_state(left.get(key))} "
         f"to {_load_state(right.get(key))}."
         for key in catalogue.LOAD_IDS
@@ -755,8 +875,8 @@ def validate_icon(doc: Document) -> Table:
 
 
 def check_icon(icon: Table) -> Table:
-    """Match a recipe template. A group member may also carry its parent link."""
-    recipe_of(icon)
+    """Validate the supported trigger and display layout. A group member may also carry its parent link."""
+    trigger_kind(icon)
     return icon
 
 
@@ -784,7 +904,11 @@ PLAYER_DEBUFF_WARNING = (
 )
 
 
-def player_debuff_notice(ids: tuple[int, ...]) -> str:
+def player_debuff_notice(icon: Table, selection: NativeSelection | None) -> str:
+    # FA can resolve a rank seed to same-name variants outside the spellbook.
+    if selection and selection.kind == "rank":
+        return PLAYER_DEBUFF_WARNING
+    ids = selection.ids if selection else aura_ids(icon)
     spells = gamedata.current().spells
     if spells.aura_flag(ids) == "NeverSecret":
         return "Game data marks this aura NeverSecret. Verify the match in game."
@@ -797,30 +921,33 @@ def player_debuff_notice(ids: tuple[int, ...]) -> str:
     )
 
 
-def recipe_of(icon: Table) -> Recipe:
-    """The tested recipe this icon matches, or an error."""
+def trigger_kind(icon: Table) -> DisplayKind:
+    """Validate the layout and classify its trigger from the exported settings."""
     if "parent" in icon:
         if not isinstance(icon["parent"], str):
             raise AuraError("Invalid parent link.")
-        return recipe_of({key: value for key, value in icon.items() if key != "parent"})
+        return trigger_kind({key: value for key, value in icon.items() if key != "parent"})
     _check_place(icon)
     appearance = presentation.display_of(icon)
     properties = _stored_properties(icon) if appearance is None else {}
+    border_layers = borders.styles(icon)
     if cooldowns.is_cooldown(icon):
-        return _cooldown_recipe(icon, properties, appearance)
+        return _cooldown_kind(icon, properties, appearance)
     trigger = trigger_of(icon)
     total = duration.read(trigger)
     filters = aura_filters.read(trigger)
     if total:
         if visibility(icon) != "active":
-            raise DesignError("Total duration matching requires active visibility.")
+            raise UnsupportedBehaviour("Total duration matching requires active visibility.")
     elif trigger.get("unit") == "player" and aura_type_of(trigger) == "debuff":
         # SecretAuraSingle.lua rejects NeedsMissing. Active matches still depend on
         # Blizzard_AuraContainerUtil.CanApplyIdentityCandidateFilters, even out of combat.
         if visibility(icon) != "active":
-            raise DesignError("Player debuffs tracked by spell ID support only active visibility.")
+            raise UnsupportedBehaviour(
+                "Player debuffs tracked by spell ID support only active visibility."
+            )
         if as_table(icon.get("load")).get(catalogue.load_field("combat")) is True:
-            raise DesignError(
+            raise UnsupportedBehaviour(
                 "This editor blocks combat-only loading for player debuffs by spell ID. "
                 + PLAYER_DEBUFF_WARNING
             )
@@ -828,70 +955,71 @@ def recipe_of(icon: Table) -> Recipe:
         raise AuraError("Aura bars and text require an active aura.")
     regions = as_table(icon.get("subRegions"))
     conditions = as_table(icon.get("conditions"))
-    if len(regions) > 5 or len(conditions) > 3:
+    if len(regions) > 6 + len(border_layers) or len(conditions) > 4:
         raise AuraError("Additional elements or conditions require review.")
-    index = _glow_index(regions)
+    glows = _glow_indices(regions)
     timer = _timer_index(regions)
     effects(icon)
     never_load(icon)
-    candidates = list(_templates())
-    derived = _spell_template(icon)
-    if derived is not None:
-        candidates.append(("spell", derived))
-    for recipe, template in candidates:
-        if aura_type_of(trigger_of(template)) != aura_type_of(trigger):
-            continue
-        base = as_table(template["subRegions"])
-        parts = [item for item in base.values() if as_table(item)["type"] != "subglow"]
-        if timer is not None:
-            timer_size(icon)
-            actual = as_table(regions[timer])
-            custom: Table = text_style.template(countdown_text(), actual)
-            if len(parts) == 1:
-                parts.append(custom)
-            else:
-                parts[1] = custom
-        if index is not None:
-            parts.insert(index - 1, {"type": "subglow", "glow": False, "glowType": "buttonOverlay"})
-        expected: MutableTable = {**template, **properties}
-        if timer:
-            expected["cooldownTextDisabled"] = True
-        tr: MutableTable = dict(trigger_of(template))
-        if total:
-            if recipe != "spell":
-                continue
-            # Keep the validated numeric/text representation and omitted defaults on import.
-            tr["secretTotal"] = trigger["secretTotal"]
-            if trigger.get("useExactSpellId") is False:
-                tr["useExactSpellId"] = False  # Older duration-only exports.
-            for key in (
-                "secretTotalOperator",
-                "secretUseSpellIDs",
-                "useExactSpellId",
-                "auraspellids",
-            ):
-                if key not in trigger:
-                    tr.pop(key, None)
-        if recipe == "judgement" and (effect := judgement_effect(icon)):
-            tr["auraRankSpellIDs"] = {1: effect}
-        tr["secretShowOn"] = SHOW[visibility(icon)]
-        if tr["unit"] == "target" and not aura_filters.native(trigger).get("PLAYER"):
-            tr.pop("nativeFilters", None)
-        if filters:
-            aura_filters.write(tr, filters)
-        for field in ("includeDispelTypes", "excludeDispelTypes", "nativeFilters"):
-            if field in trigger and trigger[field] == {} and field not in tr:
-                tr[field] = {}
-        expected["triggers"] = {1: {"trigger": tr, "untrigger": {}}, "activeTriggerMode": 1}
-        for key in ("uid", "id", "width", "height", "xOffset", "yOffset"):
-            expected[key] = icon[key]
-        expected["conditions"] = conditions
-        expected["load"] = _with_load(template, icon)
-        if appearance:
-            converted = presentation.build(expected, appearance, keep_size=True)
-            if _matches_display(icon, converted):
-                return recipe
-            continue
+    unsupported = "Only tested buff and debuff layouts are editable. Custom or unknown settings require review."
+    derived = _aura_template(icon)
+    if derived is None:
+        raise AuraError(unsupported)
+    kind, compiled = derived
+    # Retargeting preserves the original frame. Validate that frame separately
+    # from the matching strategy and still compare every field below.
+    template = aura_frame(
+        "spell",
+        None,
+        trigger_of(compiled),
+        labelled="growth" in as_table(icon.get("blizzardAuraDisplay")),
+    )
+    base = as_table(template["subRegions"])
+    parts = [item for item in base.values() if as_table(item)["type"] != "subglow"]
+    if timer is not None:
+        timer_size(icon)
+        actual = as_table(regions[timer])
+        custom: Table = text_style.template(
+            countdown_text(aura_format=aura_time_format(icon)), actual
+        )
+        if len(parts) == 1:
+            parts.append(custom)
+        else:
+            parts[1] = custom
+    overlays = {**borders.indexed(regions), **{index: _GLOW_ELEMENT for index in glows}}
+    for index in sorted(overlays):
+        parts.insert(index - 1, overlays[index])
+    expected: MutableTable = {**template, **properties}
+    if timer:
+        expected["cooldownTextDisabled"] = True
+    tr: MutableTable = dict(trigger_of(template))
+    if total:
+        # Keep the validated numeric/text representation and omitted defaults on import.
+        tr["secretTotal"] = trigger["secretTotal"]
+        if trigger.get("useExactSpellId") is False:
+            tr["useExactSpellId"] = False  # Older duration-only exports.
+        for key in (
+            "secretTotalOperator",
+            "secretUseSpellIDs",
+            "useExactSpellId",
+            "auraspellids",
+        ):
+            if key not in trigger:
+                tr.pop(key, None)
+    tr["secretShowOn"] = SHOW[visibility(icon)]
+    if filters:
+        aura_filters.write(tr, filters)
+    for field in ("includeDispelTypes", "excludeDispelTypes", "nativeFilters"):
+        if field in trigger and trigger[field] == {} and field not in tr:
+            tr[field] = {}
+    expected["triggers"] = {1: {"trigger": tr, "untrigger": {}}, "activeTriggerMode": 1}
+    for key in ("uid", "id", "width", "height", "xOffset", "yOffset"):
+        expected[key] = icon[key]
+    expected["conditions"] = conditions
+    expected["load"] = {**class_load.expected(as_table(icon["load"])), **_player_flags(icon)}
+    if appearance:
+        expected = presentation.build(expected, appearance, keep_size=True)
+    else:
         # Name and label texts may be shown or hidden (set_texts); nothing else about them.
         for i, part in enumerate(parts, 1):
             seen = regions.get(i)
@@ -905,11 +1033,9 @@ def recipe_of(icon: Table) -> Recipe:
             ):
                 parts[i - 1] = {**as_table(part), "text_visible": seen["text_visible"]}
         expected["subRegions"] = dict(enumerate(parts, 1))
-        if _matches_display(icon, expected):
-            return recipe
-    raise AuraError(
-        "Only tested buff and debuff layouts are editable. Custom or unknown settings require review."
-    )
+    if _matches_display(icon, expected):
+        return kind
+    raise AuraError(unsupported)
 
 
 def _check_place(icon: Table) -> None:
@@ -921,26 +1047,29 @@ def _check_place(icon: Table) -> None:
             raise AuraError("Display dimensions must be positive.")
 
 
-def _cooldown_recipe(
+def _cooldown_kind(
     icon: Table, properties: dict[str, bool | float], appearance: presentation.Display | None
-) -> Recipe:
+) -> DisplayKind:
     never_load(icon)
     template = cooldowns.template(icon)
     if template is not None:
         expected: MutableTable = {**template, **properties}
         for key in ("uid", "id", "width", "height", "xOffset", "yOffset"):
             expected[key] = icon[key]
-        expected["load"] = _with_load(template, icon)
+        expected["load"] = {**class_load.expected(as_table(icon["load"])), **_player_flags(icon)}
         if appearance:
             if cooldowns.show(icon) == "ready" and not (
                 isinstance(appearance, presentation.Text) and appearance.format == "name"
             ):
-                raise DesignError(
+                raise UnsupportedBehaviour(
                     "A ready spell has no remaining timer. Choose name text or track the cooldown."
                 )
             expected = presentation.build(expected, appearance, keep_size=True)
         else:
-            actual = as_table(icon.get("subRegions"))
+            if cooldowns.show(icon) == "always":
+                expected["conditions"] = cooldowns.grey_conditions(cooldowns.grey_when(icon))
+            layers = as_table(icon.get("subRegions"))
+            actual = borders.without(layers)
             parts = dict(as_table(expected["subRegions"]))
             if 2 in parts:
                 parts[2] = text_style.template(as_table(parts[2]), as_table(actual.get(2)))
@@ -949,7 +1078,7 @@ def _cooldown_recipe(
                     countdown_text(), as_table(actual[timer])
                 )
                 expected["cooldownTextDisabled"] = True
-            expected["subRegions"] = parts
+            expected["subRegions"] = borders.reinsert(parts, layers)
         if _matches_display(icon, expected):
             return "cooldown"
     raise AuraError(
@@ -979,17 +1108,21 @@ def text_layers(icon: Table) -> dict[str, text_style.TextStyle]:
     if index := _timer_index(regions):
         layers["countdown"] = text_style.read(as_table(regions[index]))
     if cooldowns.is_cooldown(icon) and cooldowns.inventory_count(icon):
-        layers["count_text"] = text_style.read(as_table(regions[2]))
+        layers["count_text"] = text_style.read(as_table(regions[cooldowns.quantity_index(regions)]))
     return layers
 
 
 def describe_layers(icon: Table, before: Table | None = None) -> list[str]:
     previous = text_layers(before) if before else {}
-    changes: list[str] = []
+    changes = borders.describe(icon, before)
     for name, style in text_layers(icon).items():
         delta = text_style.differences(style, previous.get(name, TEXT_DEFAULTS[name]))
         if name == "countdown":
             if not cooldowns.is_cooldown(icon):
+                current_format = aura_time_format(icon)
+                prior_format = aura_time_format(before) if before else None
+                if current_format != (prior_format or "compact"):
+                    delta["time_format"] = current_format
                 # Aura reviews already show timer_label, except for size while hidden.
                 delta.pop("visible", None)
                 if style.visible:
@@ -1050,15 +1183,18 @@ def _tracked(icon: Table) -> str:
             f"a {aura_type_of(trigger)} on {unit} with {total.label()}. "
             + duration.WARNING.rstrip(".")
         )
-    if trigger.get("secretUseRankSpellIDs"):
-        if trigger.get("unit") == "target":
-            return (judgement_effect(icon) or "any listed Judgement") + " on your target"
-        return "your active Paladin seal"
-    label = aura_label(aura_ids(icon))
+    selection = native_selection(trigger)
+    label = selection.label if selection else aura_label(aura_ids(icon))
+    if (
+        selection
+        and selection.kind == "effect"
+        and len(selection.effects) == len(PACK.effects[selection.keys[0]].names)
+    ):
+        label = f"any listed {label}"
     target = trigger.get("unit") == "target"
     if not target and aura_type_of(trigger) == "debuff":
         return (
-            label + " as a debuff on yourself. " + player_debuff_notice(aura_ids(icon)).rstrip(".")
+            label + " as a debuff on yourself. " + player_debuff_notice(icon, selection).rstrip(".")
         )
     if target and aura_type_of(trigger) == "buff":
         return label + " as a buff on a friendly target"
@@ -1133,6 +1269,10 @@ def _compare_cooldowns(old: Table, new: Table) -> tuple[str, ...]:
     activation = cooldowns.activation_of(new)
     if not cooldowns.is_cooldown(old) or cooldowns.show(old) != cooldowns.show(new):
         changes.append(f"Shows: {cooldowns.visibility_label(new)}.")
+    if cooldowns.grey_when(old) != (when := cooldowns.grey_when(new)):
+        changes.append(
+            cooldowns.GREY_LABEL[when] if when != "never" else "Removed cooldown greying."
+        )
     previous = cooldowns.activation_of(old) if cooldowns.is_cooldown(old) else None
     if previous != activation:
         if previous:
@@ -1190,9 +1330,24 @@ def compare_icons(old: Table, new: Table) -> tuple[str, ...]:
         if duration.read(trigger_of(new)) and not duration.read(trigger_of(old)):
             changes.append("Removed the spell ID filter.")
         changes.append(f"Now tracks {_tracked(new)}.")
+        if selection := native_selection(trigger_of(new)):
+            if selection.kind == "rank":
+                changes.append("ForeverAuras can also match same-name variants.")
+        elif (
+            not duration.read(trigger_of(new))
+            and (ranks := family(aura_ids(new)))
+            and len(ranks.ids) > 1
+        ):
+            changes.append(f"Matches all {len(ranks.ids)} listed ranks.")
     for label, a, b in (("Size", "width", "height"), ("Screen offset", "xOffset", "yOffset")):
         if (old[a], old[b]) != (new[a], new[b]):
             changes.append(f"{label} changed from ({old[a]}, {old[b]}) to ({new[a]}, {new[b]}).")
+    if glow_when_missing(old) != glow_when_missing(new):
+        changes.append(
+            "Glow while the aura is missing."
+            if glow_when_missing(new)
+            else "Removed the missing aura glow."
+        )
     start, end = glow_threshold(old), glow_threshold(new)
     if start != end:
         if end is None:
@@ -1240,15 +1395,58 @@ def _set_properties(icon: MutableTable, operation: SetProperties) -> None:
             icon[key] = int(value) if isinstance(value, float) and value.is_integer() else value
 
 
+def _set_aura_source(trigger: MutableTable, op: SetAuraSource) -> None:
+    """Derive only the identity fields. Keep every unrelated imported value."""
+    made = aura_layout(
+        op.spell,
+        "target" if trigger["unit"] == "target" else "player",
+        "any",
+        op.effect,
+        aura_type_of(trigger),
+        spells=op.spells,
+    )
+    fresh = trigger_of(made)
+    for key in (
+        "secretUseRankSpellIDs",
+        "auraRankSpellIDs",
+        "secretUseSpellIDs",
+        "auraspellids",
+        "useExactSpellId",
+        "secretUseTotal",
+        "secretTotalOperator",
+        "secretTotal",
+    ):
+        if key in fresh:
+            trigger[key] = fresh[key]
+        elif key != "useExactSpellId" or trigger.get(key) is not True:
+            # Modernize can persist useExactSpellId=true on name filters as well.
+            trigger.pop(key, None)
+
+
 def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
-    """Apply recipe operations to a validated icon table. Targets are resolved by the caller."""
+    """Apply operations to a validated icon table. Targets are resolved by the caller."""
     icon = dict(source)
     if len({op.op for op in operations}) != len(operations):
         raise AuraError("Specify each edit only once per turn.")
+    border = next((op for op in operations if isinstance(op, SetBorder)), None)
+    if border:
+        # Resolve final text/glow indices first. A new frame always appends.
+        other = tuple(op for op in operations if op is not border)
+        updated = edit_icon(source, other) if other else icon
+        if updated.get("regionType") != "icon":
+            raise UnsupportedBehaviour("Border editing is available on icons only.")
+        updated["subRegions"] = borders.patch(as_table(updated["subRegions"]), border.border)
+        return updated
     appearance = presentation.display_of(source)
     track = next((op for op in operations if isinstance(op, TrackSpell | TrackCooldown)), None)
+    if any(isinstance(op, SetAuraSource) for op in operations) and (
+        track
+        or cooldowns.is_cooldown(source)
+        or any(isinstance(op, SetDuration) for op in operations)
+    ):
+        raise DesignError("Choose a single matching method on an existing aura.")
     if any(isinstance(op, SetDuration) for op in operations) and (
-        track or recipe_of(source) not in EXPIRY_LAYOUT
+        track or trigger_kind(source) != "spell"
     ):
         raise DesignError(
             "Total duration matching needs an existing Modern aura with an exact ID or duration filter."
@@ -1274,6 +1472,7 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
                     track.effect,
                     track.aura_type,
                     track.match_by_duration,
+                    spells=track.spells,
                 )
             )
         if track.display:
@@ -1282,6 +1481,15 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
             fresh[field] = source[field]
         fresh["load"] = _with_load(fresh, source)
         return edit_icon(fresh, tuple(op for op in operations if op is not track))
+    if any(isinstance(op, MissingGlow) for op in operations) and (
+        appearance
+        or isinstance(track, TrackCooldown)
+        or (not track and cooldowns.is_cooldown(source))
+    ):
+        raise UnsupportedBehaviour(
+            "A missing aura glow needs a buff or debuff icon. "
+            "AuraGoblin can’t add it to a bar, text or cooldown."
+        )
     if appearance:
         for operation in operations:
             if isinstance(operation, Visibility) and operation.mode == "active":
@@ -1293,28 +1501,33 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
                 | SetLoad
                 | SetDisplay
                 | Caster
+                | SetAuraSource
                 | SetDuration
                 | SetAuraFilters
                 | SetActivation
                 | CooldownShow
                 | SetItemSource,
             ):
-                raise DesignError("That setting is unsupported on bars and standalone text.")
+                raise UnsupportedBehaviour(
+                    "That setting is unsupported on bars and standalone text."
+                )
     elif any(isinstance(op, SetDisplay) for op in operations):
         raise DesignError("Select a supported progress bar or text display.")
     switch = next((op for op in operations if isinstance(op, TrackCooldown)), None)
-    if switch or (
-        recipe_of(source) == "cooldown" and not any(isinstance(op, TrackSpell) for op in operations)
-    ):
+    if switch or (cooldowns.is_cooldown(source) and not isinstance(track, TrackSpell)):
         return _edit_cooldown(source, operations, switch)
+    if any(isinstance(op, SetCooldownGrey) for op in operations):
+        raise UnsupportedBehaviour("Conditional greying requires a cooldown icon.")
     if any(isinstance(op, CooldownShow) for op in operations):
-        raise DesignError("Cooldown visibility requires a cooldown icon.")
+        raise UnsupportedBehaviour("Cooldown visibility requires a cooldown icon.")
     if any(isinstance(op, SetActivation) for op in operations):
-        raise DesignError("Item filters require a cooldown icon.")
+        raise UnsupportedBehaviour("Item filters require a cooldown icon.")
     if any(isinstance(op, SetInventoryCount | CountText) for op in operations):
-        raise DesignError("Inventory counts require a cooldown icon.")
+        raise UnsupportedBehaviour("Inventory counts require a cooldown icon.")
     regions = dict(as_table(icon["subRegions"]))
-    late, red = effects(icon) if recipe_of(source) != "cooldown" else (None, None)
+    late, red, missing = (
+        _aura_effects(icon) if not cooldowns.is_cooldown(source) else (None, None, False)
+    )
     trigger = dict(trigger_of(icon))
     timer_op = next((op for op in operations if isinstance(op, Countdown)), None)
     # Switching the tracked spell comes first, so the other settings apply to the new icon.
@@ -1335,41 +1548,64 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
             trigger["secretShowOn"] = SHOW[op.mode]
         elif isinstance(op, SetDuration):
             trigger.update(op.match_by_duration.fields())
+        elif isinstance(op, SetAuraSource):
+            _set_aura_source(trigger, op)
         elif isinstance(op, SetAuraFilters):
             aura_filters.write(trigger, None if op.aura_filters == "clear" else op.aura_filters)
         elif isinstance(op, TrackSpell):
             made = aura_layout(
-                op.spell, op.unit, op.caster, op.effect, op.aura_type, op.match_by_duration
+                op.spell,
+                op.unit,
+                op.caster,
+                op.effect,
+                op.aura_type,
+                op.match_by_duration,
+                spells=op.spells,
             )
+            fresh = dict(trigger_of(made))
             if full_switch(source, op):
                 # Another template: start from the spell layout at the same size and place.
                 icon = {**made, **{k: source[k] for k in KEPT_ON_SWITCH if k in source}}
                 regions = dict(as_table(icon["subRegions"]))
-                late, red = effects(icon)
-            fresh = dict(trigger_of(made))
-            if not full_switch(source, op):
+                late, red, missing = _aura_effects(icon)
+            else:
                 fresh["secretShowOn"] = trigger.get("secretShowOn", "showOnActive")
+                if aura_type_of(trigger) == aura_type_of(fresh) and (
+                    filters := aura_filters.read(trigger)
+                ):
+                    aura_filters.write(fresh, filters)
             trigger = fresh
             icon["load"] = _with_load(made, source)
         elif isinstance(op, Caster):
-            if trigger["unit"] != "target" and recipe_of(source) not in ("druid", "spell"):
-                raise AuraError("Caster selection is only available on target debuffs.")
             aura_filters.set_caster(trigger, op.caster == "mine")
         elif isinstance(op, Glow):
-            late = op.below_seconds
-            if not _glow_index(regions):
-                regions[len(regions) + 1] = {
-                    "type": "subglow",
-                    "glow": False,
-                    "glowType": "buttonOverlay",
-                }
+            late = None if op.below_seconds == "clear" else op.below_seconds
+        elif isinstance(op, MissingGlow):
+            missing = op.enabled
         elif isinstance(op, WarningColor):
             red = op.below_seconds or None
+    if missing and (
+        duration.read(trigger)
+        or (trigger.get("unit") == "player" and aura_type_of(trigger) == "debuff")
+    ):
+        raise UnsupportedBehaviour(
+            "Player debuffs and duration-only matches support active visibility only. They cannot glow while missing."
+        )
+    if missing and trigger.get("secretShowOn") == SHOW["active"]:
+        if any(isinstance(op, Visibility) for op in operations):
+            if any(isinstance(op, MissingGlow) and op.enabled for op in operations):
+                raise UnsupportedBehaviour(
+                    "Glow when missing requires always or missing visibility."
+                )
+            missing = False
+        else:
+            trigger["secretShowOn"] = SHOW["always"]
     entries = as_table(icon["triggers"])
     icon["triggers"] = {**entries, 1: {**as_table(entries[1]), "trigger": trigger}}
     if visibility(icon) == "missing" and (
         any(
-            isinstance(op, Glow) or (isinstance(op, WarningColor) and op.below_seconds)
+            (isinstance(op, Glow) and op.below_seconds != "clear")
+            or (isinstance(op, WarningColor) and op.below_seconds)
             for op in operations
         )
         or (timer_op and timer_op.visible is not False)
@@ -1386,10 +1622,12 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
             red = None
         if timer is None:
             timer = len(regions) + 1
-            regions[timer] = countdown_text()
+            regions[timer] = countdown_text(aura_format="compact")
         text = dict(as_table(regions[timer]))
         if timer_op:
             text = text_style.patch(text, timer_op)
+            if timer_op.time_format:
+                text[TIME_FORMAT] = AURA_TIME_FORMATS[timer_op.time_format]
         if red:
             text["text_visible"] = True
         regions[timer] = text
@@ -1409,15 +1647,24 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
                 for index in found:
                     regions[index] = {**as_table(regions[index]), "text_visible": show}
     icon["subRegions"] = regions
-    if any(isinstance(op, Glow | Visibility | Countdown | WarningColor) for op in operations):
+    if any(
+        isinstance(op, Glow | MissingGlow | Visibility | Countdown | WarningColor)
+        for op in operations
+    ):
         rules: list[Table] = []
-        glow = _glow_index(regions)
-        if late and glow:
-            rules.append(_condition(glow, late))
+        # TimedGlowHolder clips its own layer. Keep the missing sample independent.
+        glows = _glow_indices(regions)
+        while len(glows) < int(bool(late)) + int(missing):
+            glows.append(len(regions) + 1)
+            regions[glows[-1]] = _GLOW_ELEMENT
+        if late:
+            rules.append(_condition(glows[0], late))
         if red and timer:
             rules.append(_condition(timer, red, red=True))
         if visibility(icon) == "always":
             rules.append(_GREY)
+        if missing:
+            rules.append(_missing_glow(glows[-1]))
         icon["conditions"] = dict(enumerate(rules, 1))
     return icon
 
@@ -1454,7 +1701,7 @@ def _set_cooldown_inputs(
                 **old_entry,
                 "trigger": {**as_table(old_entry["trigger"]), "itemName": count},
             }
-        old_text = dict(as_table(regions[2]))
+        old_text = dict(as_table(regions[cooldowns.quantity_index(regions)]))
         token = str(as_table(parts[2])["text_text"])
         formatter = f"text_text_format_{str(old_text['text_text'])[1:]}_format"
         if formatter in old_text:
@@ -1465,7 +1712,7 @@ def _set_cooldown_inputs(
         if (timer := _timer_index(regions)) is not None:
             # The indexed quantity always comes before the optional primary timer.
             parts[len(parts) + 1] = regions[timer]
-        icon["subRegions"] = parts
+        icon["subRegions"] = borders.reinsert(parts, regions)
 
 
 def _cooldown_text(icon: MutableTable, operations: tuple[Operation, ...]) -> None:
@@ -1475,6 +1722,8 @@ def _cooldown_text(icon: MutableTable, operations: tuple[Operation, ...]) -> Non
             continue
         parts = dict(as_table(icon["subRegions"]))
         if isinstance(op, Countdown):
+            if op.time_format:
+                raise UnsupportedBehaviour("This time format requires a buff or debuff icon.")
             index = _timer_index(parts) or len(parts) + 1
             if index not in parts:
                 parts[index] = countdown_text()
@@ -1482,9 +1731,20 @@ def _cooldown_text(icon: MutableTable, operations: tuple[Operation, ...]) -> Non
         else:
             if cooldowns.inventory_count(icon) is None:
                 raise DesignError("Count text requires an inventory count on this icon.")
-            index = 2
+            index = cooldowns.quantity_index(parts)
         parts[index] = text_style.patch(as_table(parts[index]), op)
         icon["subRegions"] = parts
+
+
+def _grey_when(
+    icon: Table, operations: tuple[Operation, ...], show: cooldowns.Show
+) -> cooldowns.GreyWhen:
+    requested = next((op for op in operations if isinstance(op, SetCooldownGrey)), None)
+    if requested:
+        if requested.when != "never" and show != "always":
+            raise DesignError("Conditional greying requires an always-visible cooldown icon.")
+        return requested.when
+    return cooldowns.grey_when(icon) if show == "always" else "never"
 
 
 def _edit_cooldown(
@@ -1532,12 +1792,16 @@ def _edit_cooldown(
             _set_properties(icon, op)
         elif isinstance(op, SetLoad):
             icon["load"] = _edited_load(icon, op)
-        elif not isinstance(op, TrackCooldown | SetItemSource | Countdown | CountText):
-            raise DesignError(
+        elif not isinstance(
+            op, TrackCooldown | SetItemSource | Countdown | CountText | SetCooldownGrey
+        ):
+            raise UnsupportedBehaviour(
                 "Cooldown icons support countdown and inventory text styles. Aura expiry effects require a buff or debuff."
             )
     if show == "ready" and cooldowns.item_source(icon):
         raise AuraError(cooldowns.ITEM_LIMITS)
+    if icon["regionType"] == "icon":
+        icon["conditions"] = cooldowns.grey_conditions(_grey_when(icon, operations, show))
     _set_cooldown_inputs(icon, activation, count)
     _cooldown_text(icon, operations)
     trigger = (
@@ -1550,18 +1814,24 @@ def _edit_cooldown(
     return icon
 
 
-EXPIRY_LAYOUT: tuple[Recipe, ...] = ("druid", "moonfire", "spell")
-
-
 def aura_layout(
     spell: str | None,
     unit: str,
     caster: str,
-    effect: str | None = None,
+    effect: str | tuple[str, ...] | None = None,
     aura_type: AuraType | None = None,
     match_by_duration: duration.TotalDuration | None = None,
+    *,
+    spells: tuple[str, ...] | None = None,
 ) -> Table:
     """Build a Modern aura with one matching strategy."""
+    if spells is not None:
+        if spell or effect or match_by_duration:
+            raise DesignError("Choose either rank families or another matching method.")
+        paste = rank_icon(
+            spells, target=unit == "target", own_only=caster == "mine", aura_type=aura_type
+        )
+        return as_table(inspect(paste).original["d"])
     if match_by_duration:
         if spell or effect or not aura_type:
             raise DesignError("Choose either a spell or total duration for a buff or debuff.")
@@ -1577,13 +1847,11 @@ def aura_layout(
         return as_table(inspect(paste).original["d"])
     if spell is None:
         raise DesignError("Choose a spell or total duration.")
-    if AURA_RECIPES.get(spell) == "judgement":
-        if unit != "target" or aura_type == "buff":
-            raise AuraError(
-                "Judgement leaves debuffs on your target, not a buff on you. Track those"
-                " debuffs on your target, or Judgement's cooldown."
-            )
-        return as_table(inspect(judgement_icon(effect, own=caster == "mine")).original["d"])
+    if spell in PACK.effects:
+        paste = mapped_icon(
+            spell, effect, target=unit == "target", own_only=caster == "mine", aura_type=aura_type
+        )
+        return as_table(inspect(paste).original["d"])
     if effect is not None:
         raise AuraError("This spell has no selectable aura effect.")
     label, player_class, ids = resolve_spell(spell)
@@ -1598,14 +1866,15 @@ def aura_layout(
     return as_table(inspect(paste).original["d"])
 
 
-def full_switch(source: Table, op: Operation) -> bool:
-    """Whether tracking this spell replaces the whole layout rather than the trigger."""
-    return isinstance(op, TrackSpell) and (
-        op.display is not None
-        or source["regionType"] != "icon"
-        or recipe_of(source) not in EXPIRY_LAYOUT
-        or (op.spell is not None and op.spell in AURA_RECIPES)
-    )
+def full_switch(source: Table, op: TrackSpell) -> bool:
+    """Preserve the whole presentation when the two trigger layouts agree."""
+    if op.display is not None or source["regionType"] != "icon" or cooldowns.is_cooldown(source):
+        return True
+    trigger = trigger_of(source)
+    # A native rank/name layout includes a styled unit label alongside the spell name.
+    labelled = "growth" in as_table(source.get("blizzardAuraDisplay"))
+    needs_labels = op.spells is not None or op.spell in PACK.effects
+    return labelled != needs_labels or (labelled and trigger.get("unit") != op.unit)
 
 
 KEPT_ON_SWITCH = ("uid", "id", "width", "height", "xOffset", "yOffset", *catalogue.PROPERTY_IDS)
@@ -1614,14 +1883,28 @@ KEPT_ON_SWITCH = ("uid", "id", "width", "height", "xOffset", "yOffset", *catalog
 def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation, ...]) -> None:
     """Only the keys each approved operation owns may differ. Existing elements stay intact."""
     check_icon(updated)
+    border = next((op for op in operations if isinstance(op, SetBorder)), None)
+    if border:
+        other = tuple(op for op in operations if op is not border)
+        base = edit_icon(original, other) if other else original
+        expected_parts = borders.patch(as_table(base["subRegions"]), border.border)
+        if not equal(updated, {**base, "subRegions": expected_parts}):
+            raise AuraError("The icon differs from the approved border edit.")
+        if other:
+            check_icon_edit(original, base, other)
+        return
     allowed: set[str] = set()
     switching = any(isinstance(op, TrackSpell | TrackCooldown) for op in operations)
+    aura_change = any(isinstance(op, SetAuraSource) for op in operations)
     if not switching and not cooldowns.is_cooldown(original):
         before = trigger_of(original)
         after = trigger_of(updated)
-        change = any(isinstance(op, SetDuration | SetAuraFilters) for op in operations)
+        change = any(
+            isinstance(op, SetDuration | SetAuraFilters | MissingGlow) for op in operations
+        )
         if (
             change
+            or aura_change
             or duration.read(before)
             or duration.read(after)
             or aura_filters.read(before)
@@ -1631,6 +1914,8 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
             for op in operations:
                 if isinstance(op, SetDuration):
                     expected_trigger.update(op.match_by_duration.fields())
+                elif isinstance(op, SetAuraSource):
+                    _set_aura_source(expected_trigger, op)
                 elif isinstance(op, SetAuraFilters):
                     aura_filters.write(
                         expected_trigger, None if op.aura_filters == "clear" else op.aura_filters
@@ -1639,13 +1924,47 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
                     aura_filters.set_caster(expected_trigger, op.caster == "mine")
                 elif isinstance(op, Visibility):
                     expected_trigger["secretShowOn"] = SHOW[op.mode]
+            if (
+                any(isinstance(op, MissingGlow) and op.enabled for op in operations)
+                and not any(isinstance(op, Visibility) for op in operations)
+                and visibility(original) == "active"
+            ):
+                expected_trigger["secretShowOn"] = SHOW["always"]
             if not equal(expected_trigger, after):
                 raise AuraError(
                     "The duration filter or aura settings differ from the approved edit."
                 )
-    if not switching and not equal(
-        trigger_of(original).get("auraRankSpellIDs", {}),
-        trigger_of(updated).get("auraRankSpellIDs", {}),
+            if aura_change:
+                entries = as_table(original["triggers"])
+                expected_entries = {
+                    **entries,
+                    1: {**as_table(entries[1]), "trigger": expected_trigger},
+                }
+                if not equal(expected_entries, updated["triggers"]):
+                    raise AuraError("An existing aura element changed unexpectedly.")
+    track = next((op for op in operations if isinstance(op, TrackSpell)), None)
+    if track:
+        selected = native_selection(trigger_of(updated))
+        if track.spells is not None:
+            if not selected or selected.kind != "rank" or selected.keys != track.spells:
+                raise AuraError("The spell families differ from the approved edit.")
+        elif track.spell is not None and track.spell in PACK.effects:
+            names = track.effect
+            if names is None or names == "any":
+                names = tuple(PACK.effects[track.spell].names)
+            elif isinstance(names, str):
+                names = (names,)
+            if not selected or selected.keys != (track.spell,) or selected.effects != names:
+                raise AuraError("The named effects differ from the approved edit.")
+        elif selected:
+            raise AuraError("Unexpected named aura filter.")
+    elif (
+        not switching
+        and not aura_change
+        and not equal(
+            trigger_of(original).get("auraRankSpellIDs", {}),
+            trigger_of(updated).get("auraRankSpellIDs", {}),
+        )
     ):
         raise AuraError("The named aura filter changed unexpectedly.")
     retarget = next((op for op in operations if isinstance(op, SetItemSource)), None)
@@ -1660,6 +1979,12 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
         expected = _edited_load(original, load_op) if load_op else as_table(original["load"])
         actual_load = as_table(updated["load"])
         if switching:
+            if (
+                load_op
+                and "class" in load_op.load
+                and class_load.read(expected) != class_load.read(actual_load)
+            ):
+                raise AuraError("The player class differs from the approved edit.")
             expected = _player_flags({"load": expected})
             actual_load = _player_flags(updated)
         if not equal(expected, actual_load):
@@ -1694,20 +2019,23 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
                 "resize": ("width", "height"),
                 "set_screen_offset": ("xOffset", "yOffset"),
                 "set_expiry_glow": ("conditions", "subRegions"),
+                "set_missing_glow": ("conditions", "subRegions", "triggers"),
                 "set_visibility": ("conditions", "triggers"),
                 "set_caster": ("triggers",),
                 "set_duration": ("triggers",),
+                "set_aura_source": ("triggers",),
                 "set_aura_filters": ("triggers",),
                 "set_countdown": ("conditions", "subRegions", "cooldownTextDisabled"),
                 "set_count_text": ("subRegions",),
                 "set_red_countdown": ("conditions", "subRegions", "cooldownTextDisabled"),
                 "track_spell": ("triggers", "load")
-                if not full_switch(original, operation)
+                if not isinstance(operation, TrackSpell) or not full_switch(original, operation)
                 else tuple(str(k) for k in (set(original) | set(updated)) - set(KEPT_ON_SWITCH)),
                 "track_cooldown": tuple(
                     str(k) for k in (set(original) | set(updated)) - set(KEPT_ON_SWITCH)
                 ),
-                "set_cooldown_show": ("triggers",),
+                "set_cooldown_show": ("triggers", "conditions"),
+                "set_cooldown_grey": ("conditions",),
                 "set_item_source": ("triggers", "subRegions"),
                 "set_activation": ("triggers", "subRegions"),
                 "set_inventory_count": ("triggers", "subRegions"),
@@ -1734,9 +2062,10 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
             if retarget
             else cooldowns.inventory_count(original),
         )
-        mode = next(
-            (op.show for op in operations if isinstance(op, CooldownShow)), cooldowns.show(original)
-        )
+        visibility_edit = next((op for op in operations if isinstance(op, CooldownShow)), None)
+        mode = visibility_edit.show if visibility_edit else cooldowns.show(original)
+        if cooldowns.grey_when(updated) != _grey_when(original, operations, mode):
+            raise AuraError("Cooldown greying differs from the approved edit.")
         if (
             (not retarget and cooldowns.identity(updated) != cooldowns.identity(original))
             or cooldowns.activation_of(updated) != target
@@ -1757,12 +2086,26 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
             triggers = {**entries, 1: {**as_table(entries[1]), "trigger": primary}}
             if not equal(updated["triggers"], triggers):
                 raise AuraError("An existing cooldown element changed unexpectedly.")
-    if recipe_of(original) == "cooldown" or recipe_of(updated) == "cooldown":
+    if cooldowns.is_cooldown(original) or cooldowns.is_cooldown(updated):
         return  # check_icon verified the cooldown background and any count binding.
     if any(isinstance(op, TrackSpell) and full_switch(original, op) for op in operations):
         return  # A new draft switched to the spell layout; check_icon verified the result.
+    reminder = next((op for op in operations if isinstance(op, MissingGlow)), None)
+    expected_missing = (
+        reminder.enabled
+        if reminder
+        else (glow_when_missing(original) and visibility(updated) != "active")
+    )
+    if glow_when_missing(updated) != expected_missing:
+        raise AuraError("The missing aura glow differs from the approved settings.")
+    expiry = next((op for op in operations if isinstance(op, Glow)), None)
+    expected_expiry = expiry.below_seconds if expiry else glow_threshold(original)
+    if glow_threshold(updated) != (None if expected_expiry == "clear" else expected_expiry):
+        raise AuraError("The expiry glow differs from the approved settings.")
     previous = as_table(original["subRegions"])
     current = as_table(updated["subRegions"])
+    if not equal({**borders.indexed(previous)}, {**borders.indexed(current)}):
+        raise AuraError("An existing border changed without approval.")
     timer_op = next((op for op in operations if isinstance(op, Countdown)), None)
     warning = next((op for op in operations if isinstance(op, WarningColor)), None)
     old_index = _timer_index(previous)
@@ -1772,8 +2115,14 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
             if old_index or timer_op or (warning and warning.below_seconds):
                 raise AuraError("The approved countdown is missing.")
         else:
-            base = as_table(previous[old_index]) if old_index else countdown_text()
+            base = (
+                as_table(previous[old_index])
+                if old_index
+                else countdown_text(aura_format="compact")
+            )
             approved = text_style.patch(base, timer_op) if timer_op else dict(base)
+            if timer_op and timer_op.time_format:
+                approved[TIME_FORMAT] = AURA_TIME_FORMATS[timer_op.time_format]
             if warning and warning.below_seconds:
                 approved["text_visible"] = True
             if not equal(approved, current[new_index]):

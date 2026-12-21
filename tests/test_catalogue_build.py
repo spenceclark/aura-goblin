@@ -211,6 +211,9 @@ def test_inventory_count_mapping_requires_a_numeric_stored_stack(builder, catalo
 
 def test_only_reviewed_optional_load_filters_are_writable(builder, catalogue):
     reviewed = {arg["name"]: arg for arg in catalogue["load"] if arg.get("writable")}
+    selector = reviewed.pop("class_and_spec")
+    assert selector["key"] == "class" and selector["field"] == "use_class_and_spec"
+    assert selector["values"] == "spec_types_all"
     assert set(reviewed) == {"combat", "alive", "mounted"}
     for key, entry in reviewed.items():
         assert entry["type"] == "tristate" and entry["field"] == "use_" + key
@@ -229,7 +232,18 @@ def test_only_reviewed_optional_load_filters_are_writable(builder, catalogue):
         root = builder.parse(("local prototype = {args={" + text + "}}").encode())
         return builder.review_load(builder.declarations(root)["prototype"])
 
-    assert len(load(source)) == 3
+    source += (
+        ', {name="class_and_spec", display=L["Player Class"], type="multiselect", '
+        'values="spec_types_all", init="arg", enable=true, hidden=false, events={"PLAYER_TALENT_UPDATE"}}'
+    )
+    assert len(load(source)) == 4
+    for old, new in (
+        ("spec_types_all", "class_types"),
+        ("enable=true", "enable=false"),
+        ("hidden=false", "hidden=true"),
+    ):
+        with pytest.raises(ValueError):
+            load(source.replace(old, new))
     for changed in (
         "optional=false",
         "optional=true, test='override'",

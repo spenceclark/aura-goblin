@@ -9,7 +9,7 @@ from aura_goblin.api import create_app
 from aura_goblin.codec import decode, encode
 from aura_goblin.design import Create, Edit, Extend, MoveMember, Revise, compile_design
 from aura_goblin.document import inspect
-from aura_goblin.paladin import seal_tracker
+from aura_goblin.recipes import group_preset
 from aura_goblin.serialization import AuraError
 from aura_goblin.workspace import Decision, Navigate, Start, Workspace
 
@@ -31,7 +31,7 @@ def test_live_tool_requires_names_only_when_creating_displays_or_groups():
 
     def response(design, group=False):
         return inference.Response.model_validate(
-            dict(result=dict(kind="propose", base_revision=0, design=design)),
+            dict(result=dict(kind="propose", unmet_request=None, base_revision=0, design=design)),
             context={"has_group": group},
         )
 
@@ -276,7 +276,7 @@ def test_nested_group_chat_rename_rewrites_links_and_history_without_leaking_nam
 
 
 def test_rename_retargets_glows_sort_and_anchors_but_cannot_capture_external_names():
-    data = decode(seal_tracker())
+    data = decode(group_preset("paladin"))
     root, first, second = dict(data["d"]), dict(data["c"][1]), dict(data["c"][2])
     data = {**data, "d": root, "c": {1: first, 2: second}}
     root["regionType"] = "dynamicgroup"

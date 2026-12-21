@@ -308,3 +308,61 @@ def test_multi_turn_script_applies_and_discards_before_final_export(suite):
     data["steps"][2]["accept"] = True
     with pytest.raises(suite.ReplayFailure):
         suite.verify_offline(data)
+
+
+def test_threaded_draft_discovers_a_family_and_checks_rank_coverage(suite):
+    dc = suite.draft_cases
+    lookup = {"use": "aura", "query": "Power Word: Fortitude"}
+    draft = dc.Candidate.model_validate(
+        {
+            "steps": [
+                {
+                    "request": "Show Power Word: Fortitde on me.",
+                    "offline_queries": [lookup],
+                    "offline": {
+                        "kind": "propose",
+                        "base_revision": 0,
+                        "design": {
+                            "type": "create",
+                            "icons": [
+                                {
+                                    "type": "aura",
+                                    "spell": "priest/Power Word: Fortitude",
+                                    "unit": "player",
+                                    "caster": "any",
+                                    "visibility": "active",
+                                }
+                            ],
+                        },
+                    },
+                }
+            ],
+            "request": "Resize that icon to 36 pixels.",
+            "criteria": "Keep all ranks from any caster.",
+            "offline": {
+                "kind": "propose",
+                "base_revision": 1,
+                "design": {
+                    "type": "edit",
+                    "target": "root",
+                    "size": {"width": 36, "height": 36},
+                },
+            },
+        }
+    )
+    data = dc.build(draft, uuid4())
+    values = suite.fields("rank-lookup", data)
+    assert "offline_queries" not in str(values["inputs"])
+    script = values["metadata"]["replay"]["offline_steps"][0]
+    assert script["offline_queries"] == [lookup]
+    summary = values["outputs"]["summary"]
+    assert summary["spell"] == "Power Word: Fortitude"
+    assert summary["caster"] == "Any caster" and summary["player_class"] == "PRIEST"
+    assert summary["width"] == summary["height"] == 36
+    suite.verify_offline(data)
+    # A single rank can have the same display name as a complete family.
+    script["offline_queries"] = ["1243"]
+    script["offline"]["design"]["icons"][0]["spell"] = "id/1243"
+    data["steps"][0]["request"] = "Track spell ID 1243 on me."
+    with pytest.raises(suite.ReplayFailure, match="unexpected exported spell"):
+        suite.verify_offline(data)

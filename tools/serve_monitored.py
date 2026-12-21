@@ -2,11 +2,33 @@
 
 import argparse
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 import uvicorn
 
 from aura_goblin import monitoring
 from aura_goblin.api import create_app
+
+
+def start_promotions(root: Path) -> None:
+    """An explicit checkout opt-in starts the worker outside the editor process."""
+    local = root / ".local"
+    if not (local / "promotions.dataset").is_file() or not os.getenv("OPENROUTER_API_KEY"):
+        return
+    # The worker takes a checkout lock, so opening another editor is safe.
+    # Separate processes keep evaluation budgets and environment patches isolated.
+    with (local / "promotions.log").open("ab") as log:
+        subprocess.Popen(
+            [sys.executable, "-u", "tools/watch_promotions.py", "--live", "--managed"],
+            cwd=root,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            start_new_session=os.name != "nt",
+        )
 
 
 def main() -> None:
@@ -22,6 +44,10 @@ def main() -> None:
         os.environ.pop(monitoring.PROJECT, None)
     if target := monitoring.destination():
         print(f"Full LangSmith tracing for local AI turns enabled ({target[0]}, {target[1]}).")
+        try:
+            start_promotions(Path(__file__).resolve().parents[1])
+        except OSError as exc:
+            print(f"Could not start promotion worker ({type(exc).__name__}).")
     else:
         print("LangSmith tracing is off.")
     uvicorn.run(

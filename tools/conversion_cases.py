@@ -8,7 +8,7 @@ to the custom text. Names and code are invented.
 from collections.abc import Mapping
 
 from aura_goblin.codec import decode, encode
-from aura_goblin.paladin import seal_tracker
+from aura_goblin.recipes import group_preset
 
 BUFF = 25780
 
@@ -122,10 +122,10 @@ def _thaw(value):
 
 def mixed_foreverauras_group() -> str:
     """A 1.4.73 seal tracker plus a custom-text row and an icon on the older Aura trigger."""
-    data = _thaw(decode(seal_tracker()))
+    data = _thaw(decode(group_preset("paladin")))
     seal = data["c"][1]
     old = {
-        **_thaw(decode(seal_tracker()))["c"][1],
+        **_thaw(decode(group_preset("paladin")))["c"][1],
         "id": seal["id"] + " old",
         "uid": "oldAuraIcn1",
         "xOffset": 60,
@@ -148,5 +148,8 @@ def mixed_foreverauras_group() -> str:
         "conditions": {},
     }
     old.pop("blizzardAuraDisplay", None)
-    coded = {**_thaw(decode(seal_tracker()))["c"][2], "customText": "function() return '' end"}
+    coded = {
+        **_thaw(decode(group_preset("paladin")))["c"][2],
+        "customText": "function() return '' end",
+    }
     return encode({**data, "c": {1: seal, 2: coded, 3: old}})

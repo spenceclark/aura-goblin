@@ -1,7 +1,9 @@
 """Shared layout defaults for new ForeverAuras displays."""
 
 import secrets
+from typing import Literal
 
+from . import class_load
 from .codec import ALPHABET, encode
 from .compatibility import PACK
 from .document import inspect
@@ -30,9 +32,7 @@ def _display(name: str, region: str, player_class: str | None, x: Value, y: Valu
         "selfPoint": "CENTER",
         "xOffset": x,
         "yOffset": y,
-        "load": {"use_class": True, "class": {"single": player_class, "multi": {}}}
-        if player_class
-        else {},
+        "load": class_load.native(player_class),
         "conditions": {},
         "actions": {"init": {}, "start": {}, "finish": {}},
         "animation": {phase: {"type": "none"} for phase in ("start", "main", "finish")},
@@ -84,12 +84,20 @@ def subtext(value: str, size: int, y: int, color: Table) -> MutableTable:
     }
 
 
-def countdown_text() -> MutableTable:
+type AuraTimeFormat = Literal["compact", "seconds"]
+
+# SecretAuraAppearance passes these style IDs to DurationText.lua. Ordinary
+# cooldown subtexts use a different formatter and keep their existing template.
+TIME_FORMAT = "text_text_format_p_time_format"
+AURA_TIME_FORMATS: dict[AuraTimeFormat, int] = {"compact": -3, "seconds": -2}
+
+
+def countdown_text(*, aura_format: AuraTimeFormat | None = None) -> MutableTable:
     timer = subtext("%p", 16, 0, {1: 1, 2: 1, 3: 1, 4: 1})
     timer.update(
         {
             "text_text_format_p_format": "timed",
-            "text_text_format_p_time_format": -2,
+            TIME_FORMAT: AURA_TIME_FORMATS[aura_format] if aura_format else -2,
             "text_text_format_p_time_dynamic_threshold": 3,
             "text_text_format_p_time_precision": 1,
         }

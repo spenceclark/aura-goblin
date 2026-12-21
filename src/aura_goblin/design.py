@@ -4,8 +4,9 @@ from typing import Annotated, Literal, Self, cast
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, model_validator
 
-from . import catalogue, cooldowns, duration, regions
+from . import borders, catalogue, class_load, cooldowns, duration, regions
 from .aura_filters import AuraFilters
+from .compatibility import PACK
 from .editing import (
     MAX_MEMBERS,
     AddAura,
@@ -17,6 +18,7 @@ from .editing import (
     Glow,
     MakeCopy,
     MemberEdit,
+    MissingGlow,
     Mode,
     Offset,
     Operation,
@@ -26,6 +28,9 @@ from .editing import (
     Resize,
     SetActivation,
     SetAuraFilters,
+    SetAuraSource,
+    SetBorder,
+    SetCooldownGrey,
     SetDisplay,
     SetDuration,
     SetInventoryCount,
@@ -38,10 +43,11 @@ from .editing import (
     Visibility,
     WarningColor,
 )
+from .layouts import AuraTimeFormat
 from .serialization import AuraError
-from .spells import effect_names
+from .spells import by_key, effect_names
 from .text_style import TextStyle
-from .validation import AuraType, DesignError, DisplayName, NodeId, SpellKey
+from .validation import AuraType, DesignError, DisplayName, Effect, Families, NodeId, SpellKey
 
 
 class Spec(BaseModel):
@@ -63,6 +69,10 @@ class Position(Spec):
 class Timer(TextStyle):
     """Partial countdown style. Colours are #RRGGBB. Only aura timers support red_below."""
 
+    time_format: AuraTimeFormat | None = Field(
+        default=None,
+        description="Aura icons only. Compact uses minutes and hours for long durations. Seconds shows total seconds. Omit to preserve the current format.",
+    )
     red_below: int | None = Field(
         default=None,
         ge=0,
@@ -81,13 +91,15 @@ type Native = Annotated[
 ]
 
 
-def _checked_load(values: dict[str, bool | Literal["clear"]]) -> dict[str, bool | Literal["clear"]]:
+def _checked_load(
+    values: dict[str, bool | class_load.ClassToken | Literal["clear"]],
+) -> dict[str, bool | class_load.ClassToken | Literal["clear"]]:
     catalogue.validate_load(values)
     return values
 
 
 type Load = Annotated[
-    dict[str, bool | Literal["clear"]],
+    dict[str, bool | class_load.ClassToken | Literal["clear"]],
     AfterValidator(_checked_load),
     WithJsonSchema(catalogue.load_schema()),
 ]
@@ -111,6 +123,7 @@ class IconSettings(Spec):
     )
     size: Size | None = None
     native: Native | None = None
+    border: borders.Border | None = None
     load: Load | None = None
 
 
@@ -119,43 +132,67 @@ class Appearance(IconSettings):
         default=None,
         description="active hides on expiry, always greys when absent, missing shows only absence",
     )
-    glow_below: int | None = Field(
-        default=None, ge=1, le=3600, description="Seconds remaining, strictly below"
+    glow_below: Annotated[int, Field(ge=1, le=3600)] | Literal["clear"] | None = Field(
+        default=None,
+        description="Expiry glow only while active and below this many seconds. Use clear to remove it.",
     )
     countdown: Timer | None = None
 
 
-class Aura(Appearance, NewDisplayName):
-    """Track the spell's full aura coverage or select one listed effect."""
-
-    type: Literal["aura"]
-    aura_filters: AuraFilters | None = None
-    spell: SpellKey
-    aura_type: AuraType | None = None
-    effect: str | None = Field(
-        default=None,
-        min_length=1,
-        max_length=80,
-        description="Match any of the spell's listed effects in one display, or restrict it to a named effect.",
-    )
-    unit: Literal["player", "target"]
-    caster: Literal["mine", "any"]
+class _AuraSource(Spec):
+    spell: SpellKey | None = None
+    spells: Families | None = None
+    effect: Effect | None = None
 
     @model_validator(mode="after")
     def _check_effect(self) -> Self:
-        if self.effect is not None and (
-            self.unit != "target"
-            or self.aura_type == "buff"
-            or not effect_names(self.spell)
-            or self.effect not in ("any", *effect_names(self.spell))
-        ):
-            raise ValueError("Choose an offered effect for this target spell.")
+        if isinstance(self, Edit) and not (self.spell or self.spells or self.effect):
+            return self
+        if (self.spell is None) == (self.spells is None):
+            raise ValueError("Choose one spell or a list of rank families.")
+        if self.spells and any(key not in by_key() or key in PACK.effects for key in self.spells):
+            raise ValueError("Choose rank families from the spell catalogue.")
+        if isinstance(self, Edit) and (self.source or self.match_by_duration):
+            raise ValueError("Choose one aura source, total duration or item source.")
+        if self.effect is not None:
+            if not self.spell or self.spell not in PACK.effects:
+                raise ValueError("Choose a cast with named effects.")
+            group = PACK.effects[self.spell]
+            names = (self.effect,) if isinstance(self.effect, str) else self.effect
+            if (
+                isinstance(self, Aura)
+                and (
+                    self.unit != group.unit
+                    or self.aura_type
+                    not in (None, "debuff" if group.filter == "HARMFUL" else "buff")
+                )
+                or self.effect != "any"
+                and not set(names) <= set(effect_names(self.spell))
+            ):
+                raise ValueError("Choose an offered effect and its listed unit and aura type.")
         return self
 
     @property
-    def named_effect(self) -> str | None:
-        """The full family is the native default. Only a specific filter needs a name."""
+    def named_effect(self) -> Effect | None:
+        """Omission selects the whole effect family."""
         return None if self.effect == "any" else self.effect
+
+
+class _MissingReminder(Spec):
+    glow_when_missing: bool | None = Field(
+        default=None,
+        description="Glow throughout absence, independently of expiry. Aura icons only. Use always for a permanent icon or missing to hide while active. False removes this glow.",
+    )
+
+
+class Aura(Appearance, NewDisplayName, _AuraSource, _MissingReminder):
+    """Match one spell, any of several rank families, or a cast's named effects."""
+
+    type: Literal["aura"]
+    aura_filters: AuraFilters | None = None
+    aura_type: AuraType | None = None
+    unit: Literal["player", "target"]
+    caster: Literal["mine", "any"] = "any"
 
 
 class DurationAura(Appearance, NewDisplayName):
@@ -166,7 +203,7 @@ class DurationAura(Appearance, NewDisplayName):
     match_by_duration: duration.TotalDuration
     unit: Literal["player", "target"]
     aura_type: AuraType
-    caster: Literal["mine", "any"]
+    caster: Literal["mine", "any"] = "any"
 
     @property
     def spell(self) -> None:
@@ -186,14 +223,37 @@ class SpellSource(Spec):
     spell: SpellKey
 
 
-class Cooldown(IconSettings, NewDisplayName):
+class _CooldownColour(Spec):
+    grey_when: cooldowns.GreyWhen | None = Field(
+        default=None,
+        description="Cooldown icons only. on_cooldown = coloured when ready, grey while cooling down. ready = grey when ready, coloured while cooling down. never = always coloured. Omit to preserve.",
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def _legacy_grey(cls, value: object) -> object:
+        """Decode previously saved designs without offering the old boolean to the model."""
+        if not isinstance(value, dict):
+            return value
+        fields = cast(dict[str, object], value)
+        if "grey_when_ready" in fields and "grey_when" not in fields:
+            fields = fields.copy()
+            enabled = fields.pop("grey_when_ready")
+            if type(enabled) is bool:
+                fields["grey_when"] = "ready" if enabled else "never"
+            elif enabled is not None:
+                raise ValueError("Invalid legacy cooldown greying setting.")
+        return fields
+
+
+class Cooldown(IconSettings, NewDisplayName, _CooldownColour):
     """A timer for one source. Only spells support ready mode."""
 
     type: Literal["cooldown"]
     source: Annotated[
         SpellSource | cooldowns.Item | cooldowns.EquipmentSlot, Field(discriminator="type")
     ]
-    show: cooldowns.Show
+    show: cooldowns.Show = Field(description="Visibility. Use always for conditional greying.")
     countdown: TextStyle | None = Field(default=None, description="Remaining time on the icon")
     count_text: TextStyle | None = Field(
         default=None, description="Style of inventory_count digits"
@@ -227,6 +287,8 @@ class Cooldown(IconSettings, NewDisplayName):
 
     @model_validator(mode="after")
     def _check_source(self) -> Self:
+        if self.grey_when not in (None, "never") and (self.display or self.show != "always"):
+            raise ValueError("Conditional greying requires an always-visible cooldown icon.")
         if self.display and (self.countdown or self.count_text):
             raise ValueError("Count and countdown overlays require icons.")
         if self.count_text and self.inventory_count is None:
@@ -240,11 +302,27 @@ Icon = Annotated[Aura | DurationAura | Cooldown, Field(discriminator="type")]
 
 
 class Layout(Spec):
-    """Omitted settings inherit the current layout. New layouts default to 4 px and 3 columns."""
+    """Use grid for multiple rows. Omitted settings inherit or default to 4 px and 3 columns."""
 
-    direction: Literal["row", "column", "grid"]
-    spacing: int | None = Field(default=None, ge=0, le=200)
-    columns: int | None = Field(default=None, ge=2, le=12)
+    direction: Literal["row", "column", "grid"] = Field(
+        description="row = one horizontal line, column = one vertical line, grid = wrap after columns icons."
+    )
+    spacing: int | None = Field(
+        default=None, ge=0, le=200, description="Edge gap in pixels. Zero makes icons touch."
+    )
+    columns: int | None = Field(
+        default=None, ge=2, le=12, description="Number of icons in the first grid row."
+    )
+    alignment: Literal["left", "center"] | None = Field(
+        default=None,
+        description="Grid rows align left by default. Center narrower rows without adding gaps or manual offsets.",
+    )
+
+    @model_validator(mode="after")
+    def grid_options(self) -> Self:
+        if self.direction != "grid" and (self.alignment is not None or self.columns is not None):
+            raise ValueError("Only grids have columns and row alignment.")
+        return self
 
     def arrange(self, current: Arrange | None = None) -> Arrange:
         defaults = current or Arrange(op="arrange", layout=self.direction)
@@ -253,6 +331,9 @@ class Layout(Spec):
             layout=self.direction,
             spacing=defaults.spacing if self.spacing is None else self.spacing,
             columns=self.columns or defaults.columns,
+            alignment=(self.alignment or defaults.alignment)
+            if self.direction == "grid"
+            else "left",
         )
 
 
@@ -268,7 +349,10 @@ class Create(Spec):
     position: Position | None = Field(
         default=None, description="Optional screen position override for the first icon or HUD."
     )
-    layout: Layout | None = Field(default=None, description="Only for groups of two or more icons")
+    layout: Layout | None = Field(
+        default=None,
+        description="Group geometry. Multiple rows need direction=grid and columns equal to the top row length. Use alignment=center for centred rows.",
+    )
 
 
 class Extend(Spec):
@@ -284,7 +368,7 @@ class Extend(Spec):
     layout: Layout | None = None
 
 
-class Edit(Appearance):
+class Edit(Appearance, _AuraSource, _CooldownColour, _MissingReminder):
     """Change only supplied settings on one existing display."""
 
     type: Literal["edit"]
@@ -307,7 +391,7 @@ class Edit(Appearance):
     )
     position: Position | None = None
     caster: Literal["mine", "any"] | None = None
-    show: cooldowns.Show | None = None
+    show: cooldowns.Show | None = Field(default=None, description="Cooldown visibility only.")
     count_text: TextStyle | None = Field(
         default=None, description="Style of existing or newly added inventory_count digits"
     )
@@ -337,7 +421,10 @@ class Revise(Spec):
         max_length=5,
         description="Only new displays, appended in order.",
     )
-    layout: Layout | None = None
+    layout: Layout | None = Field(
+        default=None,
+        description="Positions all members. Use grid alignment=center to centre shorter rows. Omit individual edit positions when using a layout.",
+    )
 
     @model_validator(mode="after")
     def unique_targets(self) -> Self:
@@ -347,6 +434,8 @@ class Revise(Spec):
 
 
 class ArrangeGroup(Spec):
+    """Change only the group layout. For centred rows choose grid with alignment=center."""
+
     type: Literal["arrange"]
     layout: Layout
 
@@ -378,6 +467,8 @@ def _settings(icon: Icon | Edit, target: str = "root") -> tuple[MemberEdit, ...]
         edits.append(SetLoad(op="set_load", target=target, load=icon.load))
     if icon.native:
         edits.append(SetProperties(op="set_properties", target=target, properties=icon.native))
+    if icon.border:
+        edits.append(SetBorder(op="set_border", target=target, border=icon.border))
     if icon.size:
         edits.append(
             Resize(op="resize", target=target, width=icon.size.width, height=icon.size.height)
@@ -387,8 +478,12 @@ def _settings(icon: Icon | Edit, target: str = "root") -> tuple[MemberEdit, ...]
             edits.append(Visibility(op="set_visibility", target=target, mode=icon.visibility))
         if icon.glow_below is not None:
             edits.append(Glow(op="set_expiry_glow", target=target, below_seconds=icon.glow_below))
+    if isinstance(icon, _MissingReminder) and icon.glow_when_missing is not None:
+        edits.append(
+            MissingGlow(op="set_missing_glow", target=target, enabled=icon.glow_when_missing)
+        )
     if timer := icon.countdown:
-        fields = timer.model_dump(exclude_none=True, include=set(TextStyle.model_fields))
+        fields = timer.model_dump(exclude_none=True, exclude={"red_below"})
         warning = timer.red_below if isinstance(timer, Timer) else None
         # Clearing colour alone must not create or unhide a timer.
         if fields or warning is None:
@@ -397,6 +492,12 @@ def _settings(icon: Icon | Edit, target: str = "root") -> tuple[MemberEdit, ...]
             edits.append(WarningColor(op="set_red_countdown", target=target, below_seconds=warning))
     if isinstance(icon, Cooldown | Edit) and icon.count_text:
         edits.append(CountText(op="set_count_text", target=target, **icon.count_text.model_dump()))
+    if (
+        isinstance(icon, _CooldownColour)
+        and icon.grey_when is not None
+        and (isinstance(icon, Edit) or icon.grey_when != "never")
+    ):
+        edits.append(SetCooldownGrey(op="set_cooldown_grey", target=target, when=icon.grey_when))
     return tuple(edits)
 
 
@@ -422,6 +523,7 @@ def _member(icon: Icon, group_name: str | None = None) -> AddAura:
         player_named=icon.player_named,
         group_name=group_name,
         spell=icon.spell,
+        spells=icon.spells if isinstance(icon, Aura) else None,
         effect=icon.named_effect if isinstance(icon, Aura) else None,
         match_by_duration=icon.match_by_duration if isinstance(icon, DurationAura) else None,
         aura_type=icon.aura_type,
@@ -436,9 +538,15 @@ def compile_design(
     design: Design, revision: int, spells: set[str], layout: Arrange | None = None
 ) -> Proposal:
     operations: list[Operation] = []
-    if isinstance(design, Create | Extend):
-        if any(icon.spell is not None and icon.spell not in spells for icon in design.icons):
+    if isinstance(design, Create | Extend | Edit):
+        sources = [design] if isinstance(design, Edit) else design.icons
+        requested = {icon.spell for icon in sources if icon.spell}
+        requested.update(
+            key for icon in sources if isinstance(icon, _AuraSource) for key in icon.spells or ()
+        )
+        if requested - spells:
             raise AuraError("Choose a spell offered for this request or supply its exact ID.")
+    if isinstance(design, Create | Extend):
         members = design.icons
         if isinstance(design, Create):
             first, *members = design.icons
@@ -449,6 +557,7 @@ def compile_design(
                         display_name=first.display_name,
                         player_named=first.player_named,
                         spell=first.spell,
+                        spells=first.spells if isinstance(first, Aura) else None,
                         effect=first.named_effect if isinstance(first, Aura) else None,
                         match_by_duration=first.match_by_duration
                         if isinstance(first, DurationAura)
@@ -486,6 +595,12 @@ def compile_design(
         elif isinstance(design, Extend) and layout:
             operations.append(layout)
     elif isinstance(design, Revise):
+        if (design.layout or (design.add and layout)) and any(
+            edit.position for edit in design.edits
+        ):
+            raise DesignError(
+                "Choose individual positions or a group layout. For centred rows use grid alignment=center without individual positions."
+            )
         for edit in design.edits:
             operations.extend(compile_design(edit, revision, spells).operations)
         if design.add:
@@ -500,6 +615,16 @@ def compile_design(
         )
     elif isinstance(design, Edit):
         target = design.target
+        if design.spell or design.spells:
+            operations.append(
+                SetAuraSource(
+                    op="set_aura_source",
+                    target=target,
+                    spell=design.spell,
+                    spells=design.spells,
+                    effect=design.named_effect,
+                )
+            )
         if design.match_by_duration:
             operations.append(
                 SetDuration(
@@ -524,8 +649,10 @@ def compile_design(
             operations.append(Offset(op="set_screen_offset", target=target, x=point.x, y=point.y))
         if design.caster:
             operations.append(Caster(op="set_caster", target=target, caster=design.caster))
-        if design.show:
-            operations.append(CooldownShow(op="set_cooldown_show", target=target, show=design.show))
+        if design.show or design.grey_when not in (None, "never"):
+            operations.append(
+                CooldownShow(op="set_cooldown_show", target=target, show=design.show or "always")
+            )
         if design.activation is not None:
             operations.append(
                 SetActivation(

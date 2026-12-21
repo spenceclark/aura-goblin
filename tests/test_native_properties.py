@@ -4,7 +4,6 @@ import pytest
 from pydantic import ValidationError
 
 from aura_goblin import catalogue
-from aura_goblin.candidate import rejuvenation
 from aura_goblin.codec import decode, encode
 from aura_goblin.cooldowns import cooldown_icon
 from aura_goblin.editing import (
@@ -15,11 +14,11 @@ from aura_goblin.editing import (
     TrackCooldown,
     TrackSpell,
     check_icon_edit,
-    recipe_of,
+    trigger_kind,
     verify_reexport,
 )
 from aura_goblin.history import History
-from aura_goblin.paladin import seal_icon
+from aura_goblin.recipes import RECIPES
 from aura_goblin.serialization import AuraError, equal
 from aura_goblin.workspace import Decision, Navigate, Start, Workspace
 
@@ -75,7 +74,7 @@ def test_cooldown_property_review_persistence_and_reimport():
     assert equal(decode(edit.export_paste())["d"], changed)
 
 
-@pytest.mark.parametrize("make", [rejuvenation, seal_icon])
+@pytest.mark.parametrize("make", [RECIPES["druid"], RECIPES["seal"]])
 def test_aura_properties_preserve_conditions_and_subregions(make):
     state = Workspace.start(Start(mode="edit", paste=make()))
     original = state.document()
@@ -84,7 +83,7 @@ def test_aura_properties_preserve_conditions_and_subregions(make):
     assert equal(changed, {**original.original["d"], **values})
     assert state.summary().properties == values
     assert len(state.latest) == 3
-    assert recipe_of(changed) == recipe_of(original.original["d"])
+    assert trigger_kind(changed) == trigger_kind(original.original["d"])
     with pytest.raises(AuraError):
         verify_reexport(original, state.document())
     verify_reexport(state.document(), History.start(state.export_paste()).current)
@@ -151,7 +150,7 @@ def test_invalid_properties_rejected_before_commit_and_on_import(bad):
 def test_empty_or_extra_changes_are_rejected():
     with pytest.raises(ValidationError):
         settings()
-    old = decode(rejuvenation())["d"]
+    old = decode(RECIPES["druid"]())["d"]
     for changed in ({"zoom": 0.21}, {"zoom": 0.2, "cooldownEdge": True}):
         with pytest.raises(AuraError):
             check_icon_edit(old, {**old, **changed}, (settings(zoom=0.2),))

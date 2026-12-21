@@ -157,7 +157,8 @@ private and limit write permission to trusted reviewers.
    as needed. **Save your edits while the example is still in draft.**
 3. Select the reviewed row and use **Add to Split**. Select or create
    `capability`, then deselect `draft`. Finish with **only** `capability`
-   selected. This split change is your approval. See
+   selected. This approves ten paid live evaluations when the
+   [promotion worker](#promote-and-refresh-ci) is enabled. See
    [managing splits in LangSmith](https://docs.langchain.com/langsmith/manage-datasets-in-application#create-and-manage-dataset-splits).
 4. To revise an approved case, put it back in `draft`, save the edits, then
    repeat step 3. A case with both splits stays blocked. Putting a draft
@@ -191,6 +192,56 @@ Both commands read the hosted example.
 
 ## Promote and refresh CI
 
+The local [worker](../tools/watch_promotions.py) checks `capability` once
+a minute, including approvals made while it was offline. It processes one
+case at a time. The UI split change or CLI approval starts the same workflow.
+Each approved version gets one `AuraGoblin-promotion-…` experiment in
+**Experiments**. Check the `reviewed_checks` scores there.
+
+1. The worker verifies the approval and replays the case offline. It reserves
+   the experiment name before the first paid call. Keep these experiments
+   in LangSmith so a restart or second worker can recognise previous attempts.
+2. It runs ten fresh conversations against the same inputs and reference
+   checks. Each experiment has a separate USD 0.06 ceiling outside the
+   editor's daily allowance. Only ten distinct successes and an unchanged
+   example move that example to `regression`.
+3. Failed checks, provider errors, missing results and interrupted experiments
+   leave the case in `capability`. To retry, move it back to `draft`, save
+   any corrections and approve again. Each new approval authorises another
+   paid batch. Keep dataset write access limited to reviewers.
+4. The worker checks for snapshot changes on each pass. A local write
+   failure after promotion can be fixed without repeating the experiment.
+   Review and commit the generated files yourself. The worker never pushes.
+
+### Run the worker
+
+Configure both keys and install the game data in the checkout. For the
+private EU dataset, enable automatic startup with the local development
+launcher by saving its UUID in this ignored file.
+
+```powershell
+New-Item -ItemType Directory -Force .local | Out-Null
+Set-Content .local/promotions.dataset '4fc05892-58de-4f53-a89e-a2c5bca43a87' -Encoding ascii
+uv run python tools/serve_monitored.py
+```
+
+The launcher starts a separate worker when tracing is enabled and the
+keys are present. Check `.local/promotions.log` for startup and results.
+The worker can outlive the editor. After reboot, run the launcher again.
+Rename `.local/promotions.dataset` to `promotions.disabled` to stop the
+managed worker after the current pass and disable future launches.
+After model, prompt or code changes, wait for the stop message in the log,
+restore the filename and restart the launcher to load the new version.
+The public application never starts a worker.
+
+For a foreground process use `uv run python tools/watch_promotions.py --live`.
+Add `--once` for a single pass. Both use the named dataset in the configured
+workspace. A local lock prevents multiple watchers in one checkout.
+
+### Manual checks
+
+With the worker stopped, the individual commands remain available.
+
 ```powershell
 uv run python tools/langsmith_cases.py promote <example-uuid> --live
 uv run python tools/langsmith_cases.py snapshot
@@ -198,10 +249,7 @@ uv run python tools/langsmith_cases.py snapshot --check
 uv run pytest tests/test_reviewed_cases.py
 ```
 
-Promotion replays the scripted case and runs a hosted experiment with ten
-fresh conversations. All ten distinct results must pass. A missing result,
-provider error, failed check or changed example prevents promotion. Success
-updates the split and approval digest on that same hosted example.
+Manual promotion uses the same approval and experiment checks as the worker.
 
 `snapshot` reads only approved regressions, validates and replays them, then
 regenerates `tests/reviewed/*.json` and `snapshot.sha256`. Review and commit
@@ -265,6 +313,10 @@ Supply reference outputs independently of the agent's response.
 * `activation` checks every filter, including thresholds and equipment
   slots. Order does not matter for filters that must all hold.
   `summary.inventory_count` identifies the item whose bag count appears.
+* For an aura, `summary.recipe` describes the trigger (`spell`, `rank` or
+  `effect`). Check the ordered family keys in `summary.spells` or the listed
+  effect names in `summary.effect`. Existing examples that use a starter
+  name still check the corresponding filters when replayed.
 * `summary.load` checks the complete set of load flags, including false
   values. `summary.display` checks the full bar or standalone text settings.
   Omitting activation, inventory count, load flags, display, glow or
@@ -284,7 +336,7 @@ uv run python tools/langsmith_cases.py evaluate --split capability --live
 
 The default split is `regression`. Both evaluation commands make paid
 OpenRouter requests and record a [LangSmith experiment](https://reference.langchain.com/python/langsmith/client/Client/evaluate).
-Select 1–12 examples, or use `--id` to isolate one. Ordinary evaluation takes
+Select 1–16 examples, or use `--id` to isolate one. Ordinary evaluation takes
 one attempt per example and keeps the current split. Each experiment runs
 serially with a USD 0.06 ceiling and room for one discovery or repair per
 turn. Promotion uses the same evaluator.

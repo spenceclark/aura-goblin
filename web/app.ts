@@ -3,28 +3,33 @@ type ActivationFilter =
   | { type: "item_equipped"; item_id: number; slot: number | null };
 type ItemSource = {type: "equipment_slot"; slot: number} | {type: "item"; item_id: number};
 type Summary = {
+  borders: BorderSettings[];
+  rank_option: string | null;
   match_by_duration: { operator: "=" | "<=" | ">="; seconds: number } | null;
   aura_type: "buff" | "debuff" | null;
   display: DisplaySettings | null;
   show: "always" | "cooldown" | "ready" | null;
+  grey_when: "ready" | "on_cooldown" | "never";
   activation: {mode: "all"; filters: ActivationFilter[]} | null;
   inventory_count: number | null;
   load: Record<string, boolean>;
   source: ItemSource | null;
   properties: Record<string, boolean | number>;
-  recipe: "druid" | "seal" | "moonfire" | "judgement" | "spell" | "cooldown";
+  recipe: "spell" | "rank" | "effect" | "cooldown";
   spell: string;
   player_class: string | null;
   visibility: string;
   unit: string;
   caster: string;
   countdown: string;
+  time_format: "compact" | "seconds" | null;
   red_below: number | null;
   width: number;
   height: number;
   x: number;
   y: number;
   glow: number | null;
+  glow_when_missing: boolean;
   never_load: boolean;
   addon: string;
 };
@@ -410,8 +415,6 @@ function display(d: Draft, preferred = d.selected) {
       }),
     );
   }
-  const title = (c: string | null) =>
-    c ? c[0] + c.slice(1).toLowerCase() : "Any class";
   const missing = a ? a.visibility === "Only when missing" : false;
   if (a) {
     el("spell").textContent = a.spell;
@@ -424,10 +427,8 @@ function display(d: Draft, preferred = d.selected) {
           ? " · Debuff icon"
           : " · Buff icon");
     (el("icon") as HTMLImageElement).src = {
-      druid: "/leaf.svg",
-      seal: "/seal.svg",
-      moonfire: "/moon.svg",
-      judgement: "/judgement.svg",
+      rank: "/seal.svg",
+      effect: "/judgement.svg",
       spell: a.aura_type === "debuff" ? "/moon.svg" : "/leaf.svg",
       cooldown: "/seal.svg",
     }[a.recipe];
@@ -436,7 +437,8 @@ function display(d: Draft, preferred = d.selected) {
       a.source ? ["Tracks", a.source.type === "item" ? "Fixed item" : "Equipped slot"] : ["Caster", a.caster],
       ["Visibility", a.visibility],
       ...(a.match_by_duration ? [["Match", "Duration only · other effects can match"]] : []),
-      ["Countdown", missing ? "Inactive" : a.countdown],
+      ["Countdown", missing ? "Inactive" : a.countdown +
+        (a.time_format && a.countdown !== "Off" ? (a.time_format === "compact" ? " · Compact" : " · Total seconds") : "")],
       [
         "Red warning",
         missing
@@ -447,7 +449,10 @@ function display(d: Draft, preferred = d.selected) {
       ],
       ["Size", a.width + " × " + a.height],
       ["Position", Math.round(a.x) + ", " + Math.round(a.y)],
-      ["Glow", missing ? "Inactive" : a.glow ? "Below " + a.glow + "s" : "Off"],
+      ["Glow", [
+        a.glow_when_missing && "When missing",
+        !missing && a.glow && "Below " + a.glow + "s",
+      ].filter(Boolean).join(" · ") || "Off"],
       ["Sound", "Off"],
       ["Load", a.never_load ? "Disabled (Never load)" : title(a.player_class)],
     ];
@@ -458,6 +463,8 @@ function display(d: Draft, preferred = d.selected) {
         if (key !== "type") rows.push([fieldLabel(key), fieldLabel(String(value))]);
     }
     if (a.source) rows.push(["Availability", "Timer only · verify in game"]);
+    if (a.grey_when === "ready") rows.push(["When ready", "Grey"], ["On cooldown", "In colour"]);
+    if (a.grey_when === "on_cooldown") rows.push(["When ready", "In colour"], ["On cooldown", "Grey"]);
     for (const [key, value] of Object.entries(a.load)) {
       const label = key.charAt(0).toUpperCase() + key.slice(1);
       rows.push([label, value ? "Required" : "Excluded"]);
@@ -471,6 +478,8 @@ function display(d: Draft, preferred = d.selected) {
       rows.push(["Item " + check.item_id, condition]);
     }
     if (a.properties.zoom) rows.push(["Zoom", Math.round(Number(a.properties.zoom) * 100) + "%"]);
+    a.borders.forEach((border, i) => rows.push(["Border " + (i + 1), border.visible
+      ? border.size + " px · " + border.color + " · " + border.texture : "Hidden"]));
     if (a.properties.cooldownSwipe === false) rows.push(["Cooldown swipe", "Off"]);
     if (a.properties.cooldownEdge) rows.push(["Cooldown edge", "On"]);
     el("summary").replaceChildren(
@@ -590,13 +599,7 @@ function display(d: Draft, preferred = d.selected) {
                 : a.visibility === "While active"
                   ? "Grey when missing"
                   : "Missing only",
-              a.unit === "Target" || a.recipe === "spell"
-                ? a.caster === "Mine only"
-                  ? "Any caster"
-                  : "Mine only"
-                : missing
-                  ? "Grey when missing"
-                  : "Red below 2s",
+              a.caster === "Mine only" ? "Any caster" : "Mine only",
             ]
           : width
             ? [width === 64 ? "Size 48" : "Size 64", "What does it do?"]
@@ -675,10 +678,20 @@ function timingControls() {
   el("inactive").hidden = !missing;
   el("timing").hidden = missing;
   (el("timing") as HTMLFieldSetElement).disabled = missing;
-  for (const id of ["fontSize", "warning"])
+  for (const id of ["fontSize", "timeFormat", "warning"])
     field(id).disabled = field("timer").value !== "Show";
 }
-el("visibility").onchange = el("timer").onchange = timingControls;
+const missingGlow = el("missingGlow") as HTMLInputElement;
+el("timer").onchange = timingControls;
+el("visibility").onchange = () => {
+  if (field("visibility").value === "While active") missingGlow.checked = false;
+  timingControls();
+};
+missingGlow.onchange = () => {
+  if (missingGlow.checked && field("visibility").value === "While active")
+    field("visibility").value = "Grey when missing";
+  timingControls();
+};
 const chosen = () =>
   (state.nodes.find((m) => m.id === selected)?.summary ?? state.summary)!;
 el("flag").onclick = () => {
@@ -711,10 +724,12 @@ type DisplaySpec = {
   label: string;
   fields: Record<string, {default: string | number; enum?: string[]; minimum?: number; maximum?: number}>;
 };
+type BorderSettings = Record<string, string | number | boolean>;
 type IconCatalogue = {
+  border: BorderSettings;
   id: string;
   displays: Record<string, DisplaySpec>;
-  load: { properties: Record<string, {title: string}> };
+  load: { properties: Record<string, {title: string; enum: (boolean | string)[]}> };
   schema: { properties: Record<string, PropertySpec> };
   game_build: string;
   slots: Record<string, string>;
@@ -798,6 +813,49 @@ async function getCatalogue() {
     throw new Error("Reload to see current settings.");
   return iconCatalogue;
 }
+function borderControls(icon: Summary, catalogue: IconCatalogue) {
+  const section = el("borderControls") as HTMLDetailsElement;
+  const layer = el("borderLayer") as HTMLSelectElement;
+  const fields = el("borderFields") as HTMLFieldSetElement;
+  section.hidden = !!icon.display;
+  section.open = false;
+  layer.replaceChildren();
+  if (!icon.borders.length) layer.add(new Option("No border", ""));
+  icon.borders.forEach((b, i) => layer.add(new Option(
+    "Border " + (i + 1) + (b.visible ? "" : " (hidden)"), String(i + 1))));
+  layer.add(new Option("Add a border", "new"));
+  function showLayer() {
+    fields.disabled = fields.hidden = !layer.value || section.hidden;
+    const style = icon.borders[Number(layer.value) - 1] ?? catalogue.border;
+    for (const input of fields.querySelectorAll("input")) {
+      const value = style[input.name];
+      if (typeof value === "boolean") input.checked = value;
+      else if (input.name === "opacity" || input.name === "layer_alpha")
+        input.value = String(Number((Number(value) * 100).toFixed(6)));
+      else input.value = String(value);
+      input.defaultValue = input.value;
+      input.defaultChecked = input.checked;
+    }
+  }
+  layer.onchange = showLayer;
+  showLayer();
+}
+function borderEdit() {
+  const layer = field("borderLayer").value;
+  if (!layer || el("borderControls").hidden) return;
+  const changes: BorderSettings = {};
+  for (const input of el("borderFields").querySelectorAll("input")) {
+    if (input.type === "checkbox") {
+      if (input.checked !== input.defaultChecked) changes[input.name] = input.checked;
+    } else if (input.value !== input.defaultValue) {
+      const percent = input.name === "opacity" || input.name === "layer_alpha";
+      changes[input.name] = input.type === "number"
+        ? input.valueAsNumber / (percent ? 100 : 1) : input.value;
+    }
+  }
+  if (layer === "new") return { layer, visible: true, ...changes };
+  if (Object.keys(changes).length) return { layer: Number(layer), ...changes };
+}
 function nativeControls(icon: Summary, catalogue: IconCatalogue) {
   const container = el("native");
   container.replaceChildren();
@@ -825,20 +883,24 @@ function nativeControls(icon: Summary, catalogue: IconCatalogue) {
     container.append(label);
   }
 }
+function title(c: string | null) {
+  return c ? c[0] + c.slice(1).toLowerCase() : "Any class";
+}
 function loadControls(icon: Summary, catalogue: IconCatalogue) {
   const controls = el("loadFilters");
   controls.replaceChildren();
-  (el("loadDetails") as HTMLDetailsElement).open = !!Object.keys(icon.load).length;
+  (el("loadDetails") as HTMLDetailsElement).open = !!icon.player_class || !!Object.keys(icon.load).length;
   for (const [key, spec] of Object.entries(catalogue.load.properties)) {
     const label = node("label", spec.title);
     const select = document.createElement("select");
     select.name = key;
-    select.append(
-      new Option("Either", "clear"),
-      new Option("Yes", "true"),
-      new Option("No", "false"),
-    );
-    select.value = String(icon.load[key] ?? "clear");
+    select.append(new Option(key === "class" ? "Any class" : "Either", "clear"));
+    for (const value of spec.enum) {
+      if (value === "clear") continue;
+      const name = typeof value === "boolean" ? (value ? "Yes" : "No") : title(value);
+      select.append(new Option(name, String(value)));
+    }
+    select.value = String((key === "class" ? icon.player_class : icon.load[key]) ?? "clear");
     label.append(select);
     controls.append(label);
   }
@@ -1072,35 +1134,82 @@ function requirements(): ActivationFilter[] {
   }
   return filters;
 }
+function auraSourceControls(a: Summary) {
+  const panel = el("editAura") as HTMLFieldSetElement;
+  panel.hidden = panel.disabled = a.recipe === "cooldown" || state.newer_schema;
+  if (panel.hidden) return;
+  const list = field("auraSource") as HTMLSelectElement;
+  list.replaceChildren(new Option("Keep " + a.spell, ""));
+  const groups = new Map<string, HTMLOptGroupElement>();
+  for (const s of spellOptions ?? []) {
+    const scope = packCache?.effects[s.key];
+    if (scope && (scope.unit !== a.unit.toLowerCase() ||
+      (scope.filter === "HELPFUL" ? "buff" : "debuff") !== a.aura_type)) continue;
+    if (s.key === a.rank_option) {
+      list.append(new Option(s.label + " · All " + s.ranks + " ranks", s.key));
+      continue;
+    }
+    if (!groups.has(s.player_class)) {
+      const group = document.createElement("optgroup");
+      group.label = title(s.player_class);
+      groups.set(s.player_class, group);
+    }
+    groups.get(s.player_class)!.append(new Option(
+      s.label + (s.ranks > 1 ? " · " + s.ranks + " ranks" : ""), s.key,
+    ));
+  }
+  list.append(new Option("Exact spell ID", "exact"), ...groups.values());
+  field("auraId").value = "";
+  const refresh = () => {
+    el("auraIdRow").hidden = field("auraId").disabled = list.value !== "exact";
+    const effects = spellOptions?.find(s => s.key === list.value)?.effects ?? [];
+    el("auraEffectRow").hidden = !effects.length;
+    el("auraEffect").replaceChildren(new Option("Any listed effect", ""),
+      ...effects.map(name => new Option(name, name)));
+    el("auraHint").textContent = list.value
+      ? "Keeps the unit, aura type, appearance and load settings. Check the caster below."
+      : a.rank_option ? "This display tracks one rank. Select all ranks to include upgrades." : "";
+    el("auraHint").hidden = !el("auraHint").textContent;
+  };
+  list.onchange = refresh;
+  refresh();
+}
 el("settings").onclick = () =>
   run(async () => {
     const target = selected;
     const catalogue = await getCatalogue();
+    if (chosen()?.recipe !== "cooldown" && !state.newer_schema) await loadSpells();
     if (target !== selected) return;
     const a = chosen();
     appearance("edit", catalogue, a.display?.type ?? "icon", a);
     el("native").hidden = !!a.display;
     nativeControls(a, catalogue);
+    borderControls(a, catalogue);
     loadControls(a, catalogue);
     stockControls(a, catalogue);
     sourceControls(a, catalogue);
+    auraSourceControls(a);
     activationControls(a, catalogue);
-    el("casterRow").hidden = a.unit !== "Target" && a.recipe !== "spell";
+    el("casterRow").hidden = a.recipe === "cooldown";
     field("caster").value = a.caster;
     field("visibility").value = a.visibility;
     el("defaultTimer").hidden = a.countdown !== "Client default";
     field("timer").value = a.countdown.endsWith("px") ? "Show" : a.countdown;
     field("fontSize").value = String(parseInt(a.countdown) || 16);
+    field("timeFormat").value = a.time_format ?? "compact";
     field("warning").value = String(a.red_below || 0);
     timingControls();
     const cooldown = a.recipe === "cooldown";
     el("cooldownRow").hidden = !cooldown;
     el("visibilityRow").hidden = cooldown || !!a.display || !!a.match_by_duration ||
       (a.unit === "Player" && a.aura_type === "debuff");
-    field("cooldownShow").value = a.show ?? "";
+    el("missingGlowRow").hidden = el("visibilityRow").hidden;
+    missingGlow.checked = a.glow_when_missing;
+    field("cooldownShow").value = a.grey_when === "never" ? a.show ?? "" : "grey_" + a.grey_when;
+    for (const option of document.querySelectorAll<HTMLOptionElement>("#cooldownShow option[value^=grey_]"))
+      option.disabled = option.hidden = !!a.display;
     const ready = (el("cooldownShow") as HTMLSelectElement).options[1];
     ready.disabled = ready.hidden = !!a.source || (!!a.display && a.display.format !== "name");
-    if (cooldown) el("casterRow").hidden = true;
     if (cooldown || a.display) {
       el("inactive").hidden = el("timing").hidden = true;
       (el("timing") as HTMLFieldSetElement).disabled = true;
@@ -1111,6 +1220,11 @@ el("options").onsubmit = (e) => {
   e.preventDefault();
   const a = chosen();
   const edits: Record<string, unknown> = {};
+  if (!el("editAura").hidden && field("auraSource").value) {
+    const key = field("auraSource").value;
+    edits.spell = key === "exact" ? "id/" + Number(field("auraId").value) : key;
+    if (field("auraEffect").value) edits.effect = field("auraEffect").value;
+  }
   if (a.display) {
     const display = readDisplay("edit", a);
     if (display) edits.display = display;
@@ -1127,10 +1241,15 @@ el("options").onsubmit = (e) => {
     if (a.properties[input.name] !== value) native[input.name] = value;
   }
   if (Object.keys(native).length) edits.native = native;
-  const load: Record<string, boolean | "clear"> = {};
+  const border = borderEdit();
+  if (border) edits.border = border;
+  const load: Record<string, boolean | string> = {};
   for (const select of el("loadFilters").querySelectorAll("select")) {
-    const value = select.value === "clear" ? "clear" : select.value === "true";
-    if (value !== (a.load[select.name] ?? "clear")) load[select.name] = value;
+    const previous = select.name === "class" ? a.player_class : a.load[select.name];
+    if (select.value !== String(previous ?? "clear")) {
+      load[select.name] = select.value === "true" || select.value === "false"
+        ? select.value === "true" : select.value;
+    }
   }
   if (Object.keys(load).length) edits.load = load;
   if (a.recipe === "cooldown") {
@@ -1145,17 +1264,22 @@ el("options").onsubmit = (e) => {
     const filters = requirements();
     if (JSON.stringify(filters) !== JSON.stringify(a.activation?.filters ?? []))
       edits.activation = filters.length ? { mode: "all", filters } : "clear";
-    if (field("cooldownShow").value !== a.show)
-      edits.show = field("cooldownShow").value;
+    const mode = field("cooldownShow").value;
+    const grey = mode.startsWith("grey_") ? mode.slice(5) : "never";
+    const show = grey !== "never" ? "always" : mode;
+    if (show !== a.show) edits.show = show;
+    if (grey !== a.grey_when) edits.grey_when = grey;
   }
   const visibility =
     a.recipe === "cooldown" ? a.visibility : field("visibility").value;
+  if (!el("missingGlowRow").hidden && missingGlow.checked !== a.glow_when_missing)
+    edits.glow_when_missing = missingGlow.checked;
   if (visibility !== a.visibility)
     edits.visibility = ["active", "missing", "always"][
       (el("visibility") as HTMLSelectElement).selectedIndex
     ];
   if (
-    (a.unit === "Target" || a.recipe === "spell") &&
+    a.recipe !== "cooldown" &&
     field("caster").value !== a.caster
   )
     edits.caster = field("caster").value === "Mine only" ? "mine" : "any";
@@ -1166,10 +1290,13 @@ el("options").onsubmit = (e) => {
     if (timer === "Off" && a.countdown !== "Off")
       edits.countdown = { visible: false };
     if (timer === "Show") {
-      if (a.countdown !== size + " px" || red !== (a.red_below || 0))
+      const timeFormat = field("timeFormat").value;
+      const formatChanged = timeFormat !== (a.time_format ?? "compact");
+      if (a.countdown !== size + " px" || red !== (a.red_below || 0) || formatChanged)
         edits.countdown = {
           visible: true,
           size,
+          ...(formatChanged ? { time_format: timeFormat } : {}),
           ...(red !== (a.red_below || 0) ? { red_below: red } : {}),
         };
     }
@@ -1238,7 +1365,34 @@ el("new").onclick = () => run(async () => {
   await create();
   if (assisted.checked) box("prompt").focus();
 });
-el("recipes").onclick = () => dialog("picker", "Choose a recipe");
+el("recipes").onclick = () => run(async () => {
+  const {templates, effects} = await getPack();
+  const list = el("presets");
+  list.replaceChildren();
+  const headings = new Map<string, HTMLElement>();
+  for (const [key, preset] of Object.entries(templates)) {
+    const heading = (preset.unit === "player" ? "Player" : "Target") +
+      (preset.filter === "HELPFUL" ? " buffs" : " debuffs");
+    if (!headings.has(heading)) {
+      const group = document.createElement("div");
+      group.append(node("p", heading));
+      headings.set(heading, group);
+      list.append(group);
+    }
+    const button = document.createElement("button");
+    button.dataset.recipe = key;
+    const image = document.createElement("img");
+    image.alt = "";
+    image.src = preset.families.length ? "/seal.svg"
+      : preset.spell && effects[preset.spell] ? "/judgement.svg"
+      : preset.filter === "HELPFUL" ? "/leaf.svg" : "/moon.svg";
+    const c = preset.player_class;
+    button.append(image, (c ? c[0] + c.slice(1).toLowerCase() + " · " : "") + preset.name);
+    button.onclick = () => run(() => create(key));
+    headings.get(heading)!.append(button);
+  }
+  dialog("picker", "Choose a recipe");
+});
 el("restore").onclick = () => navigate("redo");
 el("import").onclick = () => dialog("paste", "Import ForeverAura");
 el("help").onclick = () => dialog("guide", "Command guide");
@@ -1252,9 +1406,6 @@ el("delete").onclick = () =>
     location.reload();
   });
 modal.querySelector<HTMLButtonElement>(".close")!.onclick = () => modal.close();
-modal
-  .querySelectorAll<HTMLButtonElement>("[data-recipe]")
-  .forEach((b) => (b.onclick = () => run(() => create(b.dataset.recipe!))));
 type SpellOption = {
   key: string;
   label: string;
@@ -1265,6 +1416,7 @@ type SpellOption = {
 let spellOptions: SpellOption[] | null = null;
 // The optional local picker uses the same pinned catalog as chat.
 async function loadSpells() {
+  await getPack();
   if (!spellOptions)
     spellOptions = await api<SpellOption[]>("", undefined, "GET", "/spells");
   const classes = field("spellClass") as HTMLSelectElement;
@@ -1301,15 +1453,20 @@ function fillSpellEffects() {
     ...choices.map((name) => new Option(name, name)),
   );
   const unit = field("spellUnit") as HTMLSelectElement;
+  const scope = packCache?.effects[field("spellName").value];
   for (const option of Array.from(unit.options))
-    option.disabled = choices.length > 0 && option.value !== "target" && option.value !== "cooldown";
-  if (unit.selectedOptions[0]?.disabled) unit.value = "target";
+    option.disabled = !!scope && option.value !== "cooldown" &&
+      (option.dataset.unit !== scope.unit ||
+        option.dataset.auraType !== (scope.filter === "HELPFUL" ? "buff" : "debuff"));
+  if (unit.selectedOptions[0]?.disabled) unit.selectedIndex = Array.from(unit.options).findIndex(o => !o.disabled);
   showSpellFields();
+  fillAlternatives();
 }
 function showSpellFields() {
   const cooldown = field("spellUnit").value === "cooldown";
   el("spellCasterRow").hidden = cooldown;
   el("spellEffectRow").hidden = cooldown || el("spellEffect").children.length < 2;
+  el("alternatives").hidden = cooldown || !el("alternativeOptions").childElementCount;
   el("spellHelp").textContent = cooldown
     ? "Track the spellbook cooldown. Check it in game."
     : field("spellUnit").value === "playerDebuff"
@@ -1317,10 +1474,46 @@ function showSpellFields() {
     : field("spellUnit").value === "targetBuff"
     ? "Tracks a beneficial aura on a friendly target. Check it in game."
     : !el("spellEffectRow").hidden
-      ? "Choose one effect or match any listed effect. Check that it leaves a visible debuff on your target."
+      ? "Match all listed effects or choose one or more. Check that each effect lasts in game."
       : "A listed spell tracks all its listed ranks. An exact ID tracks only that ID. Check the aura in game.";
 }
+function extraAuras() {
+  return Array.from(el("alternativeOptions").querySelectorAll<HTMLInputElement>("input:checked"), box => box.value);
+}
+function fillAlternatives() {
+  const panel = el("alternatives") as HTMLDetailsElement;
+  const list = el("alternativeOptions");
+  panel.open = false;
+  panel.hidden = true;
+  list.replaceChildren();
+  if (!field("spellClass").value) return;
+  const effects = el("spellEffect").children.length > 1;
+  const primary = field(effects ? "spellEffect" : "spellName").value;
+  if (!primary) return;
+  const options = effects
+    ? spellOptions?.find(s => s.key === field("spellName").value)?.effects.map(name => ({key: name, label: name}))
+    : spellOptions?.filter(s => s.player_class === field("spellClass").value && !s.effects.length);
+  for (const option of options ?? []) {
+    if (option.key === primary) continue;
+    const label = document.createElement("label");
+    const box = document.createElement("input");
+    box.type = "checkbox";
+    box.value = option.key;
+    label.append(box, option.label);
+    list.append(label);
+  }
+  panel.hidden = field("spellUnit").value === "cooldown" || !list.childElementCount;
+  const update = () => {
+    const count = extraAuras().length;
+    el("alternativeTitle").textContent = (effects ? "Also match other effects" : "Also match other spells") +
+      (count ? " (" + count + " selected)" : "");
+    list.querySelectorAll<HTMLInputElement>("input").forEach(box => box.disabled = count >= 63 && !box.checked);
+  };
+  list.onchange = update;
+  update();
+}
 field("spellName").onchange = fillSpellEffects;
+field("spellEffect").onchange = fillAlternatives;
 field("spellUnit").onchange = showSpellFields;
 const canAdd = () =>
   !!state &&
@@ -1429,12 +1622,16 @@ el("spellForm").onsubmit = (e) => {
     aura_type: selectedMode.dataset.auraType,
     caster: field("spellCaster").value,
   };
-  if (append || display || named || selectedMode.value === "playerDebuff" || selectedMode.value === "targetBuff") {
+  const others = el("alternatives").hidden ? [] : extraAuras();
+  if (append || display || named || others.length || selectedMode.value === "playerDebuff" || selectedMode.value === "targetBuff") {
     const spell = byId ? "id/" + field("spellId").value : field("spellName").value;
     const effect = named ? field("spellEffect").value || undefined : undefined;
+    const selection = others.length && !named
+      ? {spells: [spell, ...others]}
+      : {spell, effect: effect && others.length ? [effect, ...others] : effect};
     const member = selectedMode.value === "cooldown"
       ? {type: "cooldown", source: {type: "spell", spell}, show: display ? "cooldown" : "always", display}
-      : {type: "aura", ...filter, spell, effect, visibility: "active", display};
+      : {type: "aura", ...filter, ...selection, visibility: "active", display};
     run(async () => {
       if (!state.empty && !append) await start({mode:"create"});
       await change("customize", {catalogue_id:state.catalogue_id, selected_node:selected,
@@ -1470,7 +1667,7 @@ type Inspection = {
     message: string;
     rule_id: string;
   }[];
-  rebuild: Summary["recipe"] | null;
+  rebuild: string | null;
   review_id: string | null;
   conversion: Conversion | null;
   client_checks: string[];
@@ -1551,6 +1748,7 @@ function conversionReport(c: Conversion, list: HTMLElement) {
       Array.from(pickers, ([id, picker]) => [id, picker.value as Choice]),
     );
 }
+type AuraScope = {unit: "player" | "target"; filter: "HELPFUL" | "HARMFUL"};
 type Pack = {
   id: string;
   addon: string;
@@ -1559,11 +1757,16 @@ type Pack = {
   schema: number;
   commit: string;
   rules: Record<string, { guidance: string }>;
-  templates: Record<string, { name: string }>;
+  templates: Record<string, AuraScope & { name: string; player_class: string | null; spell: string | null; families: string[] }>;
+  effects: Record<string, AuraScope>;
 };
+let packCache: Pack | undefined;
+async function getPack() {
+  return packCache ??= await api<Pack>("", undefined, "GET", "/compatibility");
+}
 el("pack").onclick = () =>
   run(async () => {
-    const pack = await api<Pack>("", undefined, "GET", "/compatibility");
+    const pack = await getPack();
     el("packInfo").textContent =
       "Reference build · ForeverAuras " +
       pack.addon +
@@ -1679,15 +1882,7 @@ function inspectPaste(open: boolean) {
         "Creates a separate copy with fresh names and UIDs. Omitted displays are left out. The original stays untouched.";
     if (report.rebuild)
       el("copyNote").textContent =
-        "Start a separate " +
-        {
-          druid: "Rejuvenation",
-          seal: "Seal",
-          moonfire: "Moonfire",
-          judgement: "Judgement",
-          spell: "spell",
-          cooldown: "cooldown",
-        }[report.rebuild] +
+        "Start a separate " + (await getPack()).templates[report.rebuild].name +
         " icon with a new name and UID. Only factory settings are used. The original stays untouched.";
     el("proceed").hidden = !(report.editable || report.rebuild || choices);
     el("proceed").textContent = report.editable

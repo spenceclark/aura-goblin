@@ -72,8 +72,12 @@ def test_each_icons_timer_and_quantity_in_one_review_and_undo(pytestconfig):
         assert props["countdown"]["$ref"] == "#/$defs/TextStyle"
         assert "count_text" in props and "red_below" not in defs["TextStyle"]["properties"]
         assert "text" in defs["StyleAll"]["properties"]
+        assert defs["StyleAll"]["properties"]["native"] == props["native"]
         result = dict(
-            kind="propose", base_revision=0, design=dict(type="style_all", text={"size": 10})
+            kind="propose",
+            unmet_request=None,
+            base_revision=0,
+            design=dict(type="style_all", text={"size": 10}),
         )
         return ModelResponse(parts=[ToolCallPart(tool.name, {"result": result})])
 
@@ -186,6 +190,101 @@ def test_group_font_then_countdown_colour(pytestconfig):
         assert state.export_paste() == cyan
 
     asyncio.run(run())
+
+
+def test_group_zoom_then_font_preserves_long_aura_units(pytestconfig):
+    paste = (CONSUMABLES.parent / "priest-tracker.txt").read_text().strip()
+    state = Workspace.start(Start(mode="edit", paste=paste))
+    provider = ai.configured() if pytestconfig.getoption("--m1-live") else None
+    if pytestconfig.getoption("--m1-live"):
+        assert provider
+
+    def turn(request, *, clarification=None, **style):
+        prompt = ai.context(state, request)
+        if provider:
+            result = runner.run(provider.respond(prompt))
+            ai.handle_reply(state, prompt, result.reply, result.hits)
+            if clarification and isinstance(result.reply, ai.Ask):
+                assert not state.pending
+                prompt = ai.context(state, clarification)
+                result = runner.run(provider.respond(prompt))
+                ai.handle_reply(state, prompt, result.reply, result.hits)
+            assert state.pending, result.reply.model_dump(exclude_none=True)
+        else:
+            reply = ai.Response.model_validate(
+                dict(
+                    result=dict(
+                        kind="propose",
+                        base_revision=state.revision,
+                        unmet_request=None,
+                        design=dict(type="style_all", **style),
+                    )
+                )
+            ).result
+            ai.handle_reply(state, prompt, reply)
+        return accept(state)
+
+    before = decode(paste)
+    with asyncio.Runner() as runner:
+        zoomed = turn("can you set Zoom on all icons to 20%", native=dict(zoom=0.2))
+        assert equal(
+            zoomed, {**before, "c": {i: {**row, "zoom": 0.2} for i, row in before["c"].items()}}
+        )
+        checkpoint = state.export_paste()
+        styled = turn(
+            "can you set font-size for all text element on icons to by 10pt and Quazi face",
+            clarification='Use exactly "Quazi", 10 px, for all five icons.',
+            text=dict(size=10, font="Quazi"),
+        )
+    assert equal(styled["d"], zoomed["d"])
+    for i, row in styled["c"].items():
+        original = zoomed["c"][i]
+        [timer] = [p for p in row["subRegions"].values() if p.get("text_text") == "%p"]
+        assert (timer["text_font"], timer["text_fontSize"]) == ("Quazi", 10)
+        assert equal(
+            row, {**original, "subRegions": row["subRegions"], "cooldownTextDisabled": True}
+        )
+        if i in (4, 5):
+            assert timer["text_text_format_p_time_format"] == -3
+    reopened = Workspace.start(Start(mode="edit", paste=state.export_paste()))
+    assert reopened.summary("node_5").time_format == "compact"
+    assert reopened.summary("node_6").time_format == "compact"
+    state.navigate(Navigate(direction="undo", base_revision=state.revision))
+    assert state.export_paste() == checkpoint
+
+
+def test_explicit_seconds_survive_font_only_change_and_can_be_repaired():
+    state = Workspace.start(Start(mode="create", recipe="druid"))
+    old = edit(state, countdown=dict(time_format="seconds", size=17, red_below=3))
+    assert state.summary().time_format == "seconds"
+    state = Workspace.start(Start(mode="edit", paste=state.export_paste()))
+    styled = edit(state, countdown=dict(font="Quazi"))
+    [index] = [i for i, part in old["subRegions"].items() if part.get("text_text") == "%p"]
+    part = old["subRegions"][index]
+    assert part["text_text_format_p_time_format"] == -2
+    assert equal(styled["subRegions"][index], {**part, "text_font": "Quazi"})
+    assert (
+        json.loads(ai.context(state, "How are times shown?"))["icon"]["countdown"]["time_format"]
+        == "seconds"
+    )
+    restored = edit(state, countdown=dict(time_format="compact"))
+    assert equal(
+        restored["subRegions"][index],
+        {**part, "text_font": "Quazi", "text_text_format_p_time_format": -3},
+    )
+    assert equal(restored["conditions"], old["conditions"])
+    assert state.summary().time_format == "compact"
+
+
+@pytest.mark.parametrize(
+    "settings", [{"zoom": 20}, {"zoom": True}, {"zoom": 0.123}, {"unknown": True}]
+)
+def test_style_all_rejects_invalid_native_settings_without_applying_any_edits(settings):
+    state = Workspace.start(Start(mode="edit", paste=CONSUMABLES.read_text().strip()))
+    before = state.export_paste()
+    with pytest.raises((AuraError, ValidationError)):
+        propose(state, type="style_all", native=settings, text=dict(size=12))
+    assert state.export_paste() == before and not state.pending
 
 
 def test_group_layer_overrides_preserve_other_text():

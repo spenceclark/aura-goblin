@@ -10,11 +10,17 @@ from typing import Annotated, Literal, Self
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from . import catalogue, gamedata, layouts
-from .serialization import AuraError, MutableTable, Table
-from .spells import CLASSES, check_ids, containing, exact_label, resolve
+from . import catalogue, class_load, gamedata, layouts
+from .serialization import AuraError, MutableTable, Table, equal
+from .spells import check_ids, containing, exact_label, resolve
 
 type Show = Literal["cooldown", "ready", "always"]
+type GreyWhen = Literal["on_cooldown", "ready", "never"]
+GREY_LABEL: dict[GreyWhen, str] = {
+    "on_cooldown": "In colour when ready, grey during cooldown.",
+    "ready": "Grey when ready, in colour during cooldown.",
+    "never": "In colour both when ready and during cooldown.",
+}
 SHOW: dict[Show, str] = {
     "cooldown": "showOnCooldown",
     "ready": "showOnReady",
@@ -184,12 +190,25 @@ def compose(
     return entries, regions
 
 
+def quantity_index(regions: Table) -> int:
+    """The second non-border element is the optional count, before any timer."""
+    seen = 0
+    for i in range(1, len(regions) + 1):
+        part = regions.get(i)
+        if isinstance(part, Mapping) and part.get("type") == "subborder":
+            continue
+        seen += 1
+        if seen == 2:
+            return i
+    return len(regions) + 1
+
+
 def inventory_count(icon: Table) -> int | None:
     """Find the item by its actual trigger reference. The template checks all other fields."""
     if icon.get("regionType") != "icon":
         return None
     regions = icon.get("subRegions")
-    text = regions.get(2) if isinstance(regions, Mapping) else None
+    text = regions.get(quantity_index(regions)) if isinstance(regions, Mapping) else None
     if text is None or (isinstance(text, Mapping) and text.get("text_text") == "%p"):
         return None
     token = text.get("text_text") if isinstance(text, Mapping) else None
@@ -445,6 +464,32 @@ def show(icon: Table) -> Show:
     raise AuraError("Unsupported cooldown visibility.")
 
 
+def grey_conditions(when: GreyWhen) -> Table:
+    """FA tests trigger 1's native On Cooldown boolean with a numeric needle."""
+    if when == "never":
+        return {}
+    return {
+        1: {
+            "check": {
+                "trigger": 1,
+                "variable": "onCooldown",
+                "value": 1 if when == "on_cooldown" else 0,
+            },
+            "changes": {1: {"property": "desaturate", "value": True}},
+        }
+    }
+
+
+def grey_when(icon: Table) -> GreyWhen:
+    conditions = icon.get("conditions", {})
+    if conditions:
+        if equal(conditions, grey_conditions("on_cooldown")):
+            return "on_cooldown"
+        if equal(conditions, grey_conditions("ready")):
+            return "ready"
+    return "never"  # Unknown rules will fail the full template comparison.
+
+
 def visibility_label(icon: Table) -> str:
     mode = show(icon)
     if activation_of(icon) and mode == "always":
@@ -474,11 +519,5 @@ def template(icon: Table) -> Table | None:
     load = icon.get("load")
     if not isinstance(load, Mapping):
         return None
-    player_class: str | None = None
-    if load.get("use_class") is True:
-        single = load.get("class")
-        single = single.get("single") if isinstance(single, Mapping) else None
-        if single not in CLASSES:
-            return None
-        player_class = str(single)
+    player_class = class_load.read(load)
     return _layout("spell", player_class, _spell_trigger(number, mode), activation, count)

@@ -1,0 +1,74 @@
+{
+  "default_preset": "druid",
+  "templates": {
+    "druid": {
+      "name": "Rejuvenation",
+      "spell": "druid/Rejuvenation",
+      "unit": "player",
+      "filter": "HELPFUL",
+      "own_only": true,
+      "fixture": "examples/m1-druid.txt"
+    },
+    "moonfire": {
+      "name": "Moonfire",
+      "spell": "druid/Moonfire",
+      "unit": "target",
+      "filter": "HARMFUL",
+      "own_only": true,
+      "fixture": "examples/m1-moonfire.txt"
+    },
+    "seal": {
+      "name": "Seal",
+      "families": [
+        "paladin/Seal of Command",
+        "paladin/Seal of Fury",
+        "paladin/Seal of Justice",
+        "paladin/Seal of Light",
+        "paladin/Seal of Righteousness",
+        "paladin/Seal of Wisdom",
+        "paladin/Seal of the Crusader"
+      ],
+      "unit": "player",
+      "filter": "HELPFUL",
+      "own_only": false,
+      "fixture": "examples/paladin-seals.txt"
+    },
+    "judgement": {
+      "name": "Judgement",
+      "spell": "paladin/Judgement",
+      "unit": "target",
+      "filter": "HARMFUL",
+      "own_only": true,
+      "fixture": "examples/m1-judgement.txt"
+    }
+  },
+  "groups": {
+    "paladin": {
+      "name": "Paladin Seals",
+      "x": -105,
+      "y": -120,
+      "members": [
+        {"preset": "seal", "name": "Active Seal", "y": 0, "own_only": false, "max_icons": 1},
+        {"preset": "judgement", "name": "Target Judgements", "y": -58, "own_only": false, "max_icons": 7}
+      ]
+    }
+  },
+  "rank_seeds": {
+    "paladin/Seal of Fury": 20163
+  },
+  "effects": {
+    "paladin/Judgement": {
+      "unit": "target",
+      "filter": "HARMFUL",
+      "names": [
+        "Judgement of Command",
+        "Judgement of Fury",
+        "Judgement of Justice",
+        "Judgement of Light",
+        "Judgement of Righteousness",
+        "Judgement of Wisdom",
+        "Judgement of the Crusader"
+      ]
+    }
+  }
+}

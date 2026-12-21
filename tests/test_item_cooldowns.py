@@ -78,7 +78,7 @@ def test_trinket_item_and_slot_in_one_mixed_hud():
     original = state.export_paste()
     old = decode(original)
     fixed, slot, spell = old["c"].values()
-    assert not fixed["load"] and not slot["load"] and spell["load"]["use_class"] is True
+    assert not fixed["load"] and not slot["load"] and spell["load"]["use_class_and_spec"] is True
     assert trigger_of(fixed) == {
         "type": "item",
         "event": "Cooldown Progress (Item)",

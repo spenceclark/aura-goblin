@@ -93,11 +93,30 @@ CATALOGUE = {
 }
 
 
+# Independent checks for the typed border adapter. The options and renderer
+# are both named Border.lua upstream.
+BORDER_SOURCES = {
+    "Border": (
+        ADDON + "/SubRegionTypes",
+        "b99298d36fa7ccd0dc4c57a746a3186228c0764efabc96e69dd232e120c6c1f5",
+    ),
+    "BorderOptions": (
+        ADDON + "Options/SubRegionOptions",
+        "7b3ed4915fac7208abb6ca4ffb610a4d994fecc3f99c6a1d06dda14792ec0e46",
+    ),
+    "SubRegionPrototype": (
+        ADDON + "/SubRegionTypes",
+        "50fb29198909aef25168ec7a623e13027c19f4ee85c87c3e460f1b245c266906",
+    ),
+}
+
+
 def source(name: str, fetch: bool) -> bytes:
-    repo, digest = (SOURCES | MIGRATION | CATALOGUE)[name]
+    repo, digest = (SOURCES | MIGRATION | CATALOGUE | BORDER_SOURCES)[name]
     path = CACHE / f"{name}.lua"
     if fetch:
-        with urllib.request.urlopen(f"{BASE}{repo}/{path.name}", timeout=30) as response:
+        filename = "Border.lua" if name == "BorderOptions" else path.name
+        with urllib.request.urlopen(f"{BASE}{repo}/{filename}", timeout=30) as response:
             data = response.read()
     else:
         data = path.read_bytes()

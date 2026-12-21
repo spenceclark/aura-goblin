@@ -6,7 +6,7 @@ import json
 import ntpath
 import os
 from contextlib import closing
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import UUID
@@ -14,6 +14,7 @@ from uuid import UUID
 import draft_cases
 from langsmith import Client
 from langsmith.schemas import Example
+from langsmith.utils import LangSmithConflictError
 from replay_cases import (
     CASES,
     ExpectedCase,
@@ -29,7 +30,7 @@ from aura_goblin import catalogue, gamedata, inference, monitoring
 from aura_goblin.compatibility import PACK
 
 DATASET = "AuraGoblin reviewed"
-MAX_CASES = 12
+MAX_CASES = 16
 PROMOTION_RUNS = 10
 
 
@@ -37,7 +38,17 @@ class ReviewError(ValueError):
     """Safe operator guidance without untrusted text from a run or example."""
 
 
-def digest(value: dict) -> str:
+class AlreadyAttempted(ReviewError):
+    """An experiment already owns this approval, including after a restart."""
+
+
+def approval_name(row: Example) -> str:
+    version = row.modified_at or row.created_at
+    key = digest([str(row.dataset_id), str(row.id), version.astimezone(UTC).isoformat()])
+    return f"AuraGoblin-promotion-{row.id.hex[:8]}-{key[:20]}"
+
+
+def digest(value: dict | list) -> str:
     return hashlib.sha256(
         json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
     ).hexdigest()
@@ -190,11 +201,28 @@ def reviewed_version(client, row: Example) -> Example:
     ):
         raise ReviewError("Save edits in draft, then move the example to capability.")
     prior = previous.model_copy(update={"metadata": old | {"dataset_split": ["draft"]}})
-    if digest(unpack(prior, reviewing=True) | {"stage": "capability"}) != digest(data):
+    if not same_content(unpack(prior, reviewing=True) | {"stage": "capability"}, data):
         raise ReviewError("The case changed during approval. Review it in draft again.")
     verify_offline(data)
     metadata = row.metadata | {"reviewed": True, "approved_case_sha256": digest(data)}
     return row.model_copy(update={"metadata": metadata})
+
+
+def same_content(before, after):
+    """Split edits may serialize whole JSON numbers as integers. Keep booleans distinct."""
+    if isinstance(before, dict):
+        return (
+            isinstance(after, dict)
+            and before.keys() == after.keys()
+            and all(same_content(value, after[key]) for key, value in before.items())
+        )
+    if isinstance(before, list):
+        return (
+            isinstance(after, list)
+            and len(before) == len(after)
+            and all(same_content(a, b) for a, b in zip(before, after, strict=True))
+        )
+    return isinstance(before, bool) == isinstance(after, bool) and before == after
 
 
 def split_rows(client, split, *, example_id=None):
@@ -213,8 +241,10 @@ def single(client, example_id):
     return reviewed_version(client, rows[0])
 
 
-def promote(client, example_id):
+def promote(client, example_id, *, expected_version=None):
     row = single(client, example_id)
+    if expected_version and approval_name(row) != expected_version:
+        raise ReviewError("Approval changed before the experiment started.")
     data = unpack(row)
     verify_offline(data)
     if not experiment(client, [row], "promotion", repetitions=PROMOTION_RUNS):
@@ -232,7 +262,7 @@ def promote(client, example_id):
     client.update_example(
         example_id, dataset_id=row.dataset_id, split="regression", metadata=metadata
     )
-    print(f"Promoted {example_id}. Refresh the CI snapshot.")
+    print(f"Promoted {example_id}.")
     return True
 
 
@@ -278,9 +308,11 @@ def check_snapshot():
         raise ReviewError("Generated cases changed. Refresh from LangSmith.")
 
 
-def snapshot(client, *, check=False):
+def snapshot(client, *, check=False, if_changed=False, dataset_id=None):
     cases = {}
     for row in split_rows(client, "regression"):
+        if dataset_id is not None and row.dataset_id != dataset_id:
+            raise ReviewError("Snapshot belongs to a different dataset.")
         data = unpack(row)
         name = row.metadata["case"]
         if name in cases or data["stage"] != "regression":
@@ -292,16 +324,19 @@ def snapshot(client, *, check=False):
     manifest = CASES / "snapshot.sha256"
     if manifest.is_symlink():
         raise ReviewError("Linked manifest.")
+    original_manifest = manifest.read_bytes() if manifest.exists() else None
     if check:
         check_snapshot()
         if digest(current) != digest(cases):
             raise ReviewError("Snapshot is out of date.")
         print(f"Verified {len(cases)} regressions against LangSmith.")
         return
-    if current and manifest.exists():
+    if original_manifest is not None:
         check_snapshot()
     elif current and digest(current) != digest(cases):
         raise ReviewError("Unmanaged local fixtures. Back them up before regenerating.")
+    if if_changed and original_manifest is not None and digest(current) == digest(cases):
+        return
     for data in cases.values():
         verify_offline(data)
     CASES.mkdir(parents=True, exist_ok=True)
@@ -315,6 +350,12 @@ def snapshot(client, *, check=False):
         (Path(folder) / manifest.name).write_text(
             digest(cases) + "\n", encoding="ascii", newline="\n"
         )
+        if (
+            digest(snapshot_data()) != digest(current)
+            or manifest.is_symlink()
+            or (manifest.read_bytes() if manifest.exists() else None) != original_manifest
+        ):
+            raise ReviewError("Local snapshot changed while validating the hosted cases.")
         for name in cases:
             path = Path(folder) / f"{name}.json"
             path.replace(CASES / path.name)
@@ -375,22 +416,53 @@ def experiment(client: Client, rows: list[Example], split: str, *, repetitions=1
                 # Provider errors and validation exceptions may contain unsafe details.
                 return {"error": "incomplete attempt"}
 
-        results = client.evaluate(
-            target,
-            data=rows,
-            evaluators=[grade],
-            experiment_prefix=f"AuraGoblin-{split}",
-            metadata={
-                "model": inference.MODEL,
-                "pack": PACK.id,
-                "catalogue": catalogue.ID,
-                "items": gamedata.current().release,
-            },
-            max_concurrency=0,
-            num_repetitions=repetitions,
-            blocking=True,
-            disable_evaluator_tracing=True,
-        )
+        metadata = {
+            "model": inference.MODEL,
+            "pack": PACK.id,
+            "catalogue": catalogue.ID,
+            "items": gamedata.current().release,
+        }
+        project = None
+        if split == "promotion":
+            (row,) = rows
+            name = approval_name(row)
+            metadata.update(
+                example_id=str(row.id), approved_case_sha256=row.metadata["approved_case_sha256"]
+            )
+            # Claim the exact review before spending. The SDK's default prefix
+            # path would generate a fresh name on conflict and bill twice.
+            try:
+                project = client.create_project(
+                    name,
+                    upsert=False,
+                    reference_dataset_id=row.dataset_id,
+                    metadata=metadata,
+                    num_examples=1,
+                    num_repetitions=repetitions,
+                    evaluator_keys=["reviewed_checks"],
+                )
+            except LangSmithConflictError as exc:
+                raise AlreadyAttempted(
+                    "This approval has already been evaluated. Review it again to retry."
+                ) from exc
+        try:
+            results = client.evaluate(
+                target,
+                data=rows,
+                evaluators=[grade],
+                experiment=project,
+                experiment_prefix=None if project else f"AuraGoblin-{split}",
+                metadata=metadata,
+                max_concurrency=0,
+                num_repetitions=repetitions,
+                blocking=True,
+                disable_evaluator_tracing=True,
+            )
+        finally:
+            if project:
+                # evaluate only closes experiments it creates itself.
+                client.flush()
+                client.update_project(project.id, end_time=datetime.now(UTC))
         expected = {row.id: repetitions for row in rows}
         seen = set()
         passed = 0

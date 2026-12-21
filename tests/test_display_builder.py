@@ -126,7 +126,7 @@ def assisted_edit(client, agent, original, target, patch):
         (tool,) = info.output_tools
         captured.append((json.loads(prompt), tool.parameters_json_schema["$defs"]))
         design = {"type": "edit", "target": target, "display": patch}
-        reply = {"kind": "propose", "base_revision": 0, "design": design}
+        reply = {"kind": "propose", "unmet_request": None, "base_revision": 0, "design": design}
         return ModelResponse(
             parts=[ToolCallPart(tool.name, {"result": reply})],
             usage=RequestUsage(input_tokens=100, output_tokens=40, cost=Decimal("0.0001")),

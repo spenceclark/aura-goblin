@@ -70,7 +70,7 @@ def parent_of(doc: Document, node: Node) -> Node | None:
     return next(other for other in nodes(doc) if other.display.name == node.display.parent)
 
 
-def recipe_icon(node: Node) -> bool:
+def editable_display(node: Node) -> bool:
     if not node.display.uid or node.display.region not in regions.REGIONS:
         return False
     try:
@@ -82,7 +82,7 @@ def recipe_icon(node: Node) -> bool:
 
 def geometry_only(doc: Document) -> bool:
     """A newer standalone display may expose a subset of the usual controls."""
-    return doc.newer_schema and not is_group(doc) and not recipe_icon(nodes(doc)[0])
+    return doc.newer_schema and not is_group(doc) and not editable_display(nodes(doc)[0])
 
 
 def validate_standalone(doc: Document) -> None:
@@ -108,7 +108,7 @@ def validate_group(doc: Document) -> tuple[Node, ...]:
     if next(findings(doc), None):
         raise AuraError("Custom code in this group needs review. It is inspection-only.")
     tree = nodes(doc)
-    if doc.newer_schema and not any(geometry_fields(doc, n) or recipe_icon(n) for n in tree):
+    if doc.newer_schema and not any(geometry_fields(doc, n) or editable_display(n) for n in tree):
         raise AuraError("No compatible display settings. This group is inspection-only.")
     return tree
 
@@ -177,18 +177,18 @@ def apply_scoped(doc: Document, operations: tuple[Operation, ...]) -> Document:
         if parent and parent.display.region == "dynamicgroup":
             raise AuraError("A dynamic group arranges its members. Move the group instead.")
     generic = all(isinstance(op, Resize | Offset) for op in operations)
-    if node.display.region in ("aurabar", "text") and recipe_icon(node):
+    if node.display.region in ("aurabar", "text") and editable_display(node):
         generic = False
     if generic:
         row = _generic(doc, node, operations)
-    elif not recipe_icon(node):
+    elif not editable_display(node):
         if doc.newer_schema:
             raise AuraError(
                 "This layout is unverified. Only compatible size or position edits are available."
             )
         raise AuraError(
-            "Glow, visibility, caster and countdown edits need a known Rejuvenation, Seal, "
-            "Moonfire or Judgement icon. This display supports size and position only."
+            "Glow, visibility, caster and countdown edits need a supported display layout. "
+            "This display supports size and position only."
         )
     else:
         row = edit_icon(node.data, operations)
@@ -237,7 +237,7 @@ def node_changes(old: Node, new: Node) -> list[str]:
     changes: list[str] = []
     if equal(old.data, new.data):
         return changes
-    if recipe_icon(old) and recipe_icon(new):
+    if editable_display(old) and editable_display(new):
         details: list[str] = list(compare_icons(old.data, new.data))
     else:
         details = list[str]()

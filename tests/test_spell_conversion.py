@@ -53,7 +53,12 @@ def test_three_timers_survive_as_independent_editable_cooldowns():
         assert cooldowns.show(row) == mode
         assert cooldowns.spell_id(row) == before["triggers"][1]["trigger"]["spellName"]
         assert draft.summary(f"node_{index + 1}").show == mode
-        for field in ("width", "height", "xOffset", "yOffset", "load"):
+        assert before["load"]["class"]["single"] == "PALADIN"
+        assert row["load"] == {
+            "use_class_and_spec": True,
+            "class_and_spec": {"single": 1486, "multi": {}},
+        }
+        for field in ("width", "height", "xOffset", "yOffset"):
             assert equal(row[field], before[field])
 
 
@@ -173,7 +178,9 @@ def test_standalone_requires_approval_and_preserves_load_and_identity_settings(t
         assert "c" not in doc
         icon = doc["d"]
         assert icon["id"] != row["id"] and icon["uid"] != row["uid"]
-        assert icon["load"] == row["load"]
+        assert icon["load"]["use_class_and_spec"] is True
+        assert icon["load"]["class_and_spec"]["single"] == 1486
+        assert icon["load"]["use_never"] is True and "use_class" not in icon["load"]
         assert load_filters(icon) == dict(alive=True, mounted=False, combat=False)
         assert not icon["actions"]["finish"] and icon["xOffset"] == 0 and icon["yOffset"] == 2
         assert cooldowns.spell_id(icon) == 20271 and cooldowns.show(icon) == "cooldown"
@@ -199,6 +206,7 @@ def test_inspection_and_export_share_only_relevant_client_checks(tmp_path):
         for check in report["client_checks"]:
             assert check in out["instructions"]
         assert all(
-            s in out["instructions"] for s in ("Cooldown Manager", "Judgement", "learned rank")
+            s in out["instructions"]
+            for s in ("Cooldown Manager", "selected effect", "learned rank")
         )
         assert "do_not_echo" not in out["instructions"]

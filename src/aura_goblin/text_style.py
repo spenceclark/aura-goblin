@@ -22,7 +22,10 @@ class TextStyle(BaseModel):
     visible: bool | None = None
     size: int | None = Field(default=None, ge=6, le=80)
     font: str | None = Field(
-        default=None, min_length=1, max_length=80, description="Installed SharedMedia font name"
+        default=None,
+        min_length=1,
+        max_length=80,
+        description="Use the exact SharedMedia name supplied, including spelling and case. Font availability is checked in game.",
     )
     color: str | None = None
     opacity: Alpha | None = None

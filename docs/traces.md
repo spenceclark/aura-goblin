@@ -128,8 +128,10 @@ a fully synthetic scenario before considering publication.
 
 LangSmith owns the synthetic drafts and all reviewed examples. [Save edits
 in the draft split and approve them in the UI](langsmith.md#review-and-approve-in-langsmith).
-The files under `tests/reviewed/`
-are the generated offline snapshot. See [zoom and edge](../tests/reviewed/zoom-edge.json)
+With the [promotion worker](langsmith.md#promote-and-refresh-ci) running,
+moving a draft to `capability` authorises ten paid live evaluations.
+Ten passes move the case to `regression` and refresh the offline snapshot
+under `tests/reviewed/`. See [zoom and edge](../tests/reviewed/zoom-edge.json)
 for a standalone case and [consumable revision](../tests/reviewed/consumable-revision.json)
 for a follow-up. To run one snapshot locally, use the filename without its
 extension.

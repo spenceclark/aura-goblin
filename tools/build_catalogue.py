@@ -263,6 +263,12 @@ def review_cooldowns(triggers: dict, enums: dict, types: dict[str, Node]) -> Non
     choice = "cooldown_progress_behavior_types"
     if set(enums[choice]["keys"]) != {"showOnCooldown", "showAlways", "showOnReady"}:
         raise ValueError("Review cooldown visibility modes.")
+    for timer in ("Spell", "Item", "Equipment Slot"):
+        args = triggers[f"Cooldown Progress ({timer})"]["arguments"]
+        if not any(
+            arg["name"] == "onCooldown" and arg.get("conditionType") == "bool" for arg in args
+        ):
+            raise ValueError(f"Review On Cooldown for {timer}.")
     for event, identifier, expected in (
         ("Cooldown Progress (Item)", "itemName", {"type": "item"}),
         (
@@ -344,7 +350,7 @@ def review_activation(triggers: dict, enums: dict) -> None:
 
 
 def review_load(prototype: Node) -> list[dict]:
-    """Only allow independent optional booleans supplied by the native load scan."""
+    """Check the native class selector and optional player-state switches."""
     entries = arguments(prototype)
     labels = {"combat": "In combat", "alive": "Alive", "mounted": "Mounted"}
     by_name = {entry["name"]: entry for entry in entries}
@@ -352,6 +358,41 @@ def review_load(prototype: Node) -> list[dict]:
         arg = field.child_by_field_name("value")
         options = fields(arg)
         name = scalar(options.get("name"))
+        if name == "class_and_spec":
+            if name not in by_name or not {"display", "events"} <= options.keys():
+                raise ValueError("Missing metadata for Player Class.")
+            entry = by_name[name]
+            if (
+                entry.get("writable")
+                or entry.get("type") != "multiselect"
+                or entry.get("values") != "spec_types_all"
+                or entry.get("enable") is not True
+                or entry.get("hidden") is not False
+                or scalar(options.get("init")) != "arg"
+                or scalar(options["display"].child_by_field_name("field")) != "Player Class"
+                or [
+                    scalar(v.child_by_field_name("value")) for v in options["events"].named_children
+                ]
+                != ["PLAYER_TALENT_UPDATE"]
+                or options.keys()
+                - {
+                    "name",
+                    "display",
+                    "type",
+                    "values",
+                    "init",
+                    "enable",
+                    "hidden",
+                    "events",
+                    "sorted",
+                    "sortOrder",
+                }
+            ):
+                raise ValueError("Review the Player Class load selector.")
+            entry.update(
+                writable=True, key="class", field="use_class_and_spec", label="Player Class"
+            )
+            continue
         if name not in labels:
             continue
         if "events" not in options or "display" not in options or name not in by_name:
@@ -372,7 +413,9 @@ def review_load(prototype: Node) -> list[dict]:
         ):
             raise ValueError(f"Review the optional load filter for {name}.")
         by_name[name].update(writable=True, field=f"use_{name}", label=labels[name], events=events)
-    if {arg["name"] for arg in entries if arg.get("writable")} != labels.keys():
+    if {arg["name"] for arg in entries if arg.get("writable")} != labels.keys() | {
+        "class_and_spec"
+    }:
         raise ValueError("Missing a reviewed load filter.")
     return entries
 

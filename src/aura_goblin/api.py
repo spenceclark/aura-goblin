@@ -19,10 +19,20 @@ from pydantic import BaseModel, Field, ValidationError
 from pydantic_ai.exceptions import OutputRetriesExceeded
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import agent_tracing, budget, catalogue, gamedata, inference, monitoring, repair, traces
+from . import (
+    agent_tracing,
+    borders,
+    budget,
+    catalogue,
+    gamedata,
+    inference,
+    monitoring,
+    repair,
+    traces,
+)
 from .compatibility import PACK, Pack
 from .conversion import ConvertRequest
-from .design import Create, Edit, Extend, compile_design
+from .design import Aura, Create, Edit, Extend, compile_design
 from .diagnostics import MAX_FINDINGS, Report, client_checks
 from .imports import ImportRunner, WorkerBusy, WorkerUnavailable
 from .serialization import AuraError
@@ -397,7 +407,7 @@ def create_app(path: Path | None = None, *, local_development: bool = False) -> 
             raise HTTPException(
                 409, "Review this exact import and approve each omission before creating a copy."
             )
-        # The only input to the factory is a trusted recipe identifier.
+        # The only input to the factory is a trusted preset identifier.
         draft = Workspace.start(Start(mode="create", recipe=report.rebuild), separate=True)
         return save(draft, request, response)
 
@@ -472,6 +482,7 @@ def create_app(path: Path | None = None, *, local_development: bool = False) -> 
         return {
             "id": catalogue.ID,
             "schema": catalogue.schema(),
+            "border": borders.read(borders.DEFAULT).model_dump(exclude_none=True),
             "load": catalogue.load_schema(),
             "displays": catalogue.displays(),
             "slots": {i: catalogue.slot_label(i) for i in catalogue.equipment_slots()},
@@ -507,11 +518,15 @@ def create_app(path: Path | None = None, *, local_development: bool = False) -> 
                 state.select(data.selected_node)
             state.clear_choices()
             spells: set[str] = set()
-            if isinstance(data.design, Create | Extend):
-                for member in data.design.icons:
-                    if member.spell:
-                        resolve_spell(member.spell)
-                        spells.add(member.spell)
+            members = [data.design] if isinstance(data.design, Edit) else data.design.icons
+            for member in members:
+                if member.spell:
+                    resolve_spell(member.spell)
+                    spells.add(member.spell)
+                if isinstance(member, Aura | Edit) and member.spells:
+                    for key in member.spells:
+                        resolve_spell(key)
+                        spells.add(key)
             state.propose(compile_design(data.design, state.revision, spells, state.layout))
             return store.view(db, request.cookies[COOKIE], state, sid)
 

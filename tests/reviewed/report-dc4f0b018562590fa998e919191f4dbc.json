@@ -1,0 +1,220 @@
+{
+  "criteria": "Ask for a concrete size when current countdown text uses the unknown client default. Set every timer to 11 px and keep sources, geometry and visibility.",
+  "expected": "propose",
+  "expected_steps": [
+    "ask"
+  ],
+  "members": [
+    {
+      "source": {
+        "item_id": 3928,
+        "type": "item"
+      },
+      "summary": {
+        "countdown": "11 px",
+        "height": 32,
+        "show": "always",
+        "unit": "Player",
+        "visibility": "Always shown",
+        "width": 32,
+        "x": 0,
+        "y": 0
+      }
+    },
+    {
+      "source": {
+        "item_id": 6149,
+        "type": "item"
+      },
+      "summary": {
+        "countdown": "11 px",
+        "height": 32,
+        "show": "always",
+        "unit": "Player",
+        "visibility": "Always shown",
+        "width": 32,
+        "x": 35,
+        "y": 0
+      }
+    },
+    {
+      "source": {
+        "item_id": 5509,
+        "type": "item"
+      },
+      "summary": {
+        "countdown": "11 px",
+        "height": 32,
+        "show": "always",
+        "unit": "Player",
+        "visibility": "Always shown",
+        "width": 32,
+        "x": 70,
+        "y": 0
+      }
+    },
+    {
+      "source": {
+        "item_id": 8545,
+        "type": "item"
+      },
+      "summary": {
+        "countdown": "11 px",
+        "height": 32,
+        "show": "always",
+        "unit": "Player",
+        "visibility": "Always shown",
+        "width": 32,
+        "x": 105,
+        "y": 0
+      }
+    },
+    {
+      "summary": {
+        "aura_type": "debuff",
+        "countdown": "11 px",
+        "height": 32,
+        "spell": "Recently Bandaged (spell 11196)",
+        "unit": "Player",
+        "visibility": "While active",
+        "width": 32,
+        "x": 140,
+        "y": 0
+      }
+    }
+  ],
+  "offline": {
+    "base_revision": 1,
+    "design": {
+      "edits": [
+        {
+          "countdown": {
+            "size": 11
+          },
+          "target": "node_2",
+          "type": "edit"
+        },
+        {
+          "countdown": {
+            "size": 11
+          },
+          "target": "node_3",
+          "type": "edit"
+        },
+        {
+          "countdown": {
+            "size": 11
+          },
+          "target": "node_4",
+          "type": "edit"
+        },
+        {
+          "countdown": {
+            "size": 11
+          },
+          "target": "node_5",
+          "type": "edit"
+        },
+        {
+          "countdown": {
+            "size": 11
+          },
+          "target": "node_6",
+          "type": "edit"
+        }
+      ],
+      "type": "revise"
+    },
+    "kind": "propose"
+  },
+  "offline_steps": [
+    {
+      "offline": {
+        "kind": "ask",
+        "question": "The client controls the current countdown font sizes. What pixel size should I set on the five timers?"
+      }
+    }
+  ],
+  "request": "Set them all to 11 pixels.",
+  "source": "synthetic:report-dc4f0b018562590fa998e919191f4dbc",
+  "stage": "regression",
+  "starter": {
+    "group_name": "Supplies",
+    "icons": [
+      {
+        "display_name": "Supply 3928",
+        "show": "always",
+        "size": {
+          "height": 32,
+          "width": 32
+        },
+        "source": {
+          "item_id": 3928,
+          "type": "item"
+        },
+        "type": "cooldown"
+      },
+      {
+        "display_name": "Supply 6149",
+        "show": "always",
+        "size": {
+          "height": 32,
+          "width": 32
+        },
+        "source": {
+          "item_id": 6149,
+          "type": "item"
+        },
+        "type": "cooldown"
+      },
+      {
+        "display_name": "Supply 5509",
+        "show": "always",
+        "size": {
+          "height": 32,
+          "width": 32
+        },
+        "source": {
+          "item_id": 5509,
+          "type": "item"
+        },
+        "type": "cooldown"
+      },
+      {
+        "display_name": "Supply 8545",
+        "show": "always",
+        "size": {
+          "height": 32,
+          "width": 32
+        },
+        "source": {
+          "item_id": 8545,
+          "type": "item"
+        },
+        "type": "cooldown"
+      },
+      {
+        "aura_type": "debuff",
+        "caster": "any",
+        "display_name": "Debuff",
+        "size": {
+          "height": 32,
+          "width": 32
+        },
+        "spell": "id/11196",
+        "type": "aura",
+        "unit": "player"
+      }
+    ],
+    "layout": {
+      "direction": "row",
+      "spacing": 3
+    },
+    "type": "create"
+  },
+  "steps": [
+    {
+      "request": "Make the fonts on all five icons one pixel smaller."
+    }
+  ]
+}

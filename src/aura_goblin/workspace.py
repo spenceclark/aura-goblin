@@ -5,14 +5,15 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from . import aura_filters, catalogue, cooldowns, duration, regions, text_style
+from . import aura_filters, catalogue, class_load, cooldowns, duration, regions, text_style
+from . import borders as icon_borders
 from .aura_filters import AuraFilters
 from .codec import encode
 from .commands import interpret
-from .compatibility import PACK, Recipe
+from .compatibility import PACK, DisplayKind, Recipe
 from .cooldowns import cooldown_icon
 from .copies import is_copy, rename_displays, reserved_names
-from .document import Document
+from .document import GROUPS, Document
 from .editing import (
     DEFAULT_POSITION,
     MAX_MEMBERS,
@@ -23,37 +24,40 @@ from .editing import (
     Proposal,
     Rename,
     Reorder,
+    SetBorder,
     SetDuration,
     SetItemSource,
     TrackCooldown,
     TrackSpell,
     as_table,
     aura_ids,
+    aura_time_format,
     aura_type_of,
     caster_label,
     describe_layers,
     describe_load,
     describe_properties,
     effects,
+    glow_when_missing,
     icon_properties,
-    judgement_effect,
     load_filters,
     never_load,
     player_debuff_notice,
-    recipe_of,
     text_layers,
     text_shown,
     timer_label,
+    trigger_kind,
     trigger_of,
     visibility,
 )
-from .groups import geometry_fields, geometry_only, is_group, nodes, recipe_icon, resolve
+from .groups import editable_display, geometry_fields, geometry_only, is_group, nodes, resolve
 from .history import History, apply, compare, create_document
 from .hud import default_group_name, unique_name
+from .layouts import AuraTimeFormat
 from .provenance import version_warning
 from .recipes import RECIPES
 from .serialization import AuraError, Table
-from .spells import MAX_SPELL_ID, aura_label, spell_icon
+from .spells import MAX_SPELL_ID, aura_label, containing, native_selection, spell_icon
 from .spells import resolve as resolve_spell
 from .validation import AuraType, DisplayName, NodeId, TurnId
 
@@ -66,7 +70,7 @@ class Input(BaseModel):
 
 class Start(Input):
     mode: Mode
-    recipe: Recipe | None = None
+    recipe: Recipe | None = Field(default=None, min_length=1, max_length=80)
     paste: str | None = Field(default=None, max_length=262144)
     # Only for the any-spell recipe: a catalog key or one exact spell ID.
     spell: str | None = Field(default=None, max_length=200)
@@ -103,17 +107,22 @@ class Navigate(Revision):
 
 
 class Summary(BaseModel):
-    recipe: Recipe
+    # The wire key remains stable. Values describe the validated trigger, not a preset.
+    recipe: DisplayKind
+    rank_option: str | None = None
+    spells: tuple[str, ...] | None = None
+    effect: tuple[str, ...] | None = None
     aura_filters: AuraFilters | None = None
     match_by_duration: duration.TotalDuration | None = None
     aura_type: AuraType | None = None
     display: regions.Display | None = None
-    # From the recipe or the pinned spell catalog, never from the imported name.
+    # From verified spell data or the supported filter, never from the imported name.
     spell: str
     source: cooldowns.ItemSource | None = None
     activation: cooldowns.Activation | None = None
     inventory_count: cooldowns.ItemId | None = None
     show: cooldowns.Show | None = None
+    grey_when: cooldowns.GreyWhen = "never"
     player_class: str | None
     width: float
     height: float
@@ -124,16 +133,26 @@ class Summary(BaseModel):
     visibility: str
     countdown: str
     countdown_style: text_style.TextStyle | None = None
+    time_format: AuraTimeFormat | None = None
     count_text: text_style.TextStyle | None = None
     red_below: float | None
     glow: float | None
+    glow_when_missing: bool = False
     name: bool | None = None
     label: bool | None = None
     never_load: bool
     load: dict[str, bool] = Field(default_factory=dict)
     addon: str | None
     properties: dict[str, bool | float]
+    borders: list[icon_borders.Border] = Field(default_factory=list[icon_borders.Border])
     description: str
+
+    def load_settings(self) -> dict[str, bool | str]:
+        """Match the public design schema when projecting an existing display."""
+        settings: dict[str, bool | str] = dict(self.load)
+        if self.player_class:
+            settings["class"] = self.player_class
+        return settings
 
 
 class NodeView(BaseModel):
@@ -261,10 +280,14 @@ def blocked_input(text: str) -> bool:
     return False
 
 
+_ORIGINAL_PACK = "fa-1.4.73-m1-cae22b143b80"
+_BEFORE_CLASS_EDITING = "fa-1.4.73-catalogue-108a7dad6d49"
+
+
 class Workspace(BaseModel):
     original_paste: str | None = Field(default=None, repr=False)
     # Sessions written before pack IDs used this first compatibility release.
-    pack_id: str = "fa-1.4.73-m1-cae22b143b80"
+    pack_id: str = _ORIGINAL_PACK
     catalogue_id: str = catalogue.ID
     ai_history: list[Message] = Field(default_factory=list[Message])
     conversation: list[Exchange] = Field(default_factory=list[Exchange], repr=False)
@@ -300,6 +323,18 @@ class Workspace(BaseModel):
 
     @model_validator(mode="after")
     def _legacy_dialogue(self) -> Self:
+        # The preset refactor preserved existing exports. The only catalogue
+        # change was exposing the existing Player Class field for editing.
+        # Keep outstanding approvals bound to their original rules.
+        if (
+            self.pack_id == _ORIGINAL_PACK
+            and PACK.id == "fa-1.4.73-m1-ce051cfc4bf0"
+            and catalogue.ID == "fa-1.4.73-catalogue-d33ecb621591"
+            and self.catalogue_id in (_BEFORE_CLASS_EDITING, catalogue.ID)
+            and not (self.pending or self.proposal or self.choices)
+        ):
+            self.pack_id = PACK.id
+            self.catalogue_id = catalogue.ID
         # Older sessions copied arbitrary review messages, including imported names,
         # into the model window. Keep their local transcript but do not resend it.
         if "open_request" not in self.model_fields_set and self.ai_history:
@@ -316,7 +351,7 @@ class Workspace(BaseModel):
             or request.track != "aura"
             or request.aura_type is not None
         ):
-            raise AuraError("A spell can only be chosen for the any-spell icon.")
+            raise AuraError("Use the spell picker to choose a spell.")
         if (
             request.mode == "create"
             and request.recipe is None
@@ -344,7 +379,7 @@ class Workspace(BaseModel):
         elif request.mode == "create" and request.recipe in RECIPES and request.paste is None:
             paste = RECIPES[request.recipe]()
         else:
-            raise AuraError("Choose a recipe to create, or paste an icon or group to edit.")
+            raise AuraError("Choose a preset or spell, or paste an icon or group to edit.")
         original = History.start(paste).current.original
         if request.mode == "create":
             # Game examples can already have a player-selected position.
@@ -478,10 +513,10 @@ class Workspace(BaseModel):
         return self.current().current
 
     def summary(self, target: str | None = None) -> Summary:
-        """Settings of a recipe icon: the standalone icon or a group member."""
+        """Settings of a supported standalone display or group member."""
         doc = self.document()
         node = resolve(doc, target or self.selected)
-        if not recipe_icon(node):
+        if not editable_display(node):
             raise AuraError("This display supports size and position only.")
         return summarize(node.data, doc.addon_version)
 
@@ -495,10 +530,21 @@ class Workspace(BaseModel):
             return self.summary("root").description
         members = nodes(doc)[1:]
         text = f"This group has {len(members)} displays. Select one to edit it."
+        legacy = [
+            member.label
+            for member in members
+            if member.display.region not in GROUPS and class_load.inactive(member.data.get("load"))
+        ]
+        if legacy:
+            text += (
+                " The legacy class field is inactive on "
+                + ", ".join(legacy)
+                + ". Set Player Class on those displays here or in /fa to restrict loading."
+            )
         node = resolve(doc, self.selected)
         if node.position:
             text += f" {node.label} is selected."
-            if recipe_icon(node):
+            if editable_display(node):
                 text += " " + summarize(node.data, doc.addon_version).description
         return text
 
@@ -522,8 +568,8 @@ class Workspace(BaseModel):
                     return None
                 return float(value)
 
-            recipe = recipe_icon(node)
-            fields = geometry_fields(doc, node) if doc.newer_schema and not recipe else None
+            editable = editable_display(node)
+            fields = geometry_fields(doc, node) if doc.newer_schema and not editable else None
             views.append(
                 NodeView(
                     id=node.id,
@@ -535,7 +581,7 @@ class Workspace(BaseModel):
                     height=number("height") if fields is None or "size" in fields else None,
                     x=number("xOffset") if fields is None or "position" in fields else None,
                     y=number("yOffset") if fields is None or "position" in fields else None,
-                    summary=summarize(node.data, doc.addon_version) if recipe else None,
+                    summary=summarize(node.data, doc.addon_version) if editable else None,
                 )
             )
         return views
@@ -549,7 +595,7 @@ class Workspace(BaseModel):
             revision=self.revision,
             mode=self.mode,
             empty=self.empty,
-            summary=self.summary() if selected and recipe_icon(selected) else None,
+            summary=self.summary() if selected and editable_display(selected) else None,
             selected=selected.id if selected else "root",
             root_name=doc.displays[0].name if doc else None,
             addon=doc.addon_version if doc else None,
@@ -724,7 +770,7 @@ class Workspace(BaseModel):
             return
         if self.empty:
             self.say(
-                "Use DeepSeek for free chat, or start locally with a recipe or the spell picker."
+                "Use DeepSeek for free chat, or start locally with a preset or the spell picker."
             )
             return
         if text.lower().rstrip("?") in {
@@ -762,9 +808,12 @@ class Workspace(BaseModel):
         changes = creation_review(after) if self.empty else compare(self.document(), after)
         if not changes and (layout := self._next_layout(proposal)) and layout != self.layout:
             # The first row of a grid can occupy exactly the current row's slots.
-            columns = f", {layout.columns} columns" if layout.layout == "grid" else ""
+            pattern = f"a {layout.layout}"
+            if layout.layout == "grid":
+                alignment = "centred" if layout.alignment == "center" else "left-aligned"
+                pattern = f"a grid with {layout.columns} columns and {alignment} rows"
             changes = (
-                f"Use a {layout.layout}{columns} with {layout.spacing} px spacing for future additions.",
+                f"For future additions, use {pattern}. Leave {layout.spacing} px between displays.",
             )
         return proposal, after, changes
 
@@ -786,6 +835,14 @@ class Workspace(BaseModel):
         proposal, after, changes = self.preview(proposal)
         self._clear_dialogue()
         if not changes:
+            if all(
+                isinstance(op, SetBorder) and op.border.visible is False
+                for op in proposal.operations
+            ):
+                self.say(
+                    "No visible ForeverAuras border changed. Zoom crops the artwork. If you use a Masque skin, its frame is controlled in Masque."
+                )
+                return
             self.say("Those settings already match your icon.")
             return
         # Only expose new or explicitly renamed entries for review. Imported names
@@ -915,7 +972,7 @@ def _summarize_cooldown(icon: Table, addon: str | None) -> Summary:
     activation = cooldowns.activation_of(icon)
     inventory_count = cooldowns.inventory_count(icon)
     load = as_table(icon.get("load"))
-    single = as_table(load.get("class")).get("single") if load.get("use_class") else None
+    single = class_load.read(load)
     show = cooldowns.show(icon)
     display = regions.display_of(icon)
     properties = {} if display else icon_properties(icon)
@@ -933,6 +990,9 @@ def _summarize_cooldown(icon: Table, addon: str | None) -> Summary:
         "ready": "It appears only when the spell is ready.",
         "always": "" if activation else "It stays visible while loaded.",
     }[show]
+    grey = cooldowns.grey_when(icon)
+    if grey != "never":
+        description = description.rstrip() + " " + cooldowns.GREY_LABEL[grey]
     if activation:
         description = (
             description.rstrip() + f" Show only if {cooldowns.describe_activation(activation)}."
@@ -946,7 +1006,7 @@ def _summarize_cooldown(icon: Table, addon: str | None) -> Summary:
         description += " " + cooldowns.ITEM_LIMITS
     description += regions.describe_display(display) if display else describe_properties(properties)
     filters = load_filters(icon)
-    description += describe_load(filters)
+    description += class_load.describe(load) + describe_load(filters)
     disabled = never_load(icon)
     if disabled:
         description += " Never load is on, so it stays hidden in game until switched off in /fa."
@@ -964,7 +1024,8 @@ def _summarize_cooldown(icon: Table, addon: str | None) -> Summary:
         activation=activation,
         inventory_count=inventory_count,
         show=show,
-        player_class=str(single) if single else None,
+        grey_when=grey,
+        player_class=single,
         unit="Player",
         caster="Self",
         visibility=cooldowns.visibility_label(icon),
@@ -981,50 +1042,45 @@ def _summarize_cooldown(icon: Table, addon: str | None) -> Summary:
         load=filters,
         addon=addon,
         properties=properties,
+        borders=icon_borders.styles(icon),
         description=description,
     )
 
 
 def summarize(icon: Table, addon: str | None) -> Summary:
-    recipe = recipe_of(icon)
-    if recipe == "cooldown":
+    kind = trigger_kind(icon)
+    if kind == "cooldown":
         return _summarize_cooldown(icon, addon)
-    target = trigger_of(icon)["unit"] == "target"
-    aura_type = aura_type_of(trigger_of(icon))
-    spell = {
-        "druid": "your own Rejuvenation on yourself",
-        "seal": "your active Paladin seal",
-        "moonfire": "Moonfire on your target",
-        "judgement": "one matching Judgement on your target",
-        "spell": "",
-    }[recipe]
-    label = {
-        "druid": "Rejuvenation",
-        "seal": "Active seal",
-        "moonfire": "Moonfire",
-        "judgement": "Judgement",
-        "spell": "",
-    }[recipe]
-    total = duration.read(trigger_of(icon))
+    trigger = trigger_of(icon)
+    target = trigger["unit"] == "target"
+    aura_type = aura_type_of(trigger)
+    total = duration.read(trigger)
+    selection = native_selection(trigger)
+    rank_option = None
+    if not total and not selection:
+        ids = aura_ids(icon)
+        if (
+            len(ids) == 1
+            and (known := containing(ids[0]))
+            and len(known.ids) > 1
+            and known.key not in PACK.effects
+        ):
+            rank_option = known.key
     if total:
         label = f"{aura_type.title()} with {total.label()}"
         spell = f"a {aura_type} with {total.label()}" + (
             " on your target" if target else " on yourself"
         )
-    elif recipe == "spell":
-        label = aura_label(aura_ids(icon))
+    else:
+        label = selection.label if selection else aura_label(aura_ids(icon))
         spell = label + (" on your target" if target else " on yourself")
         if not target and aura_type == "debuff":
             spell = label + " as a debuff on yourself"
         elif target and aura_type == "buff":
             spell = label + " as a buff on a friendly target"
-    if recipe == "judgement" and (effect := judgement_effect(icon)):
-        label = effect
-        spell = effect + " on your target"
     load = as_table(icon.get("load"))
-    single = as_table(load.get("class")).get("single") if load.get("use_class") else None
-    if target or recipe == "spell":
-        spell += " (your casts only)" if caster_label(icon) == "Mine only" else " (any caster)"
+    single = class_load.read(load)
+    spell += " (your casts only)" if caster_label(icon) == "Mine only" else " (any caster)"
 
     def numeric(key: str) -> float:
         value = icon[key]
@@ -1042,6 +1098,8 @@ def summarize(icon: Table, addon: str | None) -> Summary:
         )
     elif mode == "missing":
         description += "It appears only when missing. Timers and expiry glow are inactive."
+        for detail in icon_borders.describe(icon):
+            description += " " + detail
     else:
         description += (
             "It disappears on expiry." if mode == "active" else "It stays grey when missing."
@@ -1053,10 +1111,15 @@ def summarize(icon: Table, addon: str | None) -> Summary:
             description += " " + detail
         if red:
             description += f" The countdown turns red below {red:g} seconds."
+    missing_glow = not display and glow_when_missing(icon)
+    if missing_glow:
+        description += " It glows while the aura is missing."
+    if selection and selection.kind == "rank":
+        description += " ForeverAuras can also match same-name variants."
     if total:
         description += " " + duration.WARNING
     elif not target and aura_type == "debuff":
-        description += " " + player_debuff_notice(aura_ids(icon))
+        description += " " + player_debuff_notice(icon, selection)
     properties_filter = aura_filters.read(trigger_of(icon))
     if properties_filter:
         description += " The aura filters " + properties_filter.describe() + "."
@@ -1064,23 +1127,27 @@ def summarize(icon: Table, addon: str | None) -> Summary:
     if not display:
         description += describe_properties(properties)
     filters = load_filters(icon)
-    description += describe_load(filters)
+    description += class_load.describe(load) + describe_load(filters)
     disabled = never_load(icon)
     if disabled:
         description += " Never load is on, so it stays hidden in game until switched off in /fa."
     return Summary(
-        recipe=recipe,
+        recipe=kind,
+        rank_option=rank_option,
+        spells=selection.keys if selection and selection.kind == "rank" else None,
+        effect=selection.effects if selection and selection.kind == "effect" else None,
         match_by_duration=total,
         aura_filters=properties_filter,
         aura_type=aura_type,
         display=display,
         spell=label[:1].upper() + label[1:],
-        player_class=str(single) if single else None,
+        player_class=single,
         unit="Target" if target else "Player",
-        caster=caster_label(icon) if target or recipe in ("druid", "spell") else "Self",
+        caster=caster_label(icon),
         visibility=VISIBILITY[mode],
         countdown=timer,
         countdown_style=text_layers(icon).get("countdown"),
+        time_format=aura_time_format(icon),
         name=None if display else text_shown(icon, "name"),
         label=None if display else text_shown(icon, "label"),
         red_below=red,
@@ -1089,9 +1156,11 @@ def summarize(icon: Table, addon: str | None) -> Summary:
         x=numeric("xOffset"),
         y=numeric("yOffset"),
         glow=glow,
+        glow_when_missing=missing_glow,
         never_load=disabled,
         load=filters,
         addon=addon,
         properties=properties,
+        borders=icon_borders.styles(icon),
         description=description,
     )

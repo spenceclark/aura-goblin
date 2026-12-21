@@ -6,6 +6,8 @@ Only the pinned families define ranks. A client lookup supplies an exact ID.
 
 import hashlib
 import json
+from collections.abc import Mapping
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 from typing import Literal
@@ -13,32 +15,19 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import gamedata
-from .candidate import expiry_icon
+from .candidate import expiry_icon, named_icon
+from .class_load import ClassToken
 from .compatibility import PACK
-from .paladin import judgement_icon
-from .serialization import AuraError
+from .serialization import AuraError, Table
 from .validation import AuraType, DesignError, catalogue_words
 
 MAX_IDS = 64
 MAX_SPELL_ID = 2147483646
-CLASSES = (
-    "DRUID",
-    "HUNTER",
-    "MAGE",
-    "PALADIN",
-    "PRIEST",
-    "ROGUE",
-    "SHAMAN",
-    "WARLOCK",
-    "WARRIOR",
-)
 
 
 class Spell(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
-    player_class: Literal[
-        "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR"
-    ]
+    player_class: ClassToken
     name: str = Field(min_length=1, max_length=80)
     variant: str | None = Field(default=None, max_length=80)
     ids: tuple[int, ...] = Field(min_length=1, max_length=256)
@@ -146,10 +135,8 @@ def spell_icon(
     if (spell is None) == (spell_id is None):
         raise AuraError("Choose a spell from the list or type one spell ID.")
     if spell is not None:
-        if spell in AURA_RECIPES:
-            if not target or aura_type == "buff":
-                raise AuraError("Choose a target debuff or the spell cooldown for Judgement.")
-            return judgement_icon(own=own_only)
+        if spell in PACK.effects:
+            return mapped_icon(spell, target=target, own_only=own_only, aura_type=aura_type)
         chosen = by_key().get(spell)
         if chosen is None:
             raise AuraError("Unknown spell. Choose one from the list.")
@@ -184,11 +171,6 @@ def _names() -> tuple[tuple[str, Spell], ...]:
     )
 
 
-def named(spell: Spell, text: str) -> bool:
-    """Whether the spell's whole name appears in the text."""
-    return catalogue_words(spell.name) in catalogue_words(text)
-
-
 def find(text: str, limit: int = 6) -> list[Spell]:
     """Catalog spells whose whole name appears in the player's words, longest names first.
 
@@ -201,27 +183,141 @@ def find(text: str, limit: int = 6) -> list[Spell]:
         if name in words and not any(name in longer for longer in taken if longer != name):
             found.append(spell)
             taken.append(name)
-    if found:
-        return found[:limit]
-    # No whole name: offer spells sharing a distinctive word, so the model can ask which.
-    for word in sorted(dict.fromkeys(words.split()), key=len, reverse=True):
-        if len(word) < 5:
-            continue
-        for name, spell in _names():
-            if f" {word} " in name and spell not in found:
-                found.append(spell)
-        if found:
-            break
     return found[:limit]
-
-
-# Cast keys whose resulting effect needs a dedicated pinned recipe.
-AURA_RECIPES: dict[str, Literal["judgement"]] = {"paladin/Judgement": "judgement"}
 
 
 def effect_names(spell: str) -> tuple[str, ...]:
     """Only reviewed aura filters linked to the cast, never arbitrary same-name IDs."""
-    return tuple(PACK.judgements) if AURA_RECIPES.get(spell) == "judgement" else ()
+    group = PACK.effects.get(spell)
+    return tuple(group.names) if group else ()
+
+
+@dataclass(frozen=True)
+class NativeSelection:
+    kind: Literal["rank", "effect"]
+    keys: tuple[str, ...]
+    effects: tuple[str, ...]
+    label: str
+    ids: tuple[int, ...]
+
+
+def _label(names: tuple[str, ...]) -> str:
+    text = ", ".join(names)
+    if len(text) <= 80:
+        return text
+    return f"{names[0][:60]} and {len(names) - 1} more"
+
+
+def _rank_selection(keys: tuple[str, ...]) -> NativeSelection:
+    if not 1 <= len(keys) <= MAX_IDS or len(set(keys)) != len(keys):
+        raise DesignError("Choose distinct spell families for the aura.")
+    if any(key not in by_key() or key in PACK.effects for key in keys):
+        raise DesignError("Choose catalog rank families. A mapped cast needs its effect filter.")
+    spells = [by_key()[key] for key in keys]
+    ids = tuple(dict.fromkeys(i for spell in spells for i in spell.ids))
+    label = next(
+        (row.name for row in PACK.templates.values() if row.families == keys),
+        _label(tuple(spell.label for spell in spells)),
+    )
+    return NativeSelection("rank", keys, (), label, ids)
+
+
+def _effect_selection(spell: str, names: tuple[str, ...]) -> NativeSelection:
+    group = PACK.effects.get(spell)
+    if (
+        not group
+        or not names
+        or len(set(names)) != len(names)
+        or any(name not in group.names for name in names)
+    ):
+        raise DesignError("Choose distinct listed effects for the selected cast.")
+    ids = tuple(dict.fromkeys(i for name in names for i in group.names[name]))
+    label = by_key()[spell].label if len(names) == len(group.names) else _label(names)
+    return NativeSelection("effect", (spell,), names, label, ids)
+
+
+def _seed(key: str) -> str:
+    return str(PACK.rank_seeds.get(key, by_key()[key].ids[0]))
+
+
+@cache
+def _seed_keys() -> dict[str, str]:
+    return {_seed(key): key for key in by_key()}
+
+
+def native_selection(trigger: Table) -> NativeSelection | None:
+    """Recognise the same bounded FA Name(s) values emitted by the compiler."""
+    values = trigger.get("auraRankSpellIDs")
+    if (
+        trigger.get("secretUseRankSpellIDs") is not True
+        or trigger.get("secretUseSpellIDs") is not False
+        or trigger.get("auraspellids")
+        or not isinstance(values, Mapping)
+    ):
+        return None
+    if not 1 <= len(values) <= MAX_IDS:
+        return None
+    names: list[str] = []
+    for i in range(1, len(values) + 1):
+        value = values.get(i)
+        if not isinstance(value, str) or value in names:
+            return None
+        names.append(value)
+    seeds = _seed_keys()
+    if all(name in seeds and seeds[name] not in PACK.effects for name in names):
+        return _rank_selection(tuple(seeds[name] for name in names))
+    casts = [key for key, group in PACK.effects.items() if all(n in group.names for n in names)]
+    if len(casts) == 1:
+        return _effect_selection(casts[0], tuple(names))
+    return None
+
+
+def rank_icon(
+    spells: tuple[str, ...],
+    *,
+    target: bool,
+    own_only: bool,
+    aura_type: AuraType | None = None,
+) -> str:
+    """Any of these complete rank families, with one reviewed seed per family."""
+    choice = _rank_selection(spells)
+    classes = {by_key()[key].player_class for key in spells}
+    return named_icon(
+        choice.label,
+        classes.pop() if len(classes) == 1 else None,
+        tuple(_seed(key) for key in spells),
+        target=target,
+        own_only=own_only,
+        aura_type=checked_aura_type(choice.ids, aura_type),
+    )
+
+
+def mapped_icon(
+    spell: str,
+    effect: str | tuple[str, ...] | None = None,
+    *,
+    target: bool,
+    own_only: bool,
+    aura_type: AuraType | None = None,
+) -> str:
+    """Track all, one or a subset of the pinned effects of a cast."""
+    group = PACK.effects.get(spell)
+    if not group or target != (group.unit == "target"):
+        raise DesignError("Choose the linked aura's unit or track the spell cooldown.")
+    polarity: AuraType = "debuff" if group.filter == "HARMFUL" else "buff"
+    if aura_type is not None and aura_type != polarity:
+        raise DesignError("The chosen filter conflicts with the linked aura type.")
+    if effect is None or effect == "any":
+        effect = tuple(group.names)
+    choice = _effect_selection(spell, (effect,) if isinstance(effect, str) else effect)
+    return named_icon(
+        choice.label,
+        by_key()[spell].player_class,
+        choice.effects,
+        target=target,
+        own_only=own_only,
+        aura_type=polarity,
+    )
 
 
 def resolve(key: str) -> tuple[str, str | None, tuple[int, ...]]:

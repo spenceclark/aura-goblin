@@ -8,7 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from . import aura_filters, duration, text_style
+from . import aura_filters, borders, class_load, duration, text_style
 from .compatibility import PACK
 from .serialization import AuraError
 
@@ -32,7 +32,7 @@ ID: str = _DATA["id"]
 _ICON: dict[str, dict[str, Any]] = _DATA["regions"]["icon"]["properties"]
 PROPERTY_IDS = tuple(key for key, field in _ICON.items() if field.get("writable") is True)
 _LOAD = {arg["name"]: arg for arg in _DATA["load"] if arg.get("writable") is True}
-LOAD_IDS = tuple(_LOAD)
+LOAD_IDS = tuple(name for name, arg in _LOAD.items() if arg["type"] == "tristate")
 
 
 def displays() -> dict[str, Any]:
@@ -65,16 +65,27 @@ def validate_load(values: Mapping[str, object]) -> None:
     if not values:
         raise AuraError("Choose at least one load setting.")
     for key, value in values.items():
+        if key == "class":
+            if not isinstance(value, str) or (
+                value != "clear" and value not in class_load.STARTER_SPEC
+            ):
+                raise AuraError("Choose a player class or clear the filter.")
+            continue
         if key not in LOAD_IDS or (type(value) is not bool and value != "clear"):
             raise AuraError("Choose a supported load filter and require, exclude or clear it.")
 
 
 def load_schema() -> dict[str, Any]:
+    selector = _LOAD["class_and_spec"]
     return {
         "type": "object",
-        "description": "Load only when all specified player states match. False excludes, clear removes a filter.",
+        "description": "Load only when all specified player states match. False excludes, clear removes a filter. For a HUD apply to each member.",
         "properties": {
-            key: {"title": load_label(key), "enum": [True, False, "clear"]} for key in LOAD_IDS
+            **{key: {"title": load_label(key), "enum": [True, False, "clear"]} for key in LOAD_IDS},
+            selector["key"]: {
+                "title": selector["label"],
+                "enum": [*class_load.STARTER_SPEC, "clear"],
+            },
         },
         "minProperties": 1,
         "additionalProperties": False,
@@ -163,23 +174,48 @@ def _conditions(selected: str | None) -> dict[str, dict[str, Any]]:
             "effects": {"glow_below": "glow", "countdown.red_below": "red digits"},
             "writable": selected != "cooldown",
         }
+    if "faAuraActive" in rules and "glow" in effects["subglow"]:
+        rules["faAuraActive"] = {
+            "label": "Glow when missing (aura absent)",
+            "via": "glow_when_missing",
+            "for": "aura",
+            "writable": selected in (None, "aura"),
+            "example": {"visibility": "always", "glow_when_missing": True},
+            "restriction": "Aura icons supporting always or missing visibility only.",
+        }
+    if "desaturate" in facts["rootProperties"]["keys"]["icon"]:
+        rules["onCooldown"] = {
+            "label": "Grey when ready or grey on cooldown (desaturate)",
+            "via": "grey_when",
+            "for": "cooldown",
+            "writable": selected in (None, "cooldown"),
+            "values": {
+                "on_cooldown": "Colour when ready, grey on cooldown",
+                "ready": "Grey when ready, colour on cooldown",
+                "never": "Always in colour",
+            },
+            "restriction": "Icons only. Timer state does not establish item stock or usability.",
+        }
     return rules
 
 
 def _subregions(selected: str | None, item_id: int | None) -> dict[str, dict[str, Any]]:
     """Only advertise typed adapters. FA's raw subregion paths stay read-only."""
-    result: dict[str, dict[str, Any]] = {}
-    expiry = _conditions(selected).get("faAuraRemaining", {}).get("effects")
+    result = _border_fields()
+    conditions = _conditions(selected)
+    expiry = conditions.get("faAuraRemaining", {}).get("effects")
     for region, facts in _DATA["subregions"].items():
         for key, prop in facts["properties"].items():
             entry: dict[str, Any] = {"writable": False, "reason": prop["reason"]}
             if expiry and (region, key) == ("subglow", "glow"):
                 entry = dict(
                     via="glow_below",
-                    label="Glow below remaining seconds",
+                    label="Expiry glow below remaining seconds",
                     requires="aura",
                     writable=selected != "cooldown",
                 )
+                if conditions.get("faAuraActive", {}).get("writable"):
+                    entry["missing_via"] = "glow_when_missing"
             if prop.get("via") == "inventory_count":
                 entry.update(
                     label="Inventory count · Item Count · quantity in bags",
@@ -215,6 +251,29 @@ def _subregions(selected: str | None, item_id: int | None) -> dict[str, dict[str
     return result
 
 
+def _border_fields() -> dict[str, dict[str, Any]]:
+    result: dict[str, dict[str, Any]] = {
+        "subborder": dict(
+            label="Icon border, frame, outline, borderless",
+            via="border",
+            writable=True,
+            requires="icon",
+            description=borders.GUIDANCE,
+        ),
+    }
+    for field, key in {**borders.FIELDS, "color": "border_color"}.items():
+        result["subborder." + key] = dict(
+            label="Border " + field.replace("_", " "),
+            via="border." + field,
+            writable=True,
+            requires="icon",
+        )
+    result["subborder.border_color"].update(
+        label="Border colour and opacity", opacity="border.opacity"
+    )
+    return result
+
+
 def discover(
     component: str,
     query: str,
@@ -225,11 +284,15 @@ def discover(
 ) -> dict[str, Any]:
     """Search factual metadata only. Source snippets and callbacks stay offline."""
     matches: list[dict[str, Any]] = []
-    result: dict[str, Any] = {"catalogue": ID, "matches": matches}
+    result: dict[str, Any] = {
+        "catalogue": ID,
+        "scope": "Writable means editable in AuraGoblin. This catalogue covers a subset of ForeverAuras.",
+        "matches": matches,
+    }
     words = query.casefold().replace("_", " ").split()
     source: dict[str, dict[str, Any]]
     if component == "icon":
-        source = _ICON
+        source = _ICON | _border_fields()
     elif component == "trigger":
         source = _DATA["triggers"].copy()
         source["Cooldown Progress (Spell)"] = {"writable": True, "inputs": ["spell"]}
@@ -272,12 +335,18 @@ def discover(
         source = _subregions(selected, item_id)
     elif component == "load":
         source = {
-            arg["name"]: (
-                dict(writable=True, via="load", **load_schema()["properties"][arg["name"]])
-                if arg["name"] in LOAD_IDS
-                else dict(type=arg["type"], writable=False, reason="No reviewed load mapping.")
+            key: (
+                dict(writable=True, via="load", **load_schema()["properties"][key])
+                if arg.get("writable")
+                else dict(
+                    type=arg["type"],
+                    writable=False,
+                    reason="AuraGoblin has no reviewed load mapping.",
+                )
             )
             for arg in _DATA["load"]
+            if arg["name"] != "class"
+            for key in [arg.get("key", arg["name"])]
         }
     else:
         raise AuraError("Unknown FA component.")
@@ -291,6 +360,8 @@ def discover(
             item = dict(id=key, via="native", writable=True, **schema()["properties"][key])
         elif component == "icon" and key in ("width", "height"):
             item = dict(id=key, writable=True, via="size", required=["width", "height"])
+        elif component == "icon" and key.startswith("subborder"):
+            item = dict(id=key, **entry)
         elif component in ("condition", "subregion", "load", "display"):
             item = {"id": key, "writable": False, **entry}
         elif component == "trigger" and entry.get("via") in ("match_by_duration", "aura_filters"):
@@ -329,7 +400,7 @@ def discover(
             item = dict(
                 id=key, title=title, writable=False, reason=entry.get("reason", "Inspection only.")
             )
-        if region:
+        if region and region != "icon":
             if component in ("icon", "condition", "subregion") or (
                 component == "display" and key != region
             ):

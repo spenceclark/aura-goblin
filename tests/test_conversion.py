@@ -10,7 +10,7 @@ from aura_goblin.codec import decode, encode
 from aura_goblin.conversion import assess, convert
 from aura_goblin.custom_code import findings
 from aura_goblin.document import inspect
-from aura_goblin.paladin import seal_tracker
+from aura_goblin.recipes import group_preset
 from aura_goblin.serialization import AuraError
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
@@ -85,7 +85,7 @@ def test_conversion_rejects_stale_or_invalid_choices():
 
 
 def test_foreverauras_group_keeps_code_free_displays_and_copies():
-    data = decode(seal_tracker())
+    data = decode(group_preset("paladin"))
     judgement = {**data["c"][2], "customText": "function() return '' end"}
     doc = inspect(encode({**data, "c": {1: data["c"][1], 2: judgement}}))
     conversion = assess(doc)
@@ -190,6 +190,6 @@ def test_a06_one_group_keeps_rebuilds_and_omits():
     rebuilt = data["c"][2]
     assert rebuilt["triggers"][1]["trigger"]["type"] == "secretAura"
     assert rebuilt["xOffset"] == 60 and rebuilt["id"].endswith(" (copy)")
-    assert data["c"][1]["triggers"] == decode(seal_tracker())["c"][1]["triggers"]
+    assert data["c"][1]["triggers"] == decode(group_preset("paladin"))["c"][1]["triggers"]
     kept_as_is = convert(doc, approve(conversion, node_4="keep"), conversion.review_id)
     assert decode(kept_as_is.paste)["c"][2]["triggers"][1]["trigger"]["type"] == "aura2"
