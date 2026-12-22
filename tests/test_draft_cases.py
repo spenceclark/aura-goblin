@@ -68,7 +68,7 @@ def test_flagged_followup_publishes_one_hosted_draft(suite, monkeypatch):
             yield SimpleNamespace(**(vars(root) | {"id": uuid4(), "feedback_stats": {}}))
             yield root
         else:
-            assert kwargs["trace_id"] == str(run) and kwargs["run_type"] == "llm"
+            assert kwargs["trace_id"] == str(run) and kwargs["run_type"] == "LLM"
             for i, prompt in ((2, dict(request="wrong-answer")), (1, text)):
                 yield SimpleNamespace(
                     start_time=i,

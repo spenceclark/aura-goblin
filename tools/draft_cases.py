@@ -299,7 +299,7 @@ async def _collect(client, project_id, dataset_id, existing, limit, run_id, publ
                     project_ids=[project_id],
                     min_start_time=since,
                     trace_id=str(root.id),
-                    run_type="llm",
+                    run_type="LLM",
                     selects=["INPUTS", "START_TIME"],
                 )
             ]
