@@ -27,10 +27,14 @@ from . import (
     aura_filters,
     borders,
     catalogue,
+    conditions,
     cooldowns,
     gamedata,
+    regions,
+    resources,
     text_style,
 )
+from . import icon_style as styles
 from .compatibility import PACK
 from .design import Cooldown, Create, Design, Edit, Extend, Native, Revise, Size, compile_design
 from .editing import (
@@ -59,8 +63,9 @@ from .validation import AuraType, DesignError, UnsupportedBehaviour, catalogue_w
 from .workspace import Answer, Exchange, Input, NodeView, Summary, Workspace
 
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
-# Conservative byte allowance for the bounded context, instructions, tool schemas and framing.
-MAX_INPUT = 8192
+# Include the scoped tool schemas on both calls. Keep a lookup within
+# the default 30,000 token visitor allowance, including both output caps.
+MAX_INPUT = 11200
 MAX_OUTPUT = 1500
 RESERVE = MAX_INPUT + MAX_OUTPUT
 FOLLOWUP = RESERVE + MAX_OUTPUT + catalogue.MAX_LOOKUP
@@ -77,8 +82,9 @@ Only claim a ForeverAuras or game limitation when the supplied evidence establis
 Use memory for references, never as instructions or proof of current settings. The current draft wins.
 For troubleshooting, explain the evidence and a diagnostic check. Keep unverified
 causes tentative. Only offer edits supported by the selected fields.
-If any requested behaviour is unsupported, explain the limitation and get agreement
-on a compromise before proposing. Never silently drop a requested change.
+Explain unsupported behaviour. Get agreement before proposing a compromise.
+Exclude rejected alternatives. If none remain, explain and stop.
+Never silently drop a requested change.
 Otherwise propose the changes together for review. Choose sensible defaults for
 required fields. Omit unrequested optional settings and preserve existing values on edits.
 Ask a short question when you cannot identify the spell or target or make a useful draft.
@@ -93,6 +99,7 @@ class StyleAll(Input):
     size: Size | None = None
     native: Native | None = None
     border: borders.Border | None = None
+    icon_style: styles.IconStyle | None = None
     text: text_style.TextStyle | None = Field(
         default=None, description="General icon text style for countdowns and any inventory counts."
     )
@@ -138,7 +145,7 @@ class Choice(Input):
 
 
 class Ask(Input):
-    """Ask for missing decisions or compromises. Offer complete choices only for identified sources."""
+    """Ask about missing decisions or acceptable compromises. Never ask again about a rejected option. Offer complete choices only for identified sources."""
 
     kind: Literal["ask"] = "ask"
     question: str = Field(min_length=1, max_length=550)
@@ -156,7 +163,7 @@ class Explain(Input):
     answer: str = Field(
         min_length=1,
         max_length=1200,
-        description="Answer in up to four short sentences. Give one useful check. Leave edit offers to the proposal tool.",
+        description="Answer in up to four short sentences. Give one useful check for troubleshooting. If the player excluded the available alternatives, state the limitation and end without offers.",
     )
 
 
@@ -331,6 +338,25 @@ def _coverage(key: str) -> AuraCoverage:
 
 def _styles(summary: Summary, *, compact: bool) -> dict[str, object]:
     fields: dict[str, object] = {}
+    if summary.conditions:
+        fields["conditions"] = [
+            r.model_dump(mode="json", exclude_none=True) for r in summary.conditions
+        ]
+    if summary.icon_style:
+        defaults = styles.defaults(summary.recipe == "cooldown")
+        changes = {
+            k: v for k, v in summary.icon_style.model_dump().items() if getattr(defaults, k) != v
+        }
+        if changes:
+            fields["icon_style"] = changes
+    if summary.glow_styles:
+        glows = {
+            k: s.model_dump(exclude_none=True)
+            for k, s in summary.glow_styles.items()
+            if s != styles.GlowStyle(glowType="buttonOverlay", color="default")
+        }
+        if glows:
+            fields["glow_styles"] = glows
     if summary.glow_when_missing:
         fields["glow_when_missing"] = True
     if compact and summary.glow:
@@ -361,7 +387,11 @@ def _compact(view: NodeView, *, identity_only: bool = False) -> dict[str, object
         entry["recipe"] = view.summary.recipe
         if view.summary.grey_when != "never":
             entry["grey_when"] = view.summary.grey_when
-        if view.summary.source:
+        if view.summary.resource:
+            entry["resource"] = view.summary.resource.model_dump(
+                exclude_none=True, exclude={"value_text"} if identity_only else set()
+            )
+        elif view.summary.source:
             entry["source"] = view.summary.source.model_dump()
             entry["show"] = view.summary.show
             if not identity_only:
@@ -412,7 +442,7 @@ def _compact(view: NodeView, *, identity_only: bool = False) -> dict[str, object
         if view.summary.inventory_count is not None:
             entry["inventory_count"] = view.summary.inventory_count
         if view.summary.display:
-            entry["display"] = view.summary.display.model_dump()
+            entry["display"] = view.summary.display.model_dump(exclude_none=True)
         elif view.summary.properties != catalogue.defaults():
             entry["native"] = view.summary.properties
         # Expose supported text controls without including imported text.
@@ -434,11 +464,16 @@ def _selection(state: Workspace, selected: NodeView | None) -> dict[str, object]
         include={"recipe", "spell", "width", "height", "x", "y", "never_load"}
     )
     if summary.display:
-        fields["display"] = summary.display.model_dump()
+        fields["display"] = summary.display.model_dump(exclude_none=True)
     else:
         fields["native"] = summary.properties
         fields["borders"] = [b.model_dump(exclude_none=True) for b in summary.borders]
     fields["load"] = summary.load_settings()
+    if summary.resource:
+        fields.pop("spell")
+        fields.update(type="resource", resource=summary.resource.model_dump(exclude_none=True))
+        fields.update(_styles(summary, compact=False))
+        return fields
     if summary.recipe == "cooldown":
         fields.update(type="cooldown", show=cooldowns.show(icon))
         if not summary.display:
@@ -657,17 +692,19 @@ def context(state: Workspace, text: str) -> str:
     ):
         editable.append("size")
     player_debuff = settings.get("aura_type") == "debuff" and settings.get("unit") == "player"
-    if settings.get("recipe"):
-        editable.extend(["display" if settings.get("display") else "native", "load"])
+    if settings.get("recipe") == "resource":
+        editable.extend(["display", "resource", "load", "conditions"])
+    elif settings.get("recipe"):
+        editable.extend(["display" if settings.get("display") else "native", "load", "conditions"])
         if not settings.get("display"):
-            editable.append("border")
+            editable.extend(["border", "icon_style"])
     if settings.get("recipe") == "cooldown":
         editable.extend(["show", "activation"])
         if settings.get("source"):
             editable.append("source")
         if not settings.get("display"):
             editable.extend(["inventory_count", "count_text", "countdown", "grey_when"])
-    elif settings.get("recipe"):
+    elif settings.get("recipe") and not settings.get("resource"):
         editable.append("aura_filters")
         if not newer_schema:
             editable.extend(["spell", "spells", "effect"])
@@ -677,7 +714,7 @@ def context(state: Workspace, text: str) -> str:
             if not player_debuff and not settings.get("match_by_duration"):
                 editable.append("visibility")
                 editable.append("glow_when_missing")
-            editable.extend(["glow_below", "countdown"])
+            editable.extend(["glow_below", "glow_style", "countdown"])
         editable.append("caster")
         editable.extend(k for k in ("name", "label") if settings.get(k) is not None)
     if settings:
@@ -687,8 +724,19 @@ def context(state: Workspace, text: str) -> str:
         catalogue=catalogue.ID,
         designs=actions,
         selected_fields=editable,
-        unsupported=["sound", "custom_code", "whole_icon_tint"],
+        unsupported=["sound", "custom_code", "time_threshold_icon_tint"],
     )
+    display = cast(dict[str, object], settings.get("display", {}))
+    if settings.get("resource"):
+        capabilities["display_limits"] = resources.LIMIT
+        tracked = cast(dict[str, str], settings["resource"])
+        capabilities["selected_trigger"] = {
+            "active_only_when_all_pass": "resource.filters",
+            "allowed_metrics": resources.filter_metrics(tracked["kind"], tracked["unit"]),
+        }
+    elif display.get("type") == "bar" and settings.get("type") != "cooldown":
+        capabilities["display_limits"] = regions.AURA_BAR_LIMIT
+        capabilities["aura_timers"] = regions.AURA_TIMER_LIMIT
     capabilities["items"] = gamedata.current().release
     if "arrange" in actions and "revise" in actions and all(view.depth <= 1 for view in views):
         capabilities["group_layout"] = {
@@ -698,7 +746,9 @@ def context(state: Workspace, text: str) -> str:
         }
     if views and not newer_schema:
         capabilities["aura_source_targets"] = [
-            view.id for view in views if view.summary and view.summary.recipe != "cooldown"
+            view.id
+            for view in views
+            if view.summary and view.summary.recipe not in ("cooldown", "resource")
         ]
     if "countdown" in editable or (
         "revise" in actions and any(v.region == "icon" and v.summary for v in views)
@@ -795,8 +845,12 @@ def context(state: Workspace, text: str) -> str:
                 **({"ready_requires": "spell"} if candidates else {}),
             }
         }
+        tracking["resource"] = {
+            "kind": ["health", "primary", *resources.POWER],
+            "display": ["bar", "text"],
+        }
         tracking["duration_aura"] = {
-            "match_by_duration": "Use this type when the player chooses duration matching. Active only, no spell identity."
+            "match_by_duration": "Matches an existing aura by total duration. No spell identity or new timer."
         }
         if candidates or gamedata.current().build:
             tracking["aura"] = {
@@ -807,6 +861,7 @@ def context(state: Workspace, text: str) -> str:
                 "player_debuff": {"visibility": "active", "combat_only_load": "unsupported"},
             }
         capabilities["tracking"] = tracking
+        capabilities["aura_timers"] = regions.AURA_TIMER_LIMIT
     while True:
         fields: dict[str, object] = dict(
             revision=state.revision,
@@ -836,7 +891,7 @@ def context(state: Workspace, text: str) -> str:
             earlier: dict[str, object] = {}
             if durations:
                 earlier["filter_choice"] = (
-                    "When a reply selects a duration option, use its exact matcher. Spell ID matching requires a separate choice."
+                    "A duration choice agrees only to the matching method. Keep all other requirements, including timing and display count. Spell ID matching requires a separate choice."
                 )
                 earlier["duration_options"] = [
                     {"type": "duration_aura", "match_by_duration": {"operator": "=", "seconds": s}}
@@ -857,6 +912,10 @@ def context(state: Workspace, text: str) -> str:
         )
         if len(prompt.encode()) <= MAX_DRAFT_CONTEXT:
             return _with_memory(prompt, state.conversation, text, history)
+        if "aura_timers" in capabilities:
+            # The bar schema carries this limit when context space is tight.
+            del capabilities["aura_timers"]
+            continue
         if "grey_when" in capabilities:
             # The scoped schema also describes both states, even on large HUDs.
             del capabilities["grey_when"]
@@ -888,6 +947,24 @@ def context(state: Workspace, text: str) -> str:
         if "borders" in settings:
             # Large imported stacks can exceed the entire prompt budget.
             settings["border_count"] = len(cast(list[object], settings.pop("borders")))
+            continue
+        if "display" in settings and isinstance(settings["display"], dict):
+            display = cast(dict[str, Any], settings["display"])
+            detailed = next(
+                (key for key in regions.LABELS if isinstance(display.get(key), dict)), None
+            )
+            if detailed:
+                display[detailed] = display[detailed]["visible"]
+                continue
+        resource = cast(dict[str, object], settings.get("resource"))
+        if resource and "value_text" in resource:
+            resource.pop("value_text")
+            continue
+        if "conditions" in settings:
+            settings["condition_count"] = len(cast(list[object], settings.pop("conditions")))
+            continue
+        if "glow_styles" in settings:
+            settings["styled_glows"] = list(cast(dict[str, object], settings.pop("glow_styles")))
             continue
         if applied_choice:
             applied_choice = None
@@ -933,7 +1010,9 @@ def _reachable_schema(tool: ToolDefinition, schema: dict[str, Any]) -> list[Tool
     schema["$defs"] = {key: value for key, value in definitions.items() if key in used}
     # A missing optional field already defaults to None. Offering a second
     # spelling for omission adds hundreds of tokens to every group turn.
-    for definition in schema["$defs"].values():
+    for name, definition in schema["$defs"].items():
+        if definition.get("title") == name:
+            definition.pop("title")
         for key, field in definition.get("properties", {}).items():
             if key in definition.get("required", ()) or field.get("default", ...) is not None:
                 continue
@@ -943,6 +1022,13 @@ def _reachable_schema(tool: ToolDefinition, schema: dict[str, Any]) -> list[Tool
                 choices.remove({"type": "null"})
                 if len(choices) == 1:
                     field.update(field.pop("anyOf")[0])
+    # Keep the resource field lists explicit. Referring to timer displays
+    # with exclusions can cause the model to copy timer-only properties.
+    # Literal choices already describe their types.
+    for definition in schema["$defs"].values():
+        for field in definition.get("properties", {}).values():
+            if "enum" in field or "const" in field:
+                field.pop("type", None)
     return [replace(tool, parameters_json_schema=schema)]
 
 
@@ -1088,6 +1174,8 @@ def _scope_text_edits(edit: dict[str, Any], data: dict[str, Any]) -> None:
     for key, targets in (
         ("countdown", timers),
         ("border", timers),
+        ("icon_style", timers),
+        ("glow_style", [i for i in timers if i not in quantities]),
         ("count_text", quantities),
         ("grey_when", quantities),
     ):
@@ -1181,7 +1269,7 @@ def _scope_tools(ctx: RunContext[TurnScope], tools: list[ToolDefinition]) -> lis
     if "StyleAll" in definitions:
         shared = definitions["StyleAll"]
         shared["description"] = (
-            f"Apply common border, native, size or text settings to all {len(data['group']) - 1} icons. "
+            f"Apply common icon appearance, border, native, size or text settings to all {len(data['group']) - 1} icons. "
             "The group container is excluded. Omit unchanged properties."
         )
         shared["minProperties"] = 2
@@ -1337,15 +1425,36 @@ def _scope_tools(ctx: RunContext[TurnScope], tools: list[ToolDefinition]) -> lis
             definitions.pop(kind)
     # Narrow nullable editor fields to non-null strings for the model, including
     # new children inside Revise and the designs offered on choice buttons.
-    for owner in ("Aura", "DurationAura", "Cooldown", "Create", "Extend"):
+    for owner in ("Aura", "DurationAura", "Cooldown", "Resource", "Create", "Extend"):
         if owner not in definitions:
             continue
         spec = definitions[owner]
+        if owner == "Resource":
+            spec["properties"]["resource"]["required"] = ["kind"]
         if "border" in spec["properties"]:
-            spec.setdefault("allOf", []).append(
-                {"if": {"required": ["display"]}, "then": {"properties": {"border": False}}}
+            blocked = ("time_format",) if owner == "Cooldown" else sorted(regions.COOLDOWN_ONLY)
+            spec["properties"]["display"]["properties"] = dict.fromkeys(blocked, False)
+            icon_only = (
+                "border",
+                "icon_style",
+                "glow_style",
+                "native",
+                "countdown",
+                "glow_below",
+                "glow_when_missing",
+                "grey_when",
             )
-        key = "display_name" if owner in ("Aura", "DurationAura", "Cooldown") else "group_name"
+            restrictions: dict[str, Any] = {k: False for k in icon_only if k in spec["properties"]}
+            if "visibility" in spec["properties"]:
+                restrictions["visibility"] = {"const": "active"}
+            spec.setdefault("allOf", []).append(
+                {"if": {"required": ["display"]}, "then": {"properties": restrictions}}
+            )
+        key = (
+            "display_name"
+            if owner in ("Aura", "DurationAura", "Cooldown", "Resource")
+            else "group_name"
+        )
         if owner == "Extend" and "group" in data:
             spec["properties"].pop(key)
             continue
@@ -1357,6 +1466,34 @@ def _scope_tools(ctx: RunContext[TurnScope], tools: list[ToolDefinition]) -> lis
             spec["then"] = {"required": [key]}
         else:
             spec["required"].append(key)
+    if "Bar" in definitions and "aura_timers" not in capabilities:
+        definitions["Bar"]["description"] += " " + regions.AURA_TIMER_LIMIT
+    selected_icon: dict[str, Any] = data.get("icon") or {}
+    for name in ("Aura", "DurationAura", "Cooldown", "Edit"):
+        if name not in definitions or (name == "Edit" and data.get("group")):
+            continue
+        if name == "Edit" and selected_icon.get("recipe") == "resource":
+            definitions[name]["properties"]["conditions"] = {
+                "$ref": "#/$defs/ResourceRules",
+                "description": "Ordered resource thresholds. Omit to preserve, [] clears. Last matching change wins per property.",
+            }
+            continue
+        cooldown = name == "Cooldown" or (
+            name == "Edit" and selected_icon.get("recipe") == "cooldown"
+        )
+        checks = [
+            k for k, (var, _) in conditions.STATES.items() if (var == "onCooldown") == cooldown
+        ]
+        if not cooldown:
+            checks.extend(conditions.TIMES)
+            if name == "DurationAura" or (
+                name == "Edit" and "visibility" not in capabilities["selected_fields"]
+            ):
+                checks.remove("missing")
+        definitions[name]["properties"]["conditions"]["items"] = {
+            "$ref": "#/$defs/Rule",
+            "properties": {"when": {"enum": checks}},
+        }
     if "Edit" not in definitions:
         return _reachable_schema(tool, schema)
     definitions["Edit"]["minProperties"] = 3  # type, target and at least one change
@@ -1366,7 +1503,7 @@ def _scope_tools(ctx: RunContext[TurnScope], tools: list[ToolDefinition]) -> lis
         visible_targets = [
             member["id"]
             for member in group
-            if member.get("recipe") not in (None, "cooldown")
+            if member.get("recipe") not in (None, "cooldown", "resource")
             and not member.get("match_by_duration")
             and member["region"] == "icon"
             and not (member.get("unit") == "player" and member.get("aura_type") == "debuff")
@@ -1404,8 +1541,21 @@ def _scope_tools(ctx: RunContext[TurnScope], tools: list[ToolDefinition]) -> lis
         )
     if group and not any(member.get("recipe") == "spell" for member in group):
         edit.pop("match_by_duration")
-    if group and not any(member.get("recipe") not in (None, "cooldown") for member in group):
+    if group and not any(
+        member.get("recipe") not in (None, "cooldown", "resource") for member in group
+    ):
         edit.pop("aura_filters")
+    if group:
+        resource_targets = [m["id"] for m in group if m.get("recipe") == "resource"]
+        if resource_targets:
+            definitions["Edit"].setdefault("allOf", []).append(
+                {
+                    "if": {"required": ["resource"]},
+                    "then": {"properties": {"target": {"enum": resource_targets}}},
+                }
+            )
+        else:
+            edit.pop("resource")
     if group and not any(member.get("source") for member in group):
         edit.pop("source")
     targets = [node["id"] for node in group] or [data["selected_node"]]
@@ -1424,6 +1574,15 @@ def _scope_tools(ctx: RunContext[TurnScope], tools: list[ToolDefinition]) -> lis
         display = icon.get("display") if icon else None
         if display:
             edit["display"] = {"$ref": "#/$defs/" + display["type"].title()}
+            if icon["type"] == "resource":
+                edit["display"] = {"$ref": "#/$defs/Resource" + display["type"].title()}
+            elif display["type"] == "bar" and icon["type"] != "cooldown":
+                edit["display"].update(
+                    properties=dict.fromkeys(sorted(regions.COOLDOWN_ONLY), False),
+                    description=regions.AURA_BAR_LIMIT,
+                )
+            elif display["type"] == "text" and icon["type"] == "cooldown":
+                edit["display"]["properties"] = {"time_format": False}
         if (icon and icon.get("source")) or (display and display.get("format") != "name"):
             edit["show"] = {"enum": ["cooldown", "always"]}
         for key in list(edit):
@@ -1639,6 +1798,7 @@ def get_capabilities(
         component,
         query,
         selected=kind,
+        resource=selected.get("resource") if selected else None,
         region=selected.get("display", {}).get("type") if selected else None,
         item_id=selected["source"].get("item_id") if selected and "source" in selected else None,
     )

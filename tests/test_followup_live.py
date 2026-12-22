@@ -194,8 +194,11 @@ def run_case(pytestconfig, monkeypatch, tmp_path):
     if live and agent.live is None:
         pytest.fail("Configure DeepSeek for live qualification")
     monkeypatch.setattr(ai, "configured", lambda: agent)
-    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.025")
-    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", "25000")
+    # Allow the scripted prefix and one complete turn, including lookup or repair.
+    allowance = ai.RESERVE + ai.FOLLOWUP + 500
+    ceiling = allowance * ai.PRICE_PER_MILLION
+    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", str(Decimal(ceiling) / 1_000_000))
+    monkeypatch.setenv("AURAGOBLIN_DAILY_TOKENS", str(allowance))
     path = tmp_path / "scenario.db"
     with TestClient(create_app(path)) as client:
 
@@ -225,7 +228,7 @@ def run_case(pytestconfig, monkeypatch, tmp_path):
         yield agent, run
     with closing(sqlite3.connect(path)) as db:
         spent, settled = db.execute("SELECT sum(micros), min(settled) FROM charges").fetchone()
-        assert settled == 1 and spent <= 25000
+        assert settled == 1 and spent <= ceiling
 
 
 @pytest.mark.parametrize(

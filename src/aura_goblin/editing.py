@@ -14,8 +14,12 @@ from . import (
     cooldowns,
     duration,
     gamedata,
+    icon_style,
+    layouts,
+    resources,
     text_style,
 )
+from . import conditions as ruleset
 from . import regions as presentation
 from .candidate import aura_frame, expiry_icon
 from .codec import encode
@@ -193,6 +197,12 @@ class _Tracking(_Operation):
 
     @model_validator(mode="after")
     def _one_source(self) -> Self:
+        if isinstance(self, AddAura) and self.kind == "resource":
+            if not self.resource or not self.resource.kind or not self.display or self.spell:
+                raise ValueError("Choose one resource and a bar or text display.")
+            return self
+        if isinstance(self, AddAura) and self.resource:
+            raise ValueError("Resource settings need a resource display.")
         if isinstance(self, AddAura) and self.kind == "aura":
             _validate_match(self)
             return self
@@ -201,6 +211,19 @@ class _Tracking(_Operation):
         if self.display and self.inventory_count:
             raise ValueError("Inventory count overlays require icons.")
         return self
+
+
+class TrackResource(_Operation):
+    op: Literal["track_resource"]
+    display_name: DisplayName | None = None
+    player_named: bool = False
+    display: presentation.Display
+    resource: resources.ResourceSettings
+
+
+class SetResource(_Operation):
+    op: Literal["set_resource"]
+    resource: resources.ResourceSettings
 
 
 class TrackCooldown(_Tracking):
@@ -287,6 +310,21 @@ class SetProperties(_Operation):
         return hash((self.op, self.target, frozenset(self.properties.items())))
 
 
+class SetIconStyle(_Operation):
+    op: Literal["set_icon_style"]
+    style: icon_style.IconStyle
+
+
+class SetGlowStyle(_Operation):
+    op: Literal["set_glow_style"]
+    style: icon_style.GlowStyle
+
+
+class SetConditions(_Operation):
+    op: Literal["set_conditions"]
+    conditions: ruleset.Rules
+
+
 class SetBorder(_Operation):
     op: Literal["set_border"]
     border: borders.Border
@@ -312,7 +350,10 @@ MemberEdit = Annotated[
     | Visibility
     | WarningColor
     | SetProperties
+    | SetConditions
     | SetBorder
+    | SetIconStyle
+    | SetGlowStyle
     | SetLoad
     | SetAuraFilters,
     Field(discriminator="op"),
@@ -326,7 +367,8 @@ class AddAura(_Tracking):
     group_name: DisplayName | None = None
     aura_type: AuraType | None = None
     match_by_duration: duration.TotalDuration | None = None
-    kind: Literal["aura", "cooldown"] = "aura"
+    kind: Literal["aura", "cooldown", "resource"] = "aura"
+    resource: resources.ResourceSettings | None = None
     spells: Families | None = None
     effect: Effect | None = None
     unit: Literal["player", "target"] = "player"
@@ -389,6 +431,8 @@ type Operation = Annotated[
     | SetDuration
     | SetAuraFilters
     | TrackCooldown
+    | TrackResource
+    | SetResource
     | CooldownShow
     | SetCooldownGrey
     | SetItemSource
@@ -396,7 +440,10 @@ type Operation = Annotated[
     | SetInventoryCount
     | SetDisplay
     | SetProperties
+    | SetConditions
     | SetBorder
+    | SetIconStyle
+    | SetGlowStyle
     | SetLoad
     | AddAura
     | Arrange
@@ -565,6 +612,9 @@ def _matches(actual: Table, expected: Table, section: str) -> bool:
 def _matches_display(icon: Table, expected: Table) -> bool:
     """Compare known fields without rewriting the imported schema or extension data."""
     region = str(icon["regionType"])
+    if region == "icon":
+        icon_style.read(icon)
+        expected = {**expected, **{k: icon[k] for k in icon_style.ROOT_KEYS if k in icon}}
     schema = icon.get("internalVersion")
     if type(schema) is int and schema > PACK.schema_version:
         # Only the display root is extensible. Trigger/condition/subregion layouts
@@ -646,6 +696,8 @@ def text_indices(regions: Table, kind: Literal["name", "label"]) -> list[int]:
 
 def text_shown(icon: Table, kind: Literal["name", "label"]) -> bool | None:
     """Whether the icon shows that kind of text; None when it has none."""
+    if icon.get("regionType") != "icon":
+        return None
     regions = as_table(icon.get("subRegions"))
     found = text_indices(regions, kind)
     if not found:
@@ -682,7 +734,7 @@ def _aura_effects(icon: Table) -> tuple[int | float | None, int | float | None, 
     regions = as_table(icon["subRegions"])
     glows = _glow_indices(regions)
     timer = _timer_index(regions)
-    conditions = as_table(icon["conditions"])
+    conditions = as_table(ruleset.split(icon)[0]["conditions"])
     late = red = None
     grey = missing = False
     for i in range(1, len(conditions) + 1):
@@ -928,6 +980,23 @@ def trigger_kind(icon: Table) -> DisplayKind:
             raise AuraError("Invalid parent link.")
         return trigger_kind({key: value for key, value in icon.items() if key != "parent"})
     _check_place(icon)
+    icon, _ = ruleset.split(icon)
+    if resources.is_resource(icon):
+        display = presentation.display_of(icon)
+        if not display or as_table(icon.get("conditions")):
+            raise UnsupportedBehaviour(resources.LIMIT)
+        source = resources.read(icon)
+        expected_resource: MutableTable = layouts.icon(resources.label(source), None)
+        expected_resource["triggers"] = resources.triggers(source)
+        for key in ("id", "uid", "width", "height", "xOffset", "yOffset"):
+            expected_resource[key] = icon[key]
+        expected_resource["load"] = {
+            **class_load.expected(as_table(icon["load"])),
+            **_player_flags(icon),
+        }
+        if not _matches_display(icon, presentation.template(expected_resource, display, icon)):
+            raise AuraError("Only recognised health and power layouts are editable.")
+        return "resource"
     appearance = presentation.display_of(icon)
     properties = _stored_properties(icon) if appearance is None else {}
     border_layers = borders.styles(icon)
@@ -958,7 +1027,7 @@ def trigger_kind(icon: Table) -> DisplayKind:
     if len(regions) > 6 + len(border_layers) or len(conditions) > 4:
         raise AuraError("Additional elements or conditions require review.")
     glows = _glow_indices(regions)
-    timer = _timer_index(regions)
+    timer = _timer_index(regions) if not appearance else None
     effects(icon)
     never_load(icon)
     unsupported = "Only tested buff and debuff layouts are editable. Custom or unknown settings require review."
@@ -986,7 +1055,11 @@ def trigger_kind(icon: Table) -> DisplayKind:
             parts.append(custom)
         else:
             parts[1] = custom
-    overlays = {**borders.indexed(regions), **{index: _GLOW_ELEMENT for index in glows}}
+    overlays = borders.indexed(regions)
+    for index in glows:
+        layer = as_table(regions[index])
+        icon_style.read_glow(layer)
+        overlays[index] = layer
     for index in sorted(overlays):
         parts.insert(index - 1, overlays[index])
     expected: MutableTable = {**template, **properties}
@@ -1018,7 +1091,7 @@ def trigger_kind(icon: Table) -> DisplayKind:
     expected["conditions"] = conditions
     expected["load"] = {**class_load.expected(as_table(icon["load"])), **_player_flags(icon)}
     if appearance:
-        expected = presentation.build(expected, appearance, keep_size=True)
+        expected = presentation.template(expected, appearance, icon)
     else:
         # Name and label texts may be shown or hidden (set_texts); nothing else about them.
         for i, part in enumerate(parts, 1):
@@ -1064,7 +1137,7 @@ def _cooldown_kind(
                 raise UnsupportedBehaviour(
                     "A ready spell has no remaining timer. Choose name text or track the cooldown."
                 )
-            expected = presentation.build(expected, appearance, keep_size=True)
+            expected = presentation.template(expected, appearance, icon)
         else:
             if cooldowns.show(icon) == "always":
                 expected["conditions"] = cooldowns.grey_conditions(cooldowns.grey_when(icon))
@@ -1112,9 +1185,64 @@ def text_layers(icon: Table) -> dict[str, text_style.TextStyle]:
     return layers
 
 
+def glow_indices(icon: Table) -> dict[str, int]:
+    if icon.get("regionType") != "icon" or cooldowns.is_cooldown(icon):
+        return {}
+    parts = as_table(icon["subRegions"])
+    indices = _glow_indices(parts)
+    late, _, missing = _aura_effects(icon)
+    active: dict[str, int] = {}
+    if late and visibility(icon) != "missing":
+        active["expiry"] = indices[0]
+    if missing:
+        active["missing"] = indices[-1]
+    return active
+
+
+def glow_styles(icon: Table) -> dict[str, icon_style.GlowStyle]:
+    return {
+        name: icon_style.read_glow(as_table(as_table(icon["subRegions"])[index]))
+        for name, index in glow_indices(icon).items()
+    }
+
+
+def _style(icon: MutableTable, op: SetIconStyle | SetGlowStyle) -> None:
+    if isinstance(op, SetIconStyle):
+        icon_style.patch(icon, op.style)
+        return
+    targets = glow_indices(icon)
+    target = op.style.target
+    if (
+        not targets
+        or (target in ("expiry", "missing") and target not in targets)
+        or (target == "both" and len(targets) != 2)
+    ):
+        raise UnsupportedBehaviour(
+            "Enable the requested expiry or missing glow on an aura icon before styling it."
+        )
+    if len(targets) > 1 and not target:
+        raise UnsupportedBehaviour("Choose the expiry glow, the missing glow or both.")
+    layers = dict(as_table(icon["subRegions"]))
+    for name, index in targets.items():
+        if target in (None, "both", name):
+            layers[index] = icon_style.patch_glow(as_table(layers[index]), op.style)
+    icon["subRegions"] = layers
+
+
+def describe_style(icon: Table, before: Table | None = None) -> list[str]:
+    if icon.get("regionType") != "icon":
+        return []
+    changes = icon_style.describe(icon, before, cooldowns.is_cooldown(icon))
+    prior = glow_styles(before) if before else {}
+    for name, style in glow_styles(icon).items():
+        if message := icon_style.describe_glow(name, style, prior.get(name)):
+            changes.append(message)
+    return changes
+
+
 def describe_layers(icon: Table, before: Table | None = None) -> list[str]:
     previous = text_layers(before) if before else {}
-    changes = borders.describe(icon, before)
+    changes = borders.describe(icon, before) + describe_style(icon, before)
     for name, style in text_layers(icon).items():
         delta = text_style.differences(style, previous.get(name, TEXT_DEFAULTS[name]))
         if name == "countdown":
@@ -1136,6 +1264,8 @@ def describe_layers(icon: Table, before: Table | None = None) -> list[str]:
 
 
 def timer_label(icon: Table) -> str:
+    if icon.get("regionType") != "icon":
+        return "Off"
     size = timer_size(icon)
     if size:
         return f"{size} px"
@@ -1223,7 +1353,9 @@ def _property_changes(old: Table, new: Table) -> list[str]:
         if prior == appearance:
             return []
         return [
-            presentation.describe_display(appearance).strip()
+            presentation.describe_display(
+                appearance, prior, resource=resources.is_resource(new)
+            ).strip()
             if appearance
             else "Changed to an icon."
         ]
@@ -1298,6 +1430,26 @@ def _compare_cooldowns(old: Table, new: Table) -> tuple[str, ...]:
 
 
 def compare_icons(old: Table, new: Table) -> tuple[str, ...]:
+    changes = _compare_base(old, new)
+    previous = ruleset.split(old)[1]
+    current = ruleset.split(new)[1]
+    if previous == current:
+        return changes
+    return (*changes, *(ruleset.describe(current) or ["Cleared conditional effects."]))
+
+
+def _compare_base(old: Table, new: Table) -> tuple[str, ...]:
+    if resources.is_resource(new):
+        current_resource = resources.read(new)
+        previous_resource = resources.read(old) if resources.is_resource(old) else None
+        details = (
+            [resources.describe(current_resource, previous_resource)]
+            if current_resource != previous_resource
+            else []
+        )
+        return tuple(details + _place_changes(old, new))
+    if resources.is_resource(old):
+        return (f"Removed {resources.label(resources.read(old))}.", *_place_changes(old, new))
     if cooldowns.is_cooldown(new):
         return _compare_cooldowns(old, new)
     if cooldowns.is_cooldown(old):
@@ -1306,7 +1458,12 @@ def compare_icons(old: Table, new: Table) -> tuple[str, ...]:
             removed += ("Removed the inventory count.",)
         if filters := aura_filters.read(trigger_of(new)):
             removed += (f"Aura filters now {filters.describe()}.",)
-        return (f"Now tracks {_tracked(new)}.", *removed, *_place_changes(old, new))
+        return (
+            f"Now tracks {_tracked(new)}.",
+            *removed,
+            *describe_style(new, old),
+            *_place_changes(old, new),
+        )
     changes: list[str] = []
     current = aura_filters.read(trigger_of(new))
     if current != aura_filters.read(trigger_of(old)):
@@ -1423,11 +1580,65 @@ def _set_aura_source(trigger: MutableTable, op: SetAuraSource) -> None:
             trigger.pop(key, None)
 
 
+def resource_display(
+    settings: resources.ResourceSettings, display: presentation.Display
+) -> MutableTable:
+    native = resources.triggers(settings)
+    source = layouts.icon(resources.label(settings), None)
+    source.update(uid=layouts.fresh_uid(), triggers=native)
+    row = presentation.build(source, display)
+    resources.bind(row, settings)
+    return row
+
+
+def _edit_resource(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
+    row = dict(source)
+    for op in operations:
+        if isinstance(op, SetResource):
+            row = resources.patch(row, op.resource)
+        elif isinstance(op, Resize):
+            row["width"], row["height"] = op.width, op.height
+            if row["regionType"] == "text":
+                row["fixedWidth"] = op.width
+        elif isinstance(op, Offset):
+            row["xOffset"], row["yOffset"] = op.x, op.y
+        elif isinstance(op, SetLoad):
+            row["load"] = _edited_load(row, op)
+        elif isinstance(op, SetDisplay):
+            row.update(presentation.patch(row, op.display))
+        else:
+            raise UnsupportedBehaviour(resources.LIMIT)
+    return row
+
+
 def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
     """Apply operations to a validated icon table. Targets are resolved by the caller."""
     icon = dict(source)
     if len({op.op for op in operations}) != len(operations):
         raise AuraError("Specify each edit only once per turn.")
+    replacement = next((op for op in operations if isinstance(op, TrackResource)), None)
+    if replacement:
+        row = resource_display(replacement.resource, replacement.display)
+        for field in ("uid", "xOffset", "yOffset"):
+            row[field] = source[field]
+        row["load"] = _with_load(row, source)
+        return edit_icon(row, tuple(op for op in operations if op is not replacement))
+    base, existing = ruleset.split(source)
+    update = next((op for op in operations if isinstance(op, SetConditions)), None)
+    if update or existing:
+        other = tuple(op for op in operations if op is not update)
+        changed = edit_icon(base, other) if other else base
+        return ruleset.apply(changed, update.conditions if update else existing)
+    if resources.is_resource(source):
+        return _edit_resource(source, operations)
+    if any(isinstance(op, SetResource) for op in operations):
+        raise DesignError("Select an existing health or power display to change its resource.")
+    style = next((op for op in operations if isinstance(op, SetIconStyle | SetGlowStyle)), None)
+    if style:
+        other = tuple(op for op in operations if op is not style)
+        updated = edit_icon(source, other) if other else icon
+        _style(updated, style)
+        return updated
     border = next((op for op in operations if isinstance(op, SetBorder)), None)
     if border:
         # Resolve final text/glow indices first. A new frame always appends.
@@ -1508,9 +1719,27 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
                 | CooldownShow
                 | SetItemSource,
             ):
-                raise UnsupportedBehaviour(
-                    "That setting is unsupported on bars and standalone text."
-                )
+                if isinstance(operation, Visibility):
+                    raise UnsupportedBehaviour(
+                        f"Visibility ‘{operation.mode}’ requires an aura icon. "
+                        + presentation.AURA_TIMER_LIMIT
+                    )
+                if isinstance(operation, Countdown):
+                    raise UnsupportedBehaviour(
+                        "The countdown overlay is for icons. A timer bar already counts down. "
+                        "Use its time label for digits or choose standalone remaining-time text."
+                    )
+                if isinstance(operation, WarningColor):
+                    raise UnsupportedBehaviour(
+                        "The red countdown shortcut requires an icon. Use a time condition on the bar’s time label or standalone remaining-time text."
+                    )
+                if isinstance(operation, Glow | SetGlowStyle):
+                    raise UnsupportedBehaviour(
+                        "AuraGoblin supports expiry glow on aura icons only."
+                    )
+                name = operation.op.removeprefix("set_").replace("_", " ")
+                region = "a bar" if isinstance(appearance, presentation.Bar) else "standalone text"
+                raise UnsupportedBehaviour(f"The {name} setting is unavailable on {region}.")
     elif any(isinstance(op, SetDisplay) for op in operations):
         raise DesignError("Select a supported progress bar or text display.")
     switch = next((op for op in operations if isinstance(op, TrackCooldown)), None)
@@ -1602,6 +1831,8 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
             trigger["secretShowOn"] = SHOW["always"]
     entries = as_table(icon["triggers"])
     icon["triggers"] = {**entries, 1: {**as_table(entries[1]), "trigger": trigger}}
+    if appearance:
+        return icon
     if visibility(icon) == "missing" and (
         any(
             (isinstance(op, Glow) and op.below_seconds != "clear")
@@ -1657,6 +1888,14 @@ def edit_icon(source: Table, operations: tuple[Operation, ...]) -> MutableTable:
         while len(glows) < int(bool(late)) + int(missing):
             glows.append(len(regions) + 1)
             regions[glows[-1]] = _GLOW_ELEMENT
+            if (
+                len(glows) == 2
+                and not cooldowns.is_cooldown(source)
+                and glow_when_missing(source)
+                and not glow_threshold(source)
+            ):
+                # A lone missing glow moves to the last slot when adding expiry.
+                regions[glows[0]], regions[glows[-1]] = regions[glows[-1]], regions[glows[0]]
         if late:
             rules.append(_condition(glows[0], late))
         if red and timer:
@@ -1877,12 +2116,48 @@ def full_switch(source: Table, op: TrackSpell) -> bool:
     return labelled != needs_labels or (labelled and trigger.get("unit") != op.unit)
 
 
-KEPT_ON_SWITCH = ("uid", "id", "width", "height", "xOffset", "yOffset", *catalogue.PROPERTY_IDS)
+KEPT_ON_SWITCH = (
+    "uid",
+    "id",
+    "width",
+    "height",
+    "xOffset",
+    "yOffset",
+    *catalogue.PROPERTY_IDS,
+    *(k for k in icon_style.ROOT_KEYS if k != "inverse"),
+)
 
 
 def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation, ...]) -> None:
     """Only the keys each approved operation owns may differ. Existing elements stay intact."""
     check_icon(updated)
+    if resources.is_resource(original) or resources.is_resource(updated):
+        if not equal(updated, edit_icon(original, operations)):
+            raise AuraError("The resource display differs from the approved edit.")
+        return
+    base_row, existing = ruleset.split(original)
+    changed, actual = ruleset.split(updated)
+    update = next((op for op in operations if isinstance(op, SetConditions)), None)
+    if update or existing or actual:
+        if actual != (update.conditions if update else existing):
+            raise AuraError("The display differs from the approved conditions.")
+        other = tuple(op for op in operations if op is not update)
+        if other:
+            check_icon_edit(base_row, changed, other)
+        elif not equal(base_row, changed):
+            raise AuraError("Only the approved conditions may change.")
+        return
+    style = next((op for op in operations if isinstance(op, SetIconStyle | SetGlowStyle)), None)
+    if style:
+        other = tuple(op for op in operations if op is not style)
+        base = edit_icon(original, other) if other else original
+        expected = dict(base)
+        _style(expected, style)
+        if not equal(updated, expected):
+            raise AuraError("The icon differs from the approved appearance edit.")
+        if other:
+            check_icon_edit(original, base, other)
+        return
     border = next((op for op in operations if isinstance(op, SetBorder)), None)
     if border:
         other = tuple(op for op in operations if op is not border)
@@ -1992,7 +2267,10 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
     for operation in operations:
         if isinstance(operation, SetDisplay):
             changes = presentation.patch(original, operation.display)
-            if any(not equal(updated[key], value) for key, value in changes.items()):
+            if any(
+                key not in updated or not equal(updated[key], value)
+                for key, value in changes.items()
+            ):
                 raise AuraError("A display setting differs from the approved value.")
             allowed.update(str(key) for key in changes)
             continue
@@ -2076,6 +2354,9 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
         expected = dict(original)
         _set_cooldown_inputs(expected, target, count)
         _cooldown_text(expected, operations)
+        for op in operations:
+            if isinstance(op, SetDisplay):
+                expected.update(presentation.patch(original, op.display))
         if not equal(updated["subRegions"], expected["subRegions"]) or (
             updated.get("cooldownTextDisabled") is not expected.get("cooldownTextDisabled")
         ):
@@ -2086,6 +2367,8 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
             triggers = {**entries, 1: {**as_table(entries[1]), "trigger": primary}}
             if not equal(updated["triggers"], triggers):
                 raise AuraError("An existing cooldown element changed unexpectedly.")
+    if updated["regionType"] != "icon":
+        return  # SetDisplay checks the exact patch including any bound text layers.
     if cooldowns.is_cooldown(original) or cooldowns.is_cooldown(updated):
         return  # check_icon verified the cooldown background and any count binding.
     if any(isinstance(op, TrackSpell) and full_switch(original, op) for op in operations):
@@ -2135,7 +2418,22 @@ def check_icon_edit(original: Table, updated: Table, operations: tuple[Operation
         if show is not None
         for index in text_indices(previous, kind)  # type: ignore[arg-type]
     }
+    old_glows, new_glows = _glow_indices(previous), _glow_indices(current)
+    if len(new_glows) < len(old_glows):
+        raise AuraError("An existing glow was removed.")
+    moved_missing = (
+        len(old_glows) == 1
+        and len(new_glows) == 2
+        and glow_when_missing(original)
+        and not glow_threshold(original)
+    )
+    for index in new_glows[len(old_glows) :]:
+        wanted = previous[old_glows[0]] if moved_missing else _GLOW_ELEMENT
+        if not equal(current[index], wanted):
+            raise AuraError("An added glow differs from the approved settings.")
     for key, value in previous.items():
+        if moved_missing and key == old_glows[0]:
+            value = _GLOW_ELEMENT
         if (timer_op or warning) and key == old_index:
             continue
         old = dict(as_table(value))

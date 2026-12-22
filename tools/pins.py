@@ -93,6 +93,10 @@ CATALOGUE = {
 }
 
 
+APPEARANCE_SOURCES = {
+    "SecretAuraGlow": (ADDON, "c752edc83b702e7a68186f87637fcfa7ad8848757bc6602881104e2dd0c5aeae"),
+}
+
 # Independent checks for the typed border adapter. The options and renderer
 # are both named Border.lua upstream.
 BORDER_SOURCES = {
@@ -112,7 +116,7 @@ BORDER_SOURCES = {
 
 
 def source(name: str, fetch: bool) -> bytes:
-    repo, digest = (SOURCES | MIGRATION | CATALOGUE | BORDER_SOURCES)[name]
+    repo, digest = (SOURCES | MIGRATION | CATALOGUE | BORDER_SOURCES | APPEARANCE_SOURCES)[name]
     path = CACHE / f"{name}.lua"
     if fetch:
         filename = "Border.lua" if name == "BorderOptions" else path.name

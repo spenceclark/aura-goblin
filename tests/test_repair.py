@@ -18,6 +18,46 @@ from aura_goblin import inference as ai
 TURN = dict(text="Make it 64 px square", assisted=True, turn_id="repair", base_revision=0)
 
 
+@pytest.mark.parametrize(
+    "setting,reason",
+    [
+        (dict(visibility="always"), "cannot switch"),
+        (dict(countdown=dict(size=14)), "time label"),
+        (dict(glow_below=4), "expiry glow"),
+    ],
+)
+def test_unsupported_bar_option_reports_the_reason_and_records_a_question(
+    scenario, setting, reason
+):
+    scenario.replies = [
+        dict(
+            kind="propose",
+            base_revision=0,
+            unmet_request=None,
+            design=dict(
+                type="create",
+                icons=[
+                    dict(
+                        type="aura",
+                        aura_type="buff",
+                        display_name="Buff",
+                        spell="druid/Rejuvenation",
+                        unit="player",
+                        display=dict(type="bar"),
+                        **setting,
+                    )
+                ],
+            ),
+        )
+    ]
+    view = scenario.client.post(
+        scenario.url + "/turns", json=TURN | {"text": "Create a Rejuvenation bar"}
+    ).json()
+    assert not view["pending"] and reason in view["messages"][-1]["text"]
+    assert scenario.export() == scenario.original
+    assert scenario.query("SELECT outcome,requests FROM assisted_traces") == [("ask", 1)]
+
+
 def edit(**changes):
     return dict(
         kind="propose",

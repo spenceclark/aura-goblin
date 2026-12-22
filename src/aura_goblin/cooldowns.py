@@ -482,10 +482,12 @@ def grey_conditions(when: GreyWhen) -> Table:
 
 def grey_when(icon: Table) -> GreyWhen:
     conditions = icon.get("conditions", {})
-    if conditions:
-        if equal(conditions, grey_conditions("on_cooldown")):
+    if isinstance(conditions, Mapping) and conditions:
+        # The compact grey shortcut precedes independent styling rules.
+        prefix: Table = {1: conditions.get(1, {})}
+        if equal(prefix, grey_conditions("on_cooldown")):
             return "on_cooldown"
-        if equal(conditions, grey_conditions("ready")):
+        if equal(prefix, grey_conditions("ready")):
             return "ready"
     return "never"  # Unknown rules will fail the full template comparison.
 

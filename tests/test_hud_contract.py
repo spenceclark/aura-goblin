@@ -68,7 +68,7 @@ def test_red_warning_belongs_to_countdown_text_and_can_be_cleared_independently(
     icon = decide(state)["d"]
     assert effects(icon) == (None, 3) and timer_label(icon) == "22 px"
     data = json.loads(ai.context(state, "Change it"))
-    assert "whole_icon_tint" in data["capabilities"]["unsupported"]
+    assert "time_threshold_icon_tint" in data["capabilities"]["unsupported"]
     assert data["capabilities"]["red_warning"] == {
         "icon": False,
         "aura_countdown_text": True,

@@ -12,8 +12,9 @@ from display_cases import verify_displays
 from lupa.lua51 import LuaRuntime
 from migration_cases import cases
 from pins import EXAMPLES, FIXTURES, HARNESS, MIGRATION, source
+from resource_cases import verify_resources
 
-from aura_goblin import aura_filters, borders
+from aura_goblin import aura_filters, borders, icon_style
 from aura_goblin.aura_filters import AuraFilters
 from aura_goblin.codec import ALPHABET, MAX_PASTE, decode, encode
 from aura_goblin.compatibility import PACK
@@ -42,6 +43,8 @@ from aura_goblin.editing import (
     SetBorder,
     SetCooldownGrey,
     SetDuration,
+    SetGlowStyle,
+    SetIconStyle,
     SetProperties,
     Texts,
     Visibility,
@@ -355,6 +358,10 @@ def _verify_native_builder(harness: Any, fetch: bool) -> None:
     verify_activation(harness, core, events, fetch)
     print("Verified pinned FA count and equipment filters with 60 synthetic activation cases")
     print("Verified indexed stock text, zero stock and minimum-count reuse with pinned FA")
+    verify_resources(harness, core, events, fetch)
+    print(
+        "Verified native health and power, form swaps, numeric text, filters and conditional styling with simulated unit data"
+    )
     verify_displays(harness, core, prototypes, fetch)
     print("Verified native bars, standalone text and mixed HUD edits with pinned FA")
 
@@ -670,6 +677,41 @@ def main() -> None:
         if any(not equal(row[key], value) for key, value in properties.items()):
             raise RuntimeError("A native icon property changed during Lua import")
     print("Verified native zoom, edge and swipe settings after Lua import and re-export")
+    lua.execute(
+        source("SecretAuraGlow", args.fetch),
+        "ForeverAuras",
+        harness.glowPrivate,
+        name="SecretAuraGlow",
+    )
+    for style in (
+        icon_style.GlowStyle(glowType="Pixel", glowThickness=3, glowLines=3),
+        icon_style.GlowStyle(glowType="Proc", glowDuration=1.5),
+        icon_style.GlowStyle(glowType="ACShine", glowLines=3),
+        icon_style.GlowStyle(glowType="buttonOverlay", glowFrequency=0.8),
+    ):
+        style = style.model_copy(update={"color": "#FF0000", "glowXOffset": 2, "glowYOffset": -1})
+        edited = History.start(RECIPES["druid"]()).apply(
+            Proposal(
+                base_revision=0,
+                operations=(
+                    SetIconStyle(
+                        op="set_icon_style",
+                        style=icon_style.IconStyle(
+                            alpha=0.6,
+                            color="#FF6600",
+                            keepAspectRatio=True,
+                            inverse=True,
+                            displayIcon=135940,
+                        ),
+                    ),
+                    SetGlowStyle(op="set_glow_style", style=style),
+                ),
+            )
+        )
+        saved = harness.check_import(edited.current.paste)
+        verify_reexport(edited.current, History.start(saved).current)
+        harness.check_glow_style(saved, style.glowType)
+    print("Verified static icon styling and four native Modern aura glow renderers")
     border = borders.Border(
         color="#FF8000",
         size=3,

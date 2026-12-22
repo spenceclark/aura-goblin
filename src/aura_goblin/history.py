@@ -19,6 +19,7 @@ from .editing import (
     SetAuraSource,
     SetItemSource,
     TrackCooldown,
+    TrackResource,
     TrackSpell,
     apply_icon,
     review,
@@ -53,7 +54,11 @@ def create_document(proposal: Proposal) -> Document:
     if any(isinstance(op, SetAuraSource) for op in proposal.operations):
         raise AuraError("Select an existing aura before changing its source.")
     first, *rest = proposal.operations
-    if isinstance(first, TrackSpell):
+    if isinstance(first, TrackResource):
+        member = AddAura(
+            op="add_aura", kind="resource", resource=first.resource, display=first.display
+        )
+    elif isinstance(first, TrackSpell):
         member = AddAura(
             op="add_aura",
             spell=first.spell,
@@ -97,6 +102,7 @@ def apply(doc: Document, proposal: Proposal) -> Document:
             | MakeCopy
             | TrackSpell
             | TrackCooldown
+            | TrackResource
             | SetAuraSource
             | Rename,
         )
@@ -179,7 +185,9 @@ def _revise(doc: Document, proposal: Proposal) -> Document:
     for op in proposal.operations:
         if isinstance(op, AddAura | Arrange):
             additions.append(op)
-        elif additions or isinstance(op, TrackSpell | TrackCooldown | Reorder | MakeCopy):
+        elif additions or isinstance(
+            op, TrackSpell | TrackCooldown | TrackResource | Reorder | MakeCopy
+        ):
             raise AuraError("Revise existing members first, then append and arrange.")
         else:
             member = resolve(doc, op.target)

@@ -25,14 +25,16 @@ from . import (
     budget,
     catalogue,
     gamedata,
+    icon_style,
     inference,
     monitoring,
     repair,
+    resources,
     traces,
 )
 from .compatibility import PACK, Pack
 from .conversion import ConvertRequest
-from .design import Aura, Create, Edit, Extend, compile_design
+from .design import Aura, Create, Edit, Extend, Resource, compile_design
 from .diagnostics import MAX_FINDINGS, Report, client_checks
 from .imports import ImportRunner, WorkerBusy, WorkerUnavailable
 from .serialization import AuraError
@@ -482,9 +484,12 @@ def create_app(path: Path | None = None, *, local_development: bool = False) -> 
         return {
             "id": catalogue.ID,
             "schema": catalogue.schema(),
+            "glow_types": icon_style.TYPES,
+            "glow_fields": icon_style.GlowStyle.model_json_schema()["properties"],
             "border": borders.read(borders.DEFAULT).model_dump(exclude_none=True),
             "load": catalogue.load_schema(),
             "displays": catalogue.displays(),
+            "resource": resources.controls(),
             "slots": {i: catalogue.slot_label(i) for i in catalogue.equipment_slots()},
             "game_build": gamedata.current().build,
             "item_release": gamedata.current().release,
@@ -520,7 +525,7 @@ def create_app(path: Path | None = None, *, local_development: bool = False) -> 
             spells: set[str] = set()
             members = [data.design] if isinstance(data.design, Edit) else data.design.icons
             for member in members:
-                if member.spell:
+                if not isinstance(member, Resource) and member.spell:
                     resolve_spell(member.spell)
                     spells.add(member.spell)
                 if isinstance(member, Aura | Edit) and member.spells:

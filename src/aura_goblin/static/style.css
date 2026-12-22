@@ -355,11 +355,15 @@ small {
 #options #native {
   border-top: 1px solid #48465c;
 }
+.appearance details { border-top: 1px solid #48465c; padding: 10px 0; }
+.appearance summary { cursor: pointer; color: var(--mint); }
+form .appearance label input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--mint); }
+form .appearance label input[type=color] { height: 38px; padding: 3px; }
+form .appearance label input[type=text] { width: 60%; }
 #options #borderFields input[name=texture] { width: 62%; }
-#options #borderFields input[type=color] { height: 38px; padding: 3px; }
-#options #borderControls summary { cursor: pointer; }
-#options #borderFields input[type=checkbox],
-#options #native input[type=checkbox],
+#options input[type=color] { height: 38px; padding: 3px; }
+#options details summary { cursor: pointer; }
+#options input[type=checkbox],
 #itemForm #itemCount {
   width: 18px;
   height: 18px;
@@ -515,13 +519,14 @@ aside {
   font-size: 13px;
   padding: 8px 10px;
 }
-#itemForm fieldset, #spellForm fieldset, #options fieldset {
+#resourceForm fieldset, #itemForm fieldset, #spellForm fieldset, #options fieldset {
   margin: 0;
   padding: 0;
   border: 0;
   min-width: 0;
 }
 #options label,
+#resourceForm label,
 #itemForm label,
 #spellForm label {
   display: flex;
@@ -532,6 +537,8 @@ aside {
 }
 #options select,
 #options input,
+#resourceForm input,
+#resourceForm select,
 #itemForm input,
 #itemForm select,
 #spellForm select,
@@ -566,7 +573,7 @@ aside {
 #alternativeOptions input {
   width: auto;
 }
-#options p, #itemForm p {
+#options p, #resourceForm p, #itemForm p {
   font-size: 13px;
 }
 .identity p,

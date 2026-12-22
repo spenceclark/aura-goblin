@@ -186,6 +186,17 @@ def test_blank_tool_schema_allows_conversation_and_only_genuine_creation():
         if "glow_when_missing" in rule["if"].get("required", [])
     ]
     assert reminder["display"] is False
+    for owner in ("Aura", "DurationAura"):
+        blocked = with_keys["$defs"][owner]["properties"]["display"]["properties"]
+        assert blocked["gradient"] is False and blocked["spark"] is False
+        [timer] = [
+            rule["then"]["properties"]
+            for rule in with_keys["$defs"][owner]["allOf"]
+            if rule["if"].get("required") == ["display"]
+        ]
+        assert timer["visibility"] == {"const": "active"}
+        assert all(timer[k] is False for k in ("countdown", "native", "glow_below", "border"))
+    assert limited["Cooldown"]["properties"]["display"]["properties"]["time_format"] is False
     assert reminder["visibility"]["enum"] == ["always", "missing"]
     assert "glow_when_missing" not in limited["Cooldown"]["properties"]
     with pytest.raises(AuraError):

@@ -412,9 +412,17 @@ local function check_region(paste, region, token)
     end
     if row.triggers[1].trigger.type == "secretAura" then
         local display = private.BlizzardAuraDisplay
+        -- Roster displays are outside the harness. The two supported bar tokens
+        -- refer to the single tracked aura, never a roster member.
+        local roster = display.GroupRosterTextToken
+        display.GroupRosterTextToken = roster or function(token)
+            assert(token == "%p" or token == "%n")
+            return nil
+        end
         local problem = display.Validate(row)
         assert(not problem, problem)
         assert(display.Eligible(row), "not an eligible Modern region")
+        display.GroupRosterTextToken = roster
         assert(display.ShowOn(display.GetTrigger(row)) == "showOnActive")
     end
 end
@@ -431,6 +439,44 @@ local function check_group_edit(paste)
     assert(seconds == 3 and element.glow == false)
     assert(last.width == 52 and last.height == 40)
     for i = 2, #rows - 1 do assert(not rows[i].conditions or not rows[i].conditions[1]) end
+end
+
+-- Run the Modern aura renderer against simple frame and animation recorders.
+local function glowFrame()
+    local frame = {}
+    function frame:SetSize(w,h) self.w, self.h = w,h end
+    function frame:SetVertexColor(r,g,b,a) self.rgba = {r,g,b,a} end
+    function frame:SetDuration(s) self.seconds = s end
+    frame.CreateAnimationGroup, frame.CreateAnimation = glowFrame, glowFrame
+    function frame:CreateTexture()
+        local texture = glowFrame()
+        texture.GetParent = function() return self end
+        return texture
+    end
+    for _, method in ipairs({"SetPoint","ClearAllPoints","Show","Hide","SetBlendMode","SetAtlas",
+        "SetTexture","SetTexCoord","SetLooping","Stop","SetDesaturated","SetFlipBookRows",
+        "SetFlipBookColumns","SetFlipBookFrames","SetFlipBookFrameWidth","SetFlipBookFrameHeight",
+        "SetClipsChildren","SetRotation","AddAuraShownAnimation","SetTarget","SetOrder",
+        "SetStartDelay","SetOffset"}) do frame[method] = noop end
+    return frame
+end
+local glowPrivate = {TimedAPI = function() return glowFrame, noop, noop end, BlizzardAuraDisplay = {}}
+local function check_glow_style(paste, kind)
+    local data = prepare(paste).d
+    local entry, button = {}, glowFrame()
+    local part
+    for _, layer in ipairs(data.subRegions) do
+        if layer.type == "subglow" then part = CopyTable(layer) end
+    end
+    assert(part and part.glowType == kind and not part.glow)
+    part.glow = true -- the active sample, as supplied by the expiry condition
+    glowPrivate.BlizzardAuraDisplay.StyleElementGlow(entry, button, button, button, part, 48,48)
+    local glow = entry.nativeGlow
+    assert(glow.ready and glow.holder.w == 52 and glow.holder.h == 46)
+    assert(#glow.textures == ({Pixel=12, Proc=1, ACShine=12, buttonOverlay=2})[kind])
+    for _, texture in ipairs(glow.textures) do compareValues(texture.rgba, {1,0,0,1}) end
+    if kind == "Proc" then assert(glow.groups[1].faAnimations[1].seconds == 1.5) end
+    if kind == "Pixel" then assert(glow.frames[1].w == 3 or glow.frames[1].h == 3) end
 end
 
 local borderPrivate = {
@@ -529,6 +575,39 @@ local function check_zoom_timer(paste, compact)
     else
         assert(ruleAt(38 * 60).format == "%d")
     end
+end
+
+-- Exercise the real rule compiler with a tiny client curve recorder.
+local function check_rules(paste)
+    local data = prepare(paste).d
+    local display = private.BlizzardAuraDisplay
+    local enum, curves, color = Enum, C_CurveUtil, CreateColor
+    Enum = setmetatable({
+        LuaCurveType = { Step = 1 },
+        DurationTextBindingProperty = { RemainingDuration = 1, RemainingPercent = 2 }
+    }, { __index = enum or {} })
+    local points = {}
+    C_CurveUtil = { CreateColorCurve = function()
+        return {
+            SetType = function(_, kind) assert(kind == 1) end,
+            AddPoint = function(_, x, rgba) points[x] = rgba end,
+        }
+    end }
+    CreateColor = function(r,g,b,a)
+        return {r,g,b,a, GetRGB = function() return r,g,b end}
+    end
+    local issue = display.ValidateConditions(data)
+    assert(not issue, issue)
+    local property = data.conditions[1].changes[1].property
+    local result = display.DurationColorCondition(data, {1,1,1,1}, property)
+    assert(result.property == 2)
+    -- Last matching colour wins. Exactly at each boundary the '<' rule releases.
+    assert(points[0][1] == 1 and points[0][2] == 0 and points[0][3] == 0)
+    assert(points[0.2][1] == 1 and points[0.2][2] == 1 and points[0.2][3] == 0)
+    assert(points[0.5][1] == 1 and points[0.5][2] == 1 and points[0.5][3] == 1)
+    assert(points[0][4] == 1 and points[0.5][4] == 1)
+    if data.regionType == "aurabar" then assert(points[0.75][4] == 0) end
+    Enum, C_CurveUtil, CreateColor = enum, curves, color
 end
 
 local function check_missing_glow(paste, combined)
@@ -674,7 +753,7 @@ local function check_update(original, changed, renamed)
     db = {}
 end
 
-return { borderPrivate = borderPrivate, check_border = check_border, check_zoom_timer = check_zoom_timer, check_missing_glow = check_missing_glow, check_beside = check_beside, check_update = check_update, check_cooldown = check_cooldown, check_spell = check_spell, check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
-    check_candidate = check_candidate, check_paladin = check_paladin, check_region = check_region,
+return { glowPrivate = glowPrivate, check_glow_style = check_glow_style, borderPrivate = borderPrivate, check_border = check_border, check_zoom_timer = check_zoom_timer, check_missing_glow = check_missing_glow, check_beside = check_beside, check_update = check_update, check_cooldown = check_cooldown, check_spell = check_spell, check_conversion = check_conversion, check_migration = check_migration, check_modes = check_modes, check_group_edit = check_group_edit, check_copy = check_copy, private = private, export = export, compare = compare, check_import = check_import, check_edit = check_edit,
+    check_rules = check_rules, check_candidate = check_candidate, check_paladin = check_paladin, check_region = check_region,
     check_judgement = check_judgement, check_union = check_union, check_converted_cooldowns = check_converted_cooldowns,
     check_total_duration = check_total_duration, nested_example = nested_example }

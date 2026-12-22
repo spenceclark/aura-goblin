@@ -15,13 +15,112 @@ These estimates predate the builder and item work. **Session memory, LangSmith
 threads and multi-turn regressions are implemented.** See the [verification
 notes](#conversation-memory-and-threaded-evaluation) and [remaining work](#remaining-work).
 The schema-driven ForeverAuras builder
-now covers icons, bars, standalone text, three cooldown sources, bag quantities,
+now covers icons, bars, standalone text, health, power, three cooldown sources, bag quantities,
 Player Class and player-state load filters. Conversation continuity and one bounded validation
 repair are now in the editor. **Phase 5 is underway.** The builder now
 separates Judgement's cast from seven selectable effect names. The converter
 can rebuild Classic spell timers. Next, verify the mappings against client
 behaviour and extend coverage only where the relationship is established.
 The game database work continues separately. Use LangSmith to track regressions.
+
+### Next builder priorities
+
+Keep language interpretation with the model. Use the same validated settings
+for high-level requests and native field names.
+
+1. **Appearance**
+   - [x] Support static opacity, tint, aspect ratio, Inverse and a texture
+     FileDataID on individual icons and flat icon groups. Preserve tracking.
+   - [x] Style expiry and missing glows independently. Validate which fields
+     each type consumes. Cover re-import, undo, discovery and live requests
+     in [the appearance tests](tests/test_icon_style.py). Exercise all four
+     types with the pinned Modern aura renderer and simulated frames.
+   - [ ] Check rectangular and skinned icons, both swipe directions, custom
+     artwork and the transition between missing and expiry glows in game.
+   - [x] Add SharedMedia textures, fill and background colour and opacity,
+     whole-display alpha and the tracked icon with tint, zoom and physical
+     side. Map vertical positions separately for AuraBar and Modern auras.
+   - [x] Expose the second colour, gradient axis and moving spark only for
+     cooldown and resource bars. Modern aura bars use a different renderer. Reject
+     unsupported effects before the draft changes.
+   - [x] Bind independent source-name and remaining-time layers to the bar.
+     Preserve hidden labels, formatter settings and layer order. Support
+     standalone fonts, outlines, alignment, wrapping, shadows and aura
+     time units. Use the same typed patch for the editor and model.
+   - [x] Cover creation, partial edits, unsupported combinations, undo and
+     re-import in [display style tests](tests/test_display_style.py).
+     Exercise styled imports with [pinned Lua checks](tools/display_cases.py).
+     Live model cases cover plain-language labels, native spark and gradient
+     names, font changes with compact timers and an unsupported aura spark.
+   - [ ] In game, check installed media fallback, vertical icon placement
+     on both renderers, label clipping, spark endpoints and the transition
+     between minutes and seconds. Repeat in combat, then re-export.
+2. **Reusable conditions and effects**
+   - [x] Catalogue typed [checks and effects](src/aura_goblin/conditions.py)
+     by trigger and renderer. Support present and missing Modern auras,
+     ready and cooling down timers, remaining and elapsed seconds or
+     percentages, and total seconds. Keep unknown checks read-only.
+   - [x] Compile ordered independent rules with multiple changes. Bind
+     effects to the final layer positions, preserve greying, glow and red
+     timer shortcuts, and reject conflicts. Support review, group edits,
+     removal, undo and re-import in [rule tests](tests/test_conditions.py).
+   - [x] Exercise overlapping thresholds and restoration of base colour
+     with the pinned FA duration curve and simulated client APIs. Live
+     model cases cover percentage warnings, ready and cooldown bar colours,
+     and refusal to substitute another effect for timed whole-icon tint.
+   - [ ] Verify live refresh, expiry and state resets in game. Check
+     countdown visibility at thresholds, missing borders and alpha, and
+     spell, item and slot cooldown transitions in and out of combat. Check
+     that re-export preserves independent rules and references.
+   - [ ] Qualify additional checks separately, including stack count,
+     pandemic indicators and compound checks. Keep custom Lua out of scope.
+   - [x] Explain the one-source limit for aura timers. A Modern aura cannot
+     fall back to another Modern aura (pinned `SecretAuraSingle.lua`,
+     `Followable`). A duration choice alone does not approve separate bars.
+     Cover both turns in [the regression](tests/test_aura_bar_handoff.py),
+     check the [two-bar alternative](examples/shield-and-15s-debuff-bars.txt)
+     in pinned FA and record validation questions as questions in traces.
+
+3. **Health and power**
+   - [x] Add [native unit sources](src/aura_goblin/resources.py) for player
+     and target health, primary power, mana, rage, focus and energy. Use
+     the player trigger for combo points on the current target. Keep the
+     active power choice separate from fixed mana, whose FA type ID is zero.
+   - [x] Add resource bars with centred values and standalone numeric text
+     to the builder, manual picker, Customize and mixed HUDs. Support
+     current, maximum, current / maximum and percentage readouts. Preserve
+     style, layout, load settings and UID on edits. Reject timer controls
+     and unrecognised trigger data.
+   - [x] Cover blue mana, target health percentage, form swaps and
+     unsupported trigger filters in [live and offline cases](tests/test_resources.py).
+     Verify 56 exports and 112 simulated readings through FA's pinned
+     trigger compiler, import and text renderer in [the Lua harness](tools/resource_cases.py).
+   - [ ] In game, check a Paladin spending and recovering mana, then compare
+     fixed mana with primary power on a Druid in caster, bear and cat forms.
+     Test target changes, absent targets, zero values and changing maximums
+     out of combat and in combat. Re-export and check the numeric bindings.
+   - [x] Add ordered [resource conditions](src/aura_goblin/conditions.py)
+     for current value, percentage and deficit. Allow fill colour,
+     standalone text colour and whole-display opacity. Require explicit
+     out-of-combat loading for absolute target thresholds. Preserve rules
+     on rebind, mixed HUD changes, undo and re-import.
+   - [x] Distinguish visual hiding from trigger activation in discovery,
+     proposals and review. Support actual player maximum filters and
+     combo point filters with up to two comparisons per metric.
+   - [x] Exercise overlapping rules, exact boundaries, base restoration
+     and trigger ranges in pinned FA with synthetic values. Test low
+     health, hidden mana, target text and combo point activation live.
+     Check that a second turn adds full-mana hiding without changing
+     either existing colour threshold. Verify the desktop and mobile
+     review after importing and switching the source.
+   - [x] Keep resource fields explicit, trim redundant schema metadata and allow for both model calls
+     within the existing daily limits.
+   - [ ] In game, cross thresholds in both directions while entering and
+     leaving combat. Check target swaps, primary power form changes,
+     maximum changes and alpha zero versus a failed trigger filter.
+     Re-import the edited FA export and compare active rules.
+   - [ ] Use reviewed LangSmith reports to prioritise further additions,
+     including dynamic groups, stacks, load filters and native alerts.
 
 ### Group styling and timer units
 
@@ -1106,7 +1205,7 @@ has separate restrictions.
   the off default and the supported colour target. Show name, label and
   active warning settings on the relevant group member. Test setting and
   clearing the warning, keeping a hidden timer hidden and asking for
-  agreement before substituting red digits for an unsupported icon tint.
+  agreement before substituting red digits for an unsupported conditional icon tint.
   Verify the exported colour rule targets the countdown subregion only.
   The standing prompt stayed at `48292ffc7adb`. An initial run exposed an
   unsolicited warning in A02 and a failed group label edit. With the warning
@@ -1382,7 +1481,7 @@ timer data and can show spell identity without an active countdown.
   match. All seven hosted cases passed in `AuraGoblin-regression-b0c4fe16`.
   A separate ten-run edit check still returned one question. Retain the
   strict test and monitor how often users need a second turn.
-- [x] Mark whole-icon tint unsupported alongside sound and custom code.
+- [x] Mark time-threshold icon tint unsupported alongside sound and custom code.
   A live qualification run proposed red countdown digits without agreement
   to the substitution. The existing test checks that agreement comes first.
 - [x] Count an initial response and its validation repair as one billed turn

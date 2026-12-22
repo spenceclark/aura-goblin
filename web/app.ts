@@ -2,8 +2,15 @@ type ActivationFilter =
   | { type: "item_count"; item_id: number; minimum: number }
   | { type: "item_equipped"; item_id: number; slot: number | null };
 type ItemSource = {type: "equipment_slot"; slot: number} | {type: "item"; item_id: number};
+type Comparison = "<" | ">=" | ">" | "<=" | "==" | "~=";
 type Summary = {
-  borders: BorderSettings[];
+  icon_style: LayerSettings | null;
+  glow_styles: Record<string, LayerSettings>;
+  conditions: {
+    when: string; op: Comparison | null; value: number | null;
+    effects: { property: string; value: string | number | boolean }[];
+  }[];
+  borders: LayerSettings[];
   rank_option: string | null;
   match_by_duration: { operator: "=" | "<=" | ">="; seconds: number } | null;
   aura_type: "buff" | "debuff" | null;
@@ -15,7 +22,8 @@ type Summary = {
   load: Record<string, boolean>;
   source: ItemSource | null;
   properties: Record<string, boolean | number>;
-  recipe: "spell" | "rank" | "effect" | "cooldown";
+  recipe: "spell" | "rank" | "effect" | "cooldown" | "resource";
+  resource?: {kind:string;unit:string;value:string;value_text?:LayerSettings;filters?:{metric:string;op:Comparison;value:number}[]};
   spell: string;
   player_class: string | null;
   visibility: string;
@@ -431,10 +439,11 @@ function display(d: Draft, preferred = d.selected) {
       effect: "/judgement.svg",
       spell: a.aura_type === "debuff" ? "/moon.svg" : "/leaf.svg",
       cooldown: "/seal.svg",
+      resource: "/goblin.svg",
     }[a.recipe];
     const rows = [
       ["Unit", a.unit],
-      a.source ? ["Tracks", a.source.type === "item" ? "Fixed item" : "Equipped slot"] : ["Caster", a.caster],
+      a.resource ? ["Value", a.resource.value === "current_max" ? "Current / maximum" : fieldLabel(a.resource.value)] : a.source ? ["Tracks", a.source.type === "item" ? "Fixed item" : "Equipped slot"] : ["Caster", a.caster],
       ["Visibility", a.visibility],
       ...(a.match_by_duration ? [["Match", "Duration only · other effects can match"]] : []),
       ["Countdown", missing ? "Inactive" : a.countdown +
@@ -460,7 +469,30 @@ function display(d: Draft, preferred = d.selected) {
       for (const key of ["Countdown", "Glow", "Red warning"])
         rows.splice(rows.findIndex(([label]) => label === key), 1);
       for (const [key,value] of Object.entries(a.display))
-        if (key !== "type") rows.push([fieldLabel(key), fieldLabel(String(value))]);
+        if (key !== "type" && value != null) {
+          const text = typeof value === "object" ? value.visible ? value.font + " · " + value.size + " px · " + value.color : "Hidden"
+            : typeof value === "boolean" ? value ? "On" : "Off"
+            : key.endsWith("opacity") || key === "alpha" || key === "icon_zoom" ? Number((Number(value)*100).toFixed(5)) + "%"
+            : String(value);
+          rows.push([fieldLabel(key),text]);
+        }
+    }
+    for (const filter of a.resource?.filters ?? []) {
+      rows.push(["Active only if", fieldLabel(filter.metric) + " " + filter.op + " " + filter.value + (filter.metric === "percent" ? "%" : "")]);
+    }
+    for (const rule of a.conditions ?? []) {
+      const threshold = rule.op ? " " + rule.op + " " + rule.value + (rule.when.endsWith("_percent") ? "%" : "") : "";
+      const effects = rule.effects.map(({ property, value }) => {
+        if (a.resource && property === "alpha" && value === 0) return "Invisible · still tracking";
+        const text = typeof value === "boolean" ? value ? "On" : "Off"
+          : property === "alpha" ? Number((Number(value) * 100).toFixed(4)) + "%" : String(value);
+        return fieldLabel(property) + " " + text;
+      });
+      rows.push([fieldLabel(rule.when) + threshold, effects.join(" · ")]);
+    }
+    if (a.resource?.value_text) {
+      const layer = a.resource.value_text;
+      rows.push(["Value label",layer.visible ? layer.anchor + " · " + layer.size + " px · " + layer.color : "Hidden"]);
     }
     if (a.source) rows.push(["Availability", "Timer only · verify in game"]);
     if (a.grey_when === "ready") rows.push(["When ready", "Grey"], ["On cooldown", "In colour"]);
@@ -476,6 +508,16 @@ function display(d: Draft, preferred = d.selected) {
         ? "At least " + check.minimum + " in bags"
         : check.slot ? "Equipped in slot " + check.slot : "Equipped";
       rows.push(["Item " + check.item_id, condition]);
+    }
+    if (a.icon_style) {
+      const style = a.icon_style;
+      if (style.alpha !== 1) rows.push(["Opacity", Number((Number(style.alpha)*100).toFixed(4)) + "%"]);
+      if (style.color !== "#FFFFFF") rows.push(["Artwork tint", String(style.color)]);
+      if (style.displayIcon !== "auto") rows.push(["Texture FileDataID", String(style.displayIcon)]);
+      if (style.keepAspectRatio) rows.push(["Proportions", "Preserved"]);
+      if (style.inverse !== (a.recipe === "cooldown")) rows.push(["Inverse swipe", style.inverse ? "On" : "Off"]);
+      for (const [when, glow] of Object.entries(a.glow_styles))
+        rows.push([fieldLabel(when) + " glow", glow.glowType + (glow.color === "default" ? "" : " · " + glow.color)]);
     }
     if (a.properties.zoom) rows.push(["Zoom", Math.round(Number(a.properties.zoom) * 100) + "%"]);
     a.borders.forEach((border, i) => rows.push(["Border " + (i + 1), border.visible
@@ -719,16 +761,20 @@ type PropertySpec = {
   maximum: number;
   multipleOf: number;
 };
-type DisplaySettings = {type: string; [key: string]: string | number};
+type DisplaySettings = {type: string; [key: string]: string | number | boolean | LayerSettings | null};
+type FieldSpec = {type?:string; enum?:string[]; minimum?:number; maximum?:number; maxLength?:number; source?:string};
 type DisplaySpec = {
   label: string;
-  fields: Record<string, {default: string | number; enum?: string[]; minimum?: number; maximum?: number}>;
+  fields: Record<string, FieldSpec & {default: string | number | boolean | LayerSettings; fields?:Record<string, FieldSpec>}>;
 };
-type BorderSettings = Record<string, string | number | boolean>;
+type LayerSettings = Record<string, string | number | boolean>;
 type IconCatalogue = {
-  border: BorderSettings;
+  border: LayerSettings;
+  glow_types: Record<string, string[]>;
+  glow_fields: Record<string, {anyOf: {type: string; minimum?: number; maximum?: number}[]}>;
   id: string;
   displays: Record<string, DisplaySpec>;
+  resource: {kind:string[]; unit:string[]; value:string[]; value_text:LayerSettings};
   load: { properties: Record<string, {title: string; enum: (boolean | string)[]}> };
   schema: { properties: Record<string, PropertySpec> };
   game_build: string;
@@ -744,39 +790,119 @@ function appearance(prefix: string, meta: IconCatalogue, type: string, current?:
   const spec = meta.displays[type];
   container.hidden = !spec;
   if (!spec) return;
+  container.classList.add("appearance");
   container.append(node("legend", spec.label));
-  for (const [name, info] of Object.entries(spec.fields)) {
-    const label = node("label", fieldLabel(name) + (name === "font_size" ? " (px)" : ""));
-    const input = document.createElement(info.enum ? "select" : "input");
+  const sections = new Map<string, HTMLElement>();
+  const titles: Record<string, string> = {
+    icon: "Attached icon", gradient: "Gradient", spark: "Spark", shadow: "Text shadow",
+    value_text: "Value label", name_text: "Name label", time_text: "Remaining time label", fill: "Fill and background"
+  };
+  function section(key: string) {
+    if (!key) return container;
+    let group = sections.get(key);
+    if (!group) {
+      group = document.createElement("details");
+      group.append(node("summary", titles[key]));
+      container.append(group);
+      sections.set(key, group);
+    }
+    return group;
+  }
+  const names: Record<string,string> = {
+    kind: "Resource", unit: "Unit", value: "Number to show",
+    alpha: "Whole display opacity", color: type === "bar" ? "Fill colour" : "Text colour",
+    opacity: type === "bar" ? "Fill opacity" : "Text opacity", icon: "Show icon",
+    texture: "Bar texture", gradient: "Use gradient", gradient_color: "Second colour",
+    spark: "Show spark", spark_hidden: "Hide spark at", wrap: "Overflow",
+    icon_side: "Icon position", time_format: "Time units", visible: "Show label",
+    shadow_x: "Shadow X (px)", shadow_y: "Shadow Y (px)", font_size: "Font size (px)",
+    size: "Font size (px)", x: "X offset (px)", y: "Y offset (px)"
+  };
+  function control(group: string, key: string, info: FieldSpec, initial: string | number | boolean, layer = "") {
+    const percent = key.endsWith("opacity") || key === "alpha" || key === "icon_zoom";
+    const title = layer && ["color","opacity"].includes(key) ? fieldLabel(key) : names[key] ?? fieldLabel(key);
+    const label = node("label", title + (percent ? " (%)" : ""));
+    const input = info.enum ? document.createElement("select") : document.createElement("input");
     if (input instanceof HTMLSelectElement) {
-      for (const v of info.enum ?? []) input.append(new Option(fieldLabel(v), v));
-    } else if (input instanceof HTMLInputElement) {
-      input.type = name === "color" ? "color" : "number";
-      if (info.minimum !== undefined) input.min = String(info.minimum);
-      if (info.maximum !== undefined) input.max = String(info.maximum);
-      input.required = true;
+      for (const v of info.enum ?? []) input.append(new Option(v === "current_max" ? "Current / maximum" : v === "primary" ? "Primary power" : v === "Elide" ? "Ellipsis" : v === "WordWrap" ? "Wrap" : fieldLabel(v), v));
+    } else {
+      input.type = key.endsWith("color") ? "color" : info.type === "boolean" ? "checkbox"
+        : info.type === "string" ? "text" : "number";
+      if (input.type === "number") {
+        const scale = percent ? 100 : 1;
+        input.dataset.scale = String(scale);
+        if (info.minimum !== undefined) input.min = String(info.minimum * scale);
+        if (info.maximum !== undefined) input.max = String(info.maximum * scale);
+        input.step = percent ? "any" : "1";
+      }
+      if (info.maxLength) input.maxLength = info.maxLength;
+      input.required = input.type !== "checkbox";
     }
-    input.name = name;
-    input.value = String(current?.display?.[name] ?? info.default);
+    input.name = layer ? layer + "." + key : key;
+    input.dataset.group = group;
+    if (info.source) input.dataset.source = info.source;
+    if (input instanceof HTMLInputElement && input.type === "checkbox") input.checked = !!initial;
+    else input.value = percent ? String(Number((Number(initial) * 100).toFixed(6))) : String(initial);
+    input.dataset.initial = input.type === "checkbox" ? String((input as HTMLInputElement).checked) : input.value;
     label.append(input);
-    container.append(label);
+    section(group).append(label);
   }
-  if (current) {
-    for (const name of ["width", "height"] as const) {
-      const label = node("label", fieldLabel(name) + " (px)");
-      const input = document.createElement("input");
-      input.type = "number";
-      input.name = name;
-      input.min = "1";
-      input.max = "1024";
-      input.required = true;
-      input.value = String(current[name]);
-      label.append(input);
-      container.append(label);
+  const resource = prefix === "resource" || !!current?.resource;
+  if (resource) {
+    for (const key of ["kind","unit","value"] as const)
+      control("",key,{enum:meta.resource[key]},current?.resource?.[key] ?? meta.resource[key][0]);
+    if (type === "bar") {
+      const layer = current?.resource?.value_text ?? meta.resource.value_text;
+      for (const [key, rule] of Object.entries(spec.fields.time_text.fields!))
+        control("value_text",key,rule,layer[key],"value_text");
     }
   }
+  for (const [name, info] of Object.entries(spec.fields)) {
+    if (resource && (name.startsWith("icon") || info.type==="layer" || ["format","progress","time_format"].includes(name))) continue;
+    const data = current?.display?.[name] ?? info.default;
+    if (info.type === "layer") {
+      const layer = data as LayerSettings;
+      for (const [key, rule] of Object.entries(info.fields!)) {
+        const value = key === "visible" && !current?.display?.[name] ? false : layer[key];
+        control(name, key, rule, value, name);
+      }
+      continue;
+    }
+    const part = name.split("_")[0];
+    const group = ["spark","gradient","icon","shadow"].includes(part) ? part :
+      type === "bar" && ["opacity","texture","background_color","background_opacity"].includes(name) ? "fill" : "";
+    control(group, name, info, data as string | number | boolean);
+  }
+  if (current) for (const key of ["width", "height"] as const)
+    control("", key, {type:"integer",minimum:1,maximum:1024},current[key]);
   if (type === "text")
     container.append(node("p", "Height sets layout spacing. ForeverAuras measures the rendered text."));
+  const controls = Array.from(container.querySelectorAll<HTMLInputElement | HTMLSelectElement>("input,select"));
+  const named = (name: string) => controls.find(c => c.name === name);
+  let lastAxis = "";
+  function refresh() {
+    const source = (resource || (current ? current.recipe === "cooldown" : prefix === "item" || field("spellUnit").value === "cooldown")) ? "cooldown" : "aura";
+    const side = named("icon_side") as HTMLSelectElement | undefined;
+    const axis = named("direction")?.value.startsWith("vertical") ? "vertical" : "horizontal";
+    if (side && axis !== lastAxis) {
+      const sides = axis === "horizontal" ? ["left","right"] : source === "cooldown" ? ["top","bottom"] : ["bottom","top"];
+      const index = lastAxis ? side.selectedIndex : current?.display?.icon_side ? sides.indexOf(side.value) : 1;
+      side.replaceChildren(...sides.map(s => new Option(fieldLabel(s),s)));
+      side.selectedIndex = index;
+      if (!lastAxis) side.dataset.initial = side.value;
+      lastAxis = axis;
+    }
+    for (const [key,group] of sections) group.hidden = source === "aura" && (key === "spark" || key === "gradient");
+    for (const input of controls) {
+      const group = input.dataset.group!;
+      const toggle = named(group.endsWith("_text") ? group + ".visible" : group);
+      const inactive = toggle instanceof HTMLInputElement && toggle !== input && !toggle.checked;
+      input.disabled = input.parentElement!.hidden = inactive || (!!input.dataset.source && input.dataset.source !== source)
+        || (input.name === "time_format" && named("format")?.value !== "remaining");
+    }
+  }
+  container.onchange = refresh;
+  refresh();
 }
 function displayPicker(prefix: "spell" | "item", meta: IconCatalogue) {
   const choice = field(prefix + "Display");
@@ -793,14 +919,49 @@ function readDisplay(prefix: string, current?: Summary) {
   const type = current?.display?.type ?? field(prefix + "Display").value;
   if (type === "icon") return undefined;
   const display: DisplaySettings = {type};
-  for (const control of el(prefix + "Appearance").querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")) {
-    if (control.name === "width" || control.name === "height") continue;
-    const value = control.type === "number" ? Number(control.value)
-      : control.type === "color" ? control.value.toUpperCase() : control.value;
-    if (current?.display?.[control.name] !== value) display[control.name] = value;
+  for (const input of el(prefix + "Appearance").querySelectorAll<HTMLInputElement | HTMLSelectElement>("input, select")) {
+    if (input.disabled || input.name === "width" || input.name === "height") continue;
+    const raw = input.type === "checkbox" ? String((input as HTMLInputElement).checked) : input.value;
+    if (input.dataset.initial === raw && !(prefix === "resource" && input.name === "kind")) continue;
+    const value = input.type === "number" ? Number(raw) / Number(input.dataset.scale)
+      : input.type === "color" ? raw.toUpperCase() : input.type === "checkbox" ? raw === "true" : raw;
+    const [name, key] = input.name.split(".");
+    if (key) {
+      const layer = (display[name] ??= {}) as LayerSettings;
+      layer[key] = value;
+    } else display[name] = value;
   }
   return current && Object.keys(display).length === 1 ? undefined : display;
 }
+function splitResource(display: DisplaySettings) {
+  const resource: Record<string,unknown> = {};
+  for (const key of ["kind","unit","value","value_text"]) {
+    if (key in display) resource[key]=display[key];
+    delete display[key];
+  }
+  return resource;
+}
+el("pickResource").onclick = () => run(async () => {
+  const meta=await getCatalogue();
+  const choice=field("resourceDisplay");
+  const refresh=()=>appearance("resource",meta,choice.value);
+  choice.onchange=refresh;
+  refresh();
+  dialog("resourceForm","Health or power");
+});
+el("resourceForm").onsubmit = event => {
+  event.preventDefault();
+  const display=readDisplay("resource")!;
+  const resource=splitResource(display);
+  run(async () => {
+    await change("customize", {
+      catalogue_id:state.catalogue_id, selected_node:selected,
+      design:{type:state.empty ? "create":"extend", icons:[{type:"resource",resource,display}]}
+    });
+    modal.close();
+    el("pending").scrollIntoView({block:"nearest"});
+  });
+};
 async function getCatalogue() {
   if (iconCatalogue?.id !== state.catalogue_id)
     iconCatalogue = await api<IconCatalogue>(
@@ -813,6 +974,103 @@ async function getCatalogue() {
     throw new Error("Reload to see current settings.");
   return iconCatalogue;
 }
+function artControls(icon: Summary, catalogue: IconCatalogue) {
+  const art = icon.icon_style;
+  el("artControls").hidden = (el("artFields") as HTMLFieldSetElement).disabled = !art;
+  if (art) for (const input of el("artFields").querySelectorAll("input")) {
+    const value = art[input.name];
+    if (typeof value === "boolean") input.checked = value;
+    else if (input.name === "alpha") input.value = String(Number((Number(value) * 100).toFixed(6)));
+    else input.value = value === "auto" ? "" : String(value);
+    input.defaultValue = input.value;
+    input.defaultChecked = input.checked;
+  }
+  const target = el("glowTarget") as HTMLSelectElement;
+  target.replaceChildren();
+  for (const name of Object.keys(icon.glow_styles))
+    target.add(new Option(name === "expiry" ? "Near expiry" : "When missing", name));
+  el("glowControls").hidden = (el("glowFields") as HTMLFieldSetElement).disabled = !target.value;
+  const values = el("glowValues");
+  values.replaceChildren();
+  if (!target.value) return;
+  const kind = field("glowKind");
+  const custom = el("glowCustom") as HTMLInputElement;
+  const tint = field("glowTint");
+  const names: Record<string,string> = {
+    glowFrequency: "Frequency", glowDuration: "Loop time (s)", glowLines: "Lines or particles",
+    glowThickness: "Thickness (px)", glowLength: "Length (px)", glowScale: "Scale",
+    glowBorder: "Dark backing", glowXOffset: "Horizontal offset (px)", glowYOffset: "Vertical offset (px)"
+  };
+  function showApplicable() {
+    for (const input of values.querySelectorAll("input")) {
+      const types = catalogue.glow_types[input.name];
+      input.disabled = input.parentElement!.hidden = !!types && !types.includes(kind.value);
+    }
+    tint.disabled = tint.parentElement!.hidden = !custom.checked;
+  }
+  function showGlow() {
+    const style = icon.glow_styles[target.value];
+    kind.value = String(style.glowType);
+    custom.checked = style.color !== "default";
+    tint.value = custom.checked ? String(style.color) : "#ffffff";
+    values.replaceChildren();
+    for (const [key, name] of Object.entries(names)) {
+      const spec = catalogue.glow_fields[key].anyOf[0];
+      const label = node("label", name);
+      const input = document.createElement("input");
+      input.name = key;
+      if (spec.type === "boolean") {
+        input.type = "checkbox";
+        input.defaultChecked = input.checked = !!style[key];
+      } else {
+        input.type = "number";
+        input.max = String(spec.maximum);
+        input.min = String(spec.minimum);
+        input.step = spec.type === "integer" ? "1" : "any";
+        input.placeholder = "Default";
+        input.required = style[key] != null;
+        input.defaultValue = input.value = String(style[key] ?? "");
+      }
+      label.append(input);
+      values.append(label);
+    }
+    showApplicable();
+  }
+  target.onchange = showGlow;
+  kind.onchange = custom.onchange = showApplicable;
+  showGlow();
+}
+
+function changedFields(id: string) {
+  const changes: LayerSettings = {};
+  for (const input of el(id).querySelectorAll("input")) {
+    if (input.disabled) continue;
+    if (input.type === "checkbox") {
+      if (input.checked !== input.defaultChecked) changes[input.name] = input.checked;
+    } else if (input.value !== input.defaultValue) {
+      const percent = ["alpha", "opacity", "layer_alpha"].includes(input.name);
+      changes[input.name] = input.name === "displayIcon" && !input.value ? "auto"
+        : input.type === "number" ? input.valueAsNumber / (percent ? 100 : 1) : input.value;
+    }
+  }
+  return changes;
+}
+
+function styleEdits(icon: Summary, edits: Record<string, unknown>) {
+  if (!icon.icon_style) return;
+  const art = changedFields("artFields");
+  if (Object.keys(art).length) edits.icon_style = art;
+  const target = field("glowTarget").value;
+  if (!target) return;
+  const style = icon.glow_styles[target];
+  const changes = changedFields("glowValues");
+  const kind = field("glowKind").value;
+  if (style.glowType !== kind) changes.glowType = kind;
+  const color = (el("glowCustom") as HTMLInputElement).checked ? field("glowTint").value.toUpperCase() : "default";
+  if (style.color !== color) changes.color = color;
+  if (Object.keys(changes).length) edits.glow_style = {target, ...changes};
+}
+
 function borderControls(icon: Summary, catalogue: IconCatalogue) {
   const section = el("borderControls") as HTMLDetailsElement;
   const layer = el("borderLayer") as HTMLSelectElement;
@@ -843,16 +1101,7 @@ function borderControls(icon: Summary, catalogue: IconCatalogue) {
 function borderEdit() {
   const layer = field("borderLayer").value;
   if (!layer || el("borderControls").hidden) return;
-  const changes: BorderSettings = {};
-  for (const input of el("borderFields").querySelectorAll("input")) {
-    if (input.type === "checkbox") {
-      if (input.checked !== input.defaultChecked) changes[input.name] = input.checked;
-    } else if (input.value !== input.defaultValue) {
-      const percent = input.name === "opacity" || input.name === "layer_alpha";
-      changes[input.name] = input.type === "number"
-        ? input.valueAsNumber / (percent ? 100 : 1) : input.value;
-    }
-  }
+  const changes = changedFields("borderFields");
   if (layer === "new") return { layer, visible: true, ...changes };
   if (Object.keys(changes).length) return { layer: Number(layer), ...changes };
 }
@@ -1136,7 +1385,7 @@ function requirements(): ActivationFilter[] {
 }
 function auraSourceControls(a: Summary) {
   const panel = el("editAura") as HTMLFieldSetElement;
-  panel.hidden = panel.disabled = a.recipe === "cooldown" || state.newer_schema;
+  panel.hidden = panel.disabled = a.recipe === "cooldown" || !!a.resource || state.newer_schema;
   if (panel.hidden) return;
   const list = field("auraSource") as HTMLSelectElement;
   list.replaceChildren(new Option("Keep " + a.spell, ""));
@@ -1178,19 +1427,20 @@ el("settings").onclick = () =>
   run(async () => {
     const target = selected;
     const catalogue = await getCatalogue();
-    if (chosen()?.recipe !== "cooldown" && !state.newer_schema) await loadSpells();
+    if (!chosen()?.resource && chosen()?.recipe !== "cooldown" && !state.newer_schema) await loadSpells();
     if (target !== selected) return;
     const a = chosen();
     appearance("edit", catalogue, a.display?.type ?? "icon", a);
     el("native").hidden = !!a.display;
     nativeControls(a, catalogue);
+    artControls(a, catalogue);
     borderControls(a, catalogue);
     loadControls(a, catalogue);
     stockControls(a, catalogue);
     sourceControls(a, catalogue);
     auraSourceControls(a);
     activationControls(a, catalogue);
-    el("casterRow").hidden = a.recipe === "cooldown";
+    el("casterRow").hidden = a.recipe === "cooldown" || !!a.resource;
     field("caster").value = a.caster;
     field("visibility").value = a.visibility;
     el("defaultTimer").hidden = a.countdown !== "Client default";
@@ -1227,7 +1477,11 @@ el("options").onsubmit = (e) => {
   }
   if (a.display) {
     const display = readDisplay("edit", a);
-    if (display) edits.display = display;
+    if (display && a.resource) {
+      const resource=splitResource(display);
+      if (Object.keys(resource).length) edits.resource=resource;
+    }
+    if (display && Object.keys(display).length > 1) edits.display = display;
     const size = (name: string) => Number(el("editAppearance").querySelector<HTMLInputElement>("input[name=" + name + "]")!.value);
     const width = size("width"), height = size("height");
     if (a.width !== width || a.height !== height) edits.size = {width, height};
@@ -1241,6 +1495,7 @@ el("options").onsubmit = (e) => {
     if (a.properties[input.name] !== value) native[input.name] = value;
   }
   if (Object.keys(native).length) edits.native = native;
+  styleEdits(a, edits);
   const border = borderEdit();
   if (border) edits.border = border;
   const load: Record<string, boolean | string> = {};
@@ -1271,7 +1526,7 @@ el("options").onsubmit = (e) => {
     if (grey !== a.grey_when) edits.grey_when = grey;
   }
   const visibility =
-    a.recipe === "cooldown" ? a.visibility : field("visibility").value;
+    a.recipe === "cooldown" || a.resource ? a.visibility : field("visibility").value;
   if (!el("missingGlowRow").hidden && missingGlow.checked !== a.glow_when_missing)
     edits.glow_when_missing = missingGlow.checked;
   if (visibility !== a.visibility)
@@ -1279,7 +1534,7 @@ el("options").onsubmit = (e) => {
       (el("visibility") as HTMLSelectElement).selectedIndex
     ];
   if (
-    a.recipe !== "cooldown" &&
+    !a.resource && a.recipe !== "cooldown" &&
     field("caster").value !== a.caster
   )
     edits.caster = field("caster").value === "Mine only" ? "mine" : "any";
@@ -1463,6 +1718,7 @@ function fillSpellEffects() {
   fillAlternatives();
 }
 function showSpellFields() {
+  el("spellAppearance").dispatchEvent(new Event("change"));
   const cooldown = field("spellUnit").value === "cooldown";
   el("spellCasterRow").hidden = cooldown;
   el("spellEffectRow").hidden = cooldown || el("spellEffect").children.length < 2;

@@ -11,7 +11,7 @@ from .class_load import ClassToken
 from .validation import Digest, DisplayName, SpellKey
 
 type Recipe = str  # Starter identifiers are looked up in the pinned pack.
-type DisplayKind = Literal["spell", "rank", "effect", "cooldown"]
+type DisplayKind = Literal["spell", "rank", "effect", "cooldown", "resource"]
 
 
 class Record(BaseModel):

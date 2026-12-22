@@ -7,6 +7,16 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 
 from .serialization import AuraError, MutableTable, Table, Value
 
+type Outline = Literal[
+    "NONE",
+    "OUTLINE",
+    "THICKOUTLINE",
+    "MONOCHROME",
+    "MONOCHROME|OUTLINE",
+    "MONOCHROME|THICKOUTLINE",
+    "OUTLINE|SLUG",
+    "THICKOUTLINE|SLUG",
+]
 type Point = Literal[
     "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT", "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT"
 ]
@@ -29,19 +39,7 @@ class TextStyle(BaseModel):
     )
     color: str | None = None
     opacity: Alpha | None = None
-    outline: (
-        Literal[
-            "NONE",
-            "OUTLINE",
-            "THICKOUTLINE",
-            "MONOCHROME",
-            "MONOCHROME|OUTLINE",
-            "MONOCHROME|THICKOUTLINE",
-            "OUTLINE|SLUG",
-            "THICKOUTLINE|SLUG",
-        ]
-        | None
-    ) = None
+    outline: Outline | None = None
     shadow_color: str | None = None
     shadow_opacity: Alpha | None = None
     shadow_x: Offset | None = None
@@ -102,7 +100,7 @@ OPTIONAL: Table = {
 }
 
 
-def _channels(value: Value | None) -> Table:
+def channels(value: Value | None) -> Table:
     if (
         not isinstance(value, Mapping)
         or set(value) != {1, 2, 3, 4}
@@ -111,11 +109,11 @@ def _channels(value: Value | None) -> Table:
             for c in value.values()
         )
     ):
-        raise AuraError("Invalid icon text colour.")
+        raise AuraError("Invalid RGBA colour.")
     return value
 
 
-def _rgb(color: Table) -> str:
+def hex_rgb(color: Table) -> str:
     parts: list[str] = []
     for i in (1, 2, 3):
         channel = color[i]
@@ -132,8 +130,8 @@ def read(part: Table) -> TextStyle:
     if values["outline"] == "None":
         values["outline"] = "NONE"
     for key, rgb, alpha in COLORS:
-        color = _channels(part.get(key, OPTIONAL.get(key)))
-        values[rgb] = _rgb(color)
+        color = channels(part.get(key, OPTIONAL.get(key)))
+        values[rgb] = hex_rgb(color)
         values[alpha] = color[4]
     try:
         return TextStyle.model_validate(values)
@@ -163,7 +161,7 @@ def patch(part: Table, style: TextStyle) -> MutableTable:
     for key, rgb, alpha in COLORS:
         if rgb not in changes and alpha not in changes:
             continue
-        color = dict(_channels(part.get(key, OPTIONAL.get(key))))
+        color = dict(channels(part.get(key, OPTIONAL.get(key))))
         if rgb in changes:
             for i in (1, 2, 3):
                 channel = int(changes[rgb][2 * i - 1 : 2 * i + 1], 16)

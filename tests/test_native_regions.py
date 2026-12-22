@@ -328,9 +328,9 @@ def test_unsupported_combinations_are_refused_without_modifying_the_display(chan
         (TEXT, {"fixedWidth": 300}),
         (TEXT, {"customText": "return 1"}),
         (BAR, {"orientation": "SIDEWAYS"}),
-        (BAR, {"barColor": {1: 0, 2: 1, 3: 0, 4: 0.5}}),
+        (BAR, {"barColor": {1: 0, 2: 1, 3: 0, 4: 1.5}}),
         (BAR, {"progressSource": {1: 2, 2: "stacks"}}),
-        (BAR, {"zoom": 0.25}),
+        (BAR, {"zoom": 1.1}),
     ],
 )
 def test_refuse_unrecognised_imports(display, change):
@@ -395,4 +395,4 @@ def test_reexport_accepts_and_preserves_exact_native_defaults(display, defaults,
     updated = apply(state, style(patch))["d"]
     assert all(equal(updated[key], row[key]) for key in (*defaults, "alpha", "config"))
     with pytest.raises(AuraError):
-        Workspace.start(Start(mode="edit", paste=encode({**original, "d": {**row, "alpha": 0.6}})))
+        Workspace.start(Start(mode="edit", paste=encode({**original, "d": {**row, "alpha": 1.6}})))

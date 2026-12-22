@@ -1,5 +1,6 @@
 """Pinned bar and text checks. Only trusted native routines and fixed test data run."""
 
+from pathlib import Path
 from typing import Any
 
 from activation_cases import _function
@@ -9,19 +10,23 @@ from pins import source
 from tree_sitter import Node
 
 from aura_goblin.cooldowns import EquipmentSlot, Item
+from aura_goblin.document import inspect
 from aura_goblin.editing import (
     AddAura,
     Arrange,
     Proposal,
+    SetConditions,
     SetDisplay,
     TrackCooldown,
     TrackSpell,
+    _matches,
     verify_reexport,
 )
 from aura_goblin.groups import nodes
 from aura_goblin.history import History, create_document
 from aura_goblin.regions import Bar, Text, display_of
 from aura_goblin.serialization import equal
+from aura_goblin.text_style import TextStyle
 
 
 def _timers(core: Node, prototypes: dict, fetch: bool) -> None:
@@ -80,6 +85,41 @@ def _timers(core: Node, prototypes: dict, fetch: bool) -> None:
 
 def verify_displays(harness: Any, core: Node, prototypes: dict, fetch: bool) -> None:
     _timers(core, prototypes, fetch)
+    # Modern aura visibility is distinct from the active trigger index.
+    # FA does not allow another Modern trigger as the missing-source fallback.
+    single = parse(source("SecretAuraSingle", fetch))
+    lua = LuaRuntime(register_eval=False, register_builtins=False, max_memory=1024 * 1024)
+    follow = lua.execute(_function(single, "Followable") + b"\nreturn Followable")
+    for kind, allowed in (("secretAura", False), ("unit", True)):
+        entry = lua.table_from({"triggers": {2: {"trigger": {"type": kind}}}}, recursive=True)
+        assert follow(entry, 2) is allowed
+    for filename in ("shield-and-15s-debuff-bars.txt", "shield-over-15s-debuff.txt"):
+        sample = Path(__file__).resolve().parents[1] / "examples" / filename
+        original = inspect(sample.read_text(encoding="ascii").strip())
+        saved_pair = History.start(harness.check_import(original.paste)).current
+        assert saved_pair.displays == original.displays
+        for before, after in zip(nodes(original), nodes(saved_pair), strict=True):
+            if before.id == "node_1":
+                assert equal(before.data, after.data)
+                continue
+            assert _matches(after.data, before.data, "aurabar")
+            assert display_of(before.data) == display_of(after.data)
+
+    # Run FA's group ordering routine with synthetic frames. Frame levels
+    # establish draw order, not mutual exclusion of the underlying triggers.
+    levels = lua.execute(
+        b"""
+        local result={}
+        local function SetFrameLevel(id,level) result[id]=level end
+        local WeakAuras={GetData=function() return {regionType="aurabar"} end}
+    """
+        + _function(core, "FixGroupChildrenOrderImpl")
+        + b"""
+        FixGroupChildrenOrderImpl({id="group",controlledChildren={"lower","upper"}},0)
+        return result
+    """
+    )
+    assert levels["upper"] > levels["lower"]
     druid = dict(spell="druid/Rejuvenation", unit="player", caster="mine")
     fixed = Item(type="item", item_id=13446)
     slot = EquipmentSlot(type="equipment_slot", slot=13)
@@ -101,6 +141,108 @@ def verify_displays(harness: Any, core: Node, prototypes: dict, fetch: bool) -> 
             harness.check_region(saved, region, token)
             verify_reexport(doc, History.start(saved).current)
 
+    for surface in (
+        Text(type="text", format="remaining"),
+        Bar(type="bar", time_text=TextStyle(size=12)),
+    ):
+        bar_timer = isinstance(surface, Bar)
+        target = "timer_color" if bar_timer else "text_color"
+        rules = [
+            dict(
+                when="remaining_percent",
+                op="<",
+                value=value,
+                effects=[dict(property=target, value=colour)],
+            )
+            for value, colour in ((50, "#FFFF00"), (20, "#FF0000"))
+        ]
+        if bar_timer:
+            rules.append(
+                dict(
+                    when="remaining_percent",
+                    op=">=",
+                    value=75,
+                    effects=[dict(property="timer_visible", value=False)],
+                )
+            )
+        plan = Proposal(
+            base_revision=0,
+            operations=(
+                TrackSpell(op="track_spell", **druid, display=surface),
+                SetConditions.model_validate(dict(op="set_conditions", conditions=rules)),
+            ),
+        )
+        doc = create_document(plan)
+        saved = harness.check_import(doc.paste)
+        harness.check_rules(saved)
+        verify_reexport(doc, History.start(saved).current)
+
+    for styled, is_cooldown in (
+        (
+            Bar(
+                type="bar",
+                texture="Blizzard",
+                background_color="#223344",
+                background_opacity=0.4,
+                icon=True,
+                icon_side="top",
+                direction="vertical",
+                name_text=TextStyle(size=13, anchor="TOP"),
+                time_text=TextStyle(color="#FFFF00", anchor="BOTTOM"),
+            ),
+            False,
+        ),
+        (
+            Bar(
+                type="bar",
+                gradient=True,
+                gradient_color="#00FF00",
+                gradient_orientation="VERTICAL",
+                spark=True,
+                spark_width=8,
+                spark_height=24,
+                spark_hidden="BOTH",
+                icon=True,
+                icon_side="left",
+                name_text=TextStyle(visible=True),
+                time_text=TextStyle(visible=True),
+            ),
+            True,
+        ),
+        (
+            Text(
+                type="text",
+                font="Arial Narrow",
+                outline="THICKOUTLINE",
+                align="RIGHT",
+                shadow_opacity=0.7,
+                wrap="Elide",
+                time_format="compact",
+            ),
+            False,
+        ),
+        (
+            Text(
+                type="text",
+                font="Arial Narrow",
+                outline="NONE",
+                align="LEFT",
+                shadow_x=2,
+                opacity=0.8,
+            ),
+            True,
+        ),
+    ):
+        op = (
+            TrackCooldown(op="track_cooldown", source=fixed, show="cooldown", display=styled)
+            if is_cooldown
+            else TrackSpell(op="track_spell", **druid, display=styled)
+        )
+        doc = create_document(Proposal(base_revision=0, operations=(op,)))
+        saved = harness.check_import(doc.paste)
+        bar = isinstance(styled, Bar)
+        harness.check_region(saved, "aurabar" if bar else "text", None if bar else "%p")
+        verify_reexport(doc, History.start(saved).current)
     plan = Proposal(
         base_revision=0,
         operations=(

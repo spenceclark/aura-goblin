@@ -127,6 +127,7 @@
         <div id="shortcuts" hidden>
           <button id="recipes">Browse recipes</button>
           <button id="pickSpell">Choose a spell</button>
+          <button id="pickResource">Health or power</button>
           <button id="pickItem">Item or equipment slot</button>
           <button id="restore" hidden>Redo creation</button>
         </div>
@@ -190,6 +191,12 @@
           <img src="/goblin.svg" alt="" />Choose a spell…
         </button>
       </section>
+      <form id="resourceForm">
+        <label>Display<select id="resourceDisplay"><option value="bar">Progress bar</option><option value="text">Standalone text</option></select></label>
+        <fieldset id="resourceAppearance"></fieldset>
+        <p>Primary power follows form changes. A fixed power such as mana keeps tracking that resource.</p>
+        <button class="primary">Review changes</button>
+      </form>
       <form id="itemForm">
         <label>Display<select id="itemDisplay"></select></label>
         <fieldset id="itemAppearance"></fieldset>
@@ -371,6 +378,33 @@
           <fieldset id="loadFilters"></fieldset>
         </details>
         <fieldset id="native"></fieldset>
+        <details id="artControls">
+          <summary>Icon appearance</summary>
+          <fieldset id="artFields">
+            <label>Whole icon opacity (%)<input name="alpha" type="number" min="0" max="100" step="any" required /></label>
+            <label>Artwork tint<input name="color" type="color" /></label>
+            <label>Preserve proportions<input name="keepAspectRatio" type="checkbox" /></label>
+            <label>Inverse swipe<input name="inverse" type="checkbox" /></label>
+            <label>Texture FileDataID<input name="displayIcon" type="number" min="1" max="2147483647" placeholder="Auto" /></label>
+            <p>Leave the texture blank to follow the tracked source. White removes the tint. These settings apply in every state.</p>
+          </fieldset>
+        </details>
+        <details id="glowControls">
+          <summary>Glow appearance</summary>
+          <label>When<select id="glowTarget"></select></label>
+          <fieldset id="glowFields">
+            <label>Style<select id="glowKind">
+              <option value="buttonOverlay">Action button</option>
+              <option value="Pixel">Pixel</option>
+              <option value="ACShine">Autocast shine</option>
+              <option value="Proc">Proc</option>
+            </select></label>
+            <label>Custom colour<input type="checkbox" id="glowCustom" /></label>
+            <label>Glow colour<input type="color" id="glowTint" /></label>
+            <div id="glowValues"></div>
+            <p>Offsets expand the glow on each side. Use negative values to draw it further inside the icon.</p>
+          </fieldset>
+        </details>
         <details id="borderControls">
           <summary>Icon borders</summary>
           <p>These frames surround the artwork. Zoom crops the artwork itself. If you use a Masque skin, check its borders in Masque.</p>

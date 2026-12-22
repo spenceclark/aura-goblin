@@ -5,8 +5,19 @@ from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from . import aura_filters, catalogue, class_load, cooldowns, duration, regions, text_style
+from . import (
+    aura_filters,
+    catalogue,
+    class_load,
+    cooldowns,
+    duration,
+    regions,
+    resources,
+    text_style,
+)
 from . import borders as icon_borders
+from . import conditions as ruleset
+from . import icon_style as styles
 from .aura_filters import AuraFilters
 from .codec import encode
 from .commands import interpret
@@ -27,7 +38,9 @@ from .editing import (
     SetBorder,
     SetDuration,
     SetItemSource,
+    SetResource,
     TrackCooldown,
+    TrackResource,
     TrackSpell,
     as_table,
     aura_ids,
@@ -37,7 +50,9 @@ from .editing import (
     describe_layers,
     describe_load,
     describe_properties,
+    describe_style,
     effects,
+    glow_styles,
     glow_when_missing,
     icon_properties,
     load_filters,
@@ -109,6 +124,7 @@ class Navigate(Revision):
 class Summary(BaseModel):
     # The wire key remains stable. Values describe the validated trigger, not a preset.
     recipe: DisplayKind
+    resource: resources.ResourceSettings | None = None
     rank_option: str | None = None
     spells: tuple[str, ...] | None = None
     effect: tuple[str, ...] | None = None
@@ -123,6 +139,7 @@ class Summary(BaseModel):
     inventory_count: cooldowns.ItemId | None = None
     show: cooldowns.Show | None = None
     grey_when: cooldowns.GreyWhen = "never"
+    conditions: ruleset.Rules = ()
     player_class: str | None
     width: float
     height: float
@@ -144,6 +161,8 @@ class Summary(BaseModel):
     load: dict[str, bool] = Field(default_factory=dict)
     addon: str | None
     properties: dict[str, bool | float]
+    icon_style: styles.IconStyle | None = None
+    glow_styles: dict[str, styles.GlowStyle] = Field(default_factory=dict[str, styles.GlowStyle])
     borders: list[icon_borders.Border] = Field(default_factory=list[icon_borders.Border])
     description: str
 
@@ -628,7 +647,7 @@ class Workspace(BaseModel):
                 raise AuraError("This draft changed. Reload before creating an aura.")
             return create_document(proposal).paste
         if self.mode != "create" and any(
-            isinstance(op, TrackSpell | TrackCooldown) for op in proposal.operations
+            isinstance(op, TrackSpell | TrackCooldown | TrackResource) for op in proposal.operations
         ):
             raise AuraError("Start a new aura to track another spell. Your import is unchanged.")
         if (
@@ -650,7 +669,15 @@ class Workspace(BaseModel):
         by_uid = {n.display.uid: n for n in nodes(after)}
         suggestions: dict[str, str] = {}
         for op in proposal.operations:
-            if not isinstance(op, SetItemSource | TrackSpell | TrackCooldown | SetDuration):
+            if not isinstance(
+                op,
+                SetItemSource
+                | TrackSpell
+                | TrackCooldown
+                | TrackResource
+                | SetDuration
+                | SetResource,
+            ):
                 continue
             prior = resolve(before, op.target)
             uid = prior.display.uid
@@ -659,11 +686,11 @@ class Workspace(BaseModel):
             current = by_uid[uid]
             if isinstance(op, SetItemSource) and cooldowns.item_source(prior.data) == op.source:
                 continue
-            if isinstance(op, TrackSpell | TrackCooldown | SetDuration) and trigger_of(
-                prior.data
-            ) == trigger_of(current.data):
+            if isinstance(
+                op, TrackSpell | TrackCooldown | TrackResource | SetDuration | SetResource
+            ) and trigger_of(prior.data) == trigger_of(current.data):
                 continue
-            if not isinstance(op, SetDuration) and op.display_name:
+            if not isinstance(op, SetDuration | SetResource) and op.display_name:
                 name = op.display_name
             elif isinstance(op, SetItemSource | TrackCooldown) and op.source:
                 name = cooldowns.item_label(op.source, include_id=False)
@@ -696,7 +723,7 @@ class Workspace(BaseModel):
                 if display.uid and not op.player_named:
                     automatic.add(display.uid)
         first = proposal.operations[0]
-        if isinstance(first, TrackSpell | TrackCooldown):
+        if isinstance(first, TrackSpell | TrackCooldown | TrackResource):
             uid = after.displays[1 if is_group(after) else 0].uid
             if uid and first.player_named:
                 automatic.discard(uid)
@@ -1016,7 +1043,11 @@ def _summarize_cooldown(icon: Table, addon: str | None) -> Summary:
         assert isinstance(value, int | float)
         return float(value)
 
+    rules = ruleset.split(icon)[1]
+    for detail in ruleset.describe(rules):
+        description += " " + detail
     return Summary(
+        conditions=rules,
         recipe="cooldown",
         display=display,
         spell=label,
@@ -1042,6 +1073,8 @@ def _summarize_cooldown(icon: Table, addon: str | None) -> Summary:
         load=filters,
         addon=addon,
         properties=properties,
+        icon_style=styles.read(icon),
+        glow_styles=glow_styles(icon),
         borders=icon_borders.styles(icon),
         description=description,
     )
@@ -1051,6 +1084,47 @@ def summarize(icon: Table, addon: str | None) -> Summary:
     kind = trigger_kind(icon)
     if kind == "cooldown":
         return _summarize_cooldown(icon, addon)
+    if kind == "resource":
+        settings = resources.read(icon)
+        view = regions.display_of(icon)
+        assert view and settings.unit
+        native_load = as_table(icon["load"])
+        flags = load_filters(icon)
+        _, rules = ruleset.split(icon)
+        info = resources.describe(settings) + regions.describe_display(view, resource=True)
+        if rules:
+            info += " " + " ".join(ruleset.describe(rules))
+        info += class_load.describe(native_load) + describe_load(flags)
+        if never_load(icon):
+            info += " Never load is on, so it stays hidden in game until switched off in /fa."
+        dimensions = [
+            float(v)
+            for v in (icon["width"], icon["height"], icon["xOffset"], icon["yOffset"])
+            if isinstance(v, int | float)
+        ]
+        return Summary(
+            recipe="resource",
+            resource=settings,
+            conditions=rules,
+            display=view,
+            spell=resources.label(settings),
+            player_class=class_load.read(native_load),
+            unit=settings.unit.title(),
+            caster="N/A",
+            visibility="While filters match" if settings.filters else "While unit exists",
+            countdown="Off",
+            red_below=None,
+            glow=None,
+            width=dimensions[0],
+            height=dimensions[1],
+            x=dimensions[2],
+            y=dimensions[3],
+            never_load=never_load(icon),
+            load=flags,
+            addon=addon,
+            properties={},
+            description=info,
+        )
     trigger = trigger_of(icon)
     target = trigger["unit"] == "target"
     aura_type = aura_type_of(trigger)
@@ -1098,7 +1172,7 @@ def summarize(icon: Table, addon: str | None) -> Summary:
         )
     elif mode == "missing":
         description += "It appears only when missing. Timers and expiry glow are inactive."
-        for detail in icon_borders.describe(icon):
+        for detail in icon_borders.describe(icon) + describe_style(icon):
             description += " " + detail
     else:
         description += (
@@ -1131,7 +1205,11 @@ def summarize(icon: Table, addon: str | None) -> Summary:
     disabled = never_load(icon)
     if disabled:
         description += " Never load is on, so it stays hidden in game until switched off in /fa."
+    rules = ruleset.split(icon)[1]
+    for detail in ruleset.describe(rules):
+        description += " " + detail
     return Summary(
+        conditions=rules,
         recipe=kind,
         rank_option=rank_option,
         spells=selection.keys if selection and selection.kind == "rank" else None,
@@ -1161,6 +1239,8 @@ def summarize(icon: Table, addon: str | None) -> Summary:
         load=filters,
         addon=addon,
         properties=properties,
+        icon_style=styles.read(icon),
+        glow_styles=glow_styles(icon),
         borders=icon_borders.styles(icon),
         description=description,
     )

@@ -142,7 +142,11 @@ class Attempt:
                     ai.handle_reply(trial, current, reply, result.hits)
                 except UnsupportedBehaviour as exc:
                     # A change of behaviour needs the player, never an automatic retry.
-                    ai.handle_reply(trial, current, ai.ask_about_gap(str(exc)), result.hits)
+                    # Record the clarification the player saw. The provider's original
+                    # tool call stays in its child span when full tracing is enabled.
+                    gap = ai.ask_about_gap(str(exc))
+                    self.usage = replace(result, reply=gap)
+                    ai.handle_reply(trial, current, gap, result.hits)
                 return trial
             except (OutputRetriesExceeded, DesignError) as exc:
                 if isinstance(exc, OutputRetriesExceeded):

@@ -152,7 +152,7 @@ def test_uncertain_usage_stays_reserved(tmp_path, fake, failure, monkeypatch):
 
 
 def test_last_reservation_and_inflight(tmp_path, fake, monkeypatch):
-    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", "0.01")
+    monkeypatch.setenv("AURAGOBLIN_DAILY_USD", str(Decimal(MAX_MICROS) / 1_000_000 + fake.cost))
     fake.wait = True
     with TestClient(create_app(tmp_path / "db")) as c, ThreadPoolExecutor(1) as pool:
         first = create(c)

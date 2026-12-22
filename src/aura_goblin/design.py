@@ -5,8 +5,10 @@ from typing import Annotated, Literal, Self, cast
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, model_validator
 
 from . import borders, catalogue, class_load, cooldowns, duration, regions
+from . import icon_style as styles
 from .aura_filters import AuraFilters
 from .compatibility import PACK
+from .conditions import ResourceRules, Rules
 from .editing import (
     MAX_MEMBERS,
     AddAura,
@@ -30,20 +32,26 @@ from .editing import (
     SetAuraFilters,
     SetAuraSource,
     SetBorder,
+    SetConditions,
     SetCooldownGrey,
     SetDisplay,
     SetDuration,
+    SetGlowStyle,
+    SetIconStyle,
     SetInventoryCount,
     SetItemSource,
     SetLoad,
     SetProperties,
+    SetResource,
     Texts,
     TrackCooldown,
+    TrackResource,
     TrackSpell,
     Visibility,
     WarningColor,
 )
 from .layouts import AuraTimeFormat
+from .resources import ResourceSettings
 from .serialization import AuraError
 from .spells import by_key, effect_names
 from .text_style import TextStyle
@@ -117,17 +125,23 @@ class NewDisplayName(Spec):
 
 
 class IconSettings(Spec):
+    conditions: Rules | None = Field(
+        default=None,
+        description="Ordered effects, last matching change wins. Omit to preserve, [] clears this list only. Independent of glow, grey_when and red_below. Time thresholds only style aura %p digits (add countdown or bar time_text). State checks style present/missing auras or always-shown ready/on_cooldown timers.",
+    )
     display: regions.Display | None = Field(
         default=None,
-        description="Omit for an icon or to preserve. Bars and text use active auras or cooldowns. Icon effects and counts do not apply.",
+        description="Omit for an icon or to preserve. One active aura or cooldown per timer display. Bars use time_text instead of icon countdown.",
     )
     size: Size | None = None
     native: Native | None = None
     border: borders.Border | None = None
+    icon_style: styles.IconStyle | None = None
     load: Load | None = None
 
 
 class Appearance(IconSettings):
+    glow_style: styles.GlowStyle | None = None
     visibility: Mode | None = Field(
         default=None,
         description="active hides on expiry, always greys when absent, missing shows only absence",
@@ -136,7 +150,9 @@ class Appearance(IconSettings):
         default=None,
         description="Expiry glow only while active and below this many seconds. Use clear to remove it.",
     )
-    countdown: Timer | None = None
+    countdown: Timer | None = Field(
+        default=None, description="Icon digits only. Bars count down automatically."
+    )
 
 
 class _AuraSource(Spec):
@@ -298,7 +314,31 @@ class Cooldown(IconSettings, NewDisplayName, _CooldownColour):
         return self
 
 
-Icon = Annotated[Aura | DurationAura | Cooldown, Field(discriminator="type")]
+class Resource(NewDisplayName):
+    """Native health or power. Choose a bar or standalone text. Use resource.value for numeric content."""
+
+    type: Literal["resource"]
+    resource: ResourceSettings
+    conditions: ResourceRules | None = Field(
+        default=None,
+        description="Ordered resource thresholds. Last matching change wins for each property. Targets in combat require resource_percent.",
+    )
+    display: Annotated[regions.ResourceBar | regions.ResourceText, Field(discriminator="type")]
+    size: Size | None = None
+    load: Load | None = None
+
+    def style(self) -> regions.Display:
+        model = regions.Bar if isinstance(self.display, regions.ResourceBar) else regions.Text
+        return model.model_validate(self.display.model_dump(exclude_none=True))
+
+    @model_validator(mode="after")
+    def _kind(self) -> Self:
+        if not self.resource.kind:
+            raise ValueError("Choose a resource kind.")
+        return self
+
+
+Icon = Annotated[Aura | DurationAura | Cooldown | Resource, Field(discriminator="type")]
 
 
 class Layout(Spec):
@@ -373,6 +413,7 @@ class Edit(Appearance, _AuraSource, _CooldownColour, _MissingReminder):
 
     type: Literal["edit"]
     target: NodeId
+    resource: ResourceSettings | None = None
     aura_filters: AuraFilters | Literal["clear"] | None = Field(
         default=None,
         description="Replace the full set of dispel and flag filters, clear them or omit to preserve. Independent of spell or duration.",
@@ -459,6 +500,16 @@ Design = Annotated[
 
 def _settings(icon: Icon | Edit, target: str = "root") -> tuple[MemberEdit, ...]:
     edits: list[MemberEdit] = []
+    if icon.conditions is not None:
+        edits.append(SetConditions(op="set_conditions", target=target, conditions=icon.conditions))
+    if isinstance(icon, Resource):
+        if icon.load:
+            edits.append(SetLoad(op="set_load", target=target, load=icon.load))
+        if icon.size:
+            edits.append(
+                Resize(op="resize", target=target, width=icon.size.width, height=icon.size.height)
+            )
+        return tuple(edits)
     if isinstance(icon, Appearance) and icon.aura_filters:
         edits.append(
             SetAuraFilters(op="set_aura_filters", target=target, aura_filters=icon.aura_filters)
@@ -467,6 +518,10 @@ def _settings(icon: Icon | Edit, target: str = "root") -> tuple[MemberEdit, ...]
         edits.append(SetLoad(op="set_load", target=target, load=icon.load))
     if icon.native:
         edits.append(SetProperties(op="set_properties", target=target, properties=icon.native))
+    if icon.icon_style:
+        edits.append(SetIconStyle(op="set_icon_style", target=target, style=icon.icon_style))
+    if isinstance(icon, Appearance) and icon.glow_style:
+        edits.append(SetGlowStyle(op="set_glow_style", target=target, style=icon.glow_style))
     if icon.border:
         edits.append(SetBorder(op="set_border", target=target, border=icon.border))
     if icon.size:
@@ -502,6 +557,17 @@ def _settings(icon: Icon | Edit, target: str = "root") -> tuple[MemberEdit, ...]
 
 
 def _member(icon: Icon, group_name: str | None = None) -> AddAura:
+    if isinstance(icon, Resource):
+        return AddAura(
+            op="add_aura",
+            kind="resource",
+            resource=icon.resource,
+            display=icon.style(),
+            display_name=icon.display_name,
+            player_named=icon.player_named,
+            group_name=group_name,
+            settings=_settings(icon),
+        )
     if isinstance(icon, Cooldown):
         return AddAura(
             op="add_aura",
@@ -540,7 +606,9 @@ def compile_design(
     operations: list[Operation] = []
     if isinstance(design, Create | Extend | Edit):
         sources = [design] if isinstance(design, Edit) else design.icons
-        requested = {icon.spell for icon in sources if icon.spell}
+        requested = {
+            icon.spell for icon in sources if not isinstance(icon, Resource) and icon.spell
+        }
         requested.update(
             key for icon in sources if isinstance(icon, _AuraSource) for key in icon.spells or ()
         )
@@ -550,7 +618,17 @@ def compile_design(
         members = design.icons
         if isinstance(design, Create):
             first, *members = design.icons
-            if isinstance(first, Aura | DurationAura):
+            if isinstance(first, Resource):
+                operations.append(
+                    TrackResource(
+                        op="track_resource",
+                        resource=first.resource,
+                        display=first.style(),
+                        display_name=first.display_name,
+                        player_named=first.player_named,
+                    )
+                )
+            elif isinstance(first, Aura | DurationAura):
                 operations.append(
                     TrackSpell(
                         op="track_spell",
@@ -615,6 +693,10 @@ def compile_design(
         )
     elif isinstance(design, Edit):
         target = design.target
+        if design.resource:
+            operations.append(
+                SetResource(op="set_resource", target=target, resource=design.resource)
+            )
         if design.spell or design.spells:
             operations.append(
                 SetAuraSource(

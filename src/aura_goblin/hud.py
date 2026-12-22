@@ -22,6 +22,7 @@ from .editing import (
     aura_layout,
     check_icon_edit,
     edit_icon,
+    resource_display,
     trigger_kind,
 )
 from .groups import SIZED, Node, editable_display, is_group, node_changes, nodes, validate_group
@@ -52,7 +53,10 @@ def unique_name(name: str, taken: set[str]) -> str:
 
 
 def new_member(op: AddAura) -> MutableTable:
-    if op.kind == "cooldown":
+    if op.kind == "resource":
+        assert op.resource and op.display
+        row = resource_display(op.resource, op.display)
+    elif op.kind == "cooldown":
         paste = from_source(op.spell, op.source, op.show, op.activation, op.inventory_count)
         row = dict(as_table(inspect(paste).original["d"]))
     else:
@@ -70,7 +74,7 @@ def new_member(op: AddAura) -> MutableTable:
         # A new design starts without the starter icon's five-second glow.
         # Apply requested effects below. Existing displays keep their rules.
         row["conditions"] = {}
-    if op.display:
+    if op.display and not op.resource:
         row = regions.build(row, op.display)
     if op.settings:
         updated = edit_icon(row, op.settings)

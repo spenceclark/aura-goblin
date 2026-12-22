@@ -120,10 +120,10 @@ Use a fresh ID to deliberately try again after a provider failure.
 
 Each assisted turn has a 45-second deadline and at most two model requests.
 The route caps both input and output at $1 per million tokens. SQLite
-reserves 8,192 estimated input tokens and up to 1,500 output tokens before
+reserves 11,200 estimated input tokens and up to 1,500 output tokens before
 the call, then reconciles reported usage and cost rounded up to microdollars.
-Uncertain charges keep the reservation. With less than 9,692 tokens or
-$0.009692 of headroom, new requests pause until the next UTC day or until
+Uncertain charges keep the reservation. With less than 12,700 tokens or
+$0.012700 of headroom, new requests pause until the next UTC day or until
 another reservation settles. Keep the same database across restarts.
 
 **Out of credits** beside DeepSeek Flash tells you which limit paused chat.
@@ -134,7 +134,7 @@ check without sending a message. Untick DeepSeek to use local commands.
 When the budget allows, the agent can look up display, icon, trigger, subregion,
 load or condition metadata, search the [local game index](docs/items.md)
 for item and spell names, or compare competing auras by duration.
-One lookup reserves another 13,240 tokens before returning
+One lookup reserves another 16,248 tokens before returning
 up to 2,048 bytes of catalogue data to the model. A second request uses the
 remaining time. Billing totals both responses. The browser and model use
 the same reviewed native settings, including zoom, cooldown edge and swipe.
@@ -627,6 +627,167 @@ The corresponding design is `{"type":"style_all","native":{"zoom":0.2}}`.
 On square icons this crops 5% from each edge. Skins can draw their own borders.
 Verify rendering in game, especially in combat.
 
+### Switching between aura timers
+
+A Modern aura bar can count down a buff or debuff. It cannot switch to
+a second Modern aura when the first disappears. A duration filter matches
+an aura already on the unit. It does not start a new timer.
+
+The [Shield and 15-second debuff example](examples/shield-and-15s-debuff-bars.txt)
+uses two independent bars that can be visible together. The gold bar
+tracks Power Word: Shield from any caster on the player. The violet bar
+matches **any** 15-second player debuff, so other effects can appear.
+If the shield ends early, only the actual time left on a matching debuff
+remains. If the debuff has already ended, the second bar stays hidden.
+
+The [layered example](examples/shield-over-15s-debuff.txt) puts both
+bars in the same position. Shield comes last in the group, with an
+opaque background to cover the lower bar while Shield is present.
+Both timers still run independently. Check the stacking and text
+in game, especially when the shield breaks early.
+
+### Health and power
+
+Choose **Health or power** in the workshop, or ask “Make a blue mana bar
+with my current mana centred on it.” Try the [sample FA import](examples/blue-mana-bar.txt)
+or use the equivalent design in JSON.
+
+```json
+{
+  "type": "create",
+  "icons": [{
+    "type": "resource",
+    "resource": {"kind": "mana", "unit": "player", "value": "current"},
+    "display": {"type": "bar", "color": "#0000FF"}
+  }]
+}
+```
+
+Choose `primary` to follow the active power type when changing forms.
+Choose `mana`, `rage`, `focus` or `energy` to keep a fixed resource.
+Both `player` and `target` support these choices and `health`.
+Use `combo_points` with `player` for points on the current target.
+
+The fill tracks the current value against its maximum. Choose `current`,
+`maximum`, `current_max` or `percent` for the number. A bar centres the
+number by default. Set `resource.value_text` to style, move or hide it.
+For a number alone choose `"display": {"type": "text"}` and style that text
+directly. Change the source or readout later in **Customize**.
+
+Ask for “Turn the mana bar yellow below 50% and red below 20%.”
+The corresponding edit leaves the number and base colour alone.
+
+```json
+{
+  "type": "edit", "target": "root",
+  "conditions": [
+    {"when": "resource_percent", "op": "<", "value": 50,
+     "effects": [{"property": "bar_color", "value": "#FFFF00"}]},
+    {"when": "resource_percent", "op": "<", "value": 20,
+     "effects": [{"property": "bar_color", "value": "#FF0000"}]}
+  ]
+}
+```
+
+Use up to eight ordered rules. The last match for each property wins.
+Use `text_color` for standalone text. A bar's number has its own static
+style. Use `alpha` between 0 and 1 for the whole display. **At zero the
+display is invisible and tracking continues.**
+
+Compare `resource_percent` (0–100), `resource_current` or
+`resource_deficit` (maximum minus current) using `<`, `<=`, `>`, `>=`,
+`==` or `~=`. Absolute amounts use whole units. Targets need a readable
+maximum for absolute checks, so choose a percentage or explicitly set
+`load.combat` to false. Check combat transitions in game.
+
+For actual trigger activation, `resource.filters` supports `maximum` on
+the player and also `current`, `percent` and `deficit` for combo points.
+For example, set `"filters": [{"metric":"current","op":">=","value":3}]`
+on a player combo point resource. All comparisons must pass, with at most
+two per metric. Omit filters or conditions to keep them, or use `[]`
+to clear either list.
+
+### Conditions and effects
+
+Try “Make the countdown yellow below 50% remaining and red below 20%.”
+On an aura icon, the equivalent edit is
+
+```json
+{
+  "type": "edit",
+  "target": "root",
+  "countdown": {"visible": true},
+  "conditions": [
+    {"when": "remaining_percent", "op": "<", "value": 50,
+     "effects": [{"property": "timer_color", "value": "#FFFF00"}]},
+    {"when": "remaining_percent", "op": "<", "value": 20,
+     "effects": [{"property": "timer_color", "value": "#FF0000"}]}
+  ]
+}
+```
+
+Rules run in order. The last matching change to each property wins.
+At exactly 20% the digits are yellow. At 50% they return to the base colour.
+Omit `conditions` to preserve the list or send `[]` to clear it.
+Existing glow, greying and red countdown shortcuts stay independent.
+Clear a conflicting shortcut before assigning its property to a rule.
+
+| Check | Supported effects |
+| --- | --- |
+| `remaining_seconds`, `remaining_percent`, `elapsed_seconds`, `elapsed_percent`, `total_seconds` | Modern aura digits only. Use `timer_color` or `timer_visible` for an icon countdown or bar time label, and `text_color` for standalone remaining time. Use one basis per timer with `<` or `>=`. |
+| `present`, `missing` | Style the visible aura state. Missing requires an icon with always or missing visibility. |
+| `ready`, `on_cooldown` | Style a spell, item or slot timer with `show` set to `always`. Check in combat, where the game can restrict access to cooldown state. |
+
+State rules omit `op` and `value`. They can set opacity, tint artwork, colour
+a bar or change existing layers. For example, use `bar_color` for the fill
+and `background_color` for the track. Ask for the supported effects on a
+selected display to see which layers apply. Each display accepts eight rules
+with up to eight effects each. Colours use opaque `#RRGGBB`. Use
+`alpha` from 0 to 1 for whole-display opacity. Timed glow uses `glow_below`.
+
+### Icon appearance and glow
+
+Try “Make the entire icon 60% opaque and turn its existing glow red.”
+In **Customize → Icon appearance**, set the tint, opacity, aspect ratio
+or swipe direction. Enter a texture FileDataID to change the picture
+while tracking the same spell or item. Clear it to restore automatic
+artwork. Verify that the texture is available in game.
+
+`icon_style` accepts `color` (RGB hex, white restores the original colours),
+`alpha` (0–1 for the entire display), `keepAspectRatio`, `inverse` and
+`displayIcon` (a positive texture FileDataID or `"auto"`). A `style_all`
+design applies these values to each icon in a flat group. Inverse changes
+the swipe direction. Use `grey_when` to change cooldown greying.
+
+**Customize → Glow appearance** styles enabled aura glows. In chat you
+can enable and style one in the same edit. This example creates a red
+pixel glow during the last five seconds.
+
+```json
+{
+  "type": "edit",
+  "target": "root",
+  "glow_below": 5,
+  "glow_style": {
+    "target": "expiry",
+    "glowType": "Pixel",
+    "color": "#FF0000",
+    "glowThickness": 3
+  }
+}
+```
+
+Choose `expiry`, `missing` or `both` when two glows are active. Each
+supports `color` (RGB hex or `"default"`), `glowXOffset` and `glowYOffset`.
+Offsets expand or inset the glowing area on each side.
+
+| FA glow type | Additional settings |
+|---|---|
+| `buttonOverlay` | `glowFrequency` |
+| `Pixel` | `glowFrequency`, `glowLines`, `glowThickness`, `glowLength`, `glowBorder` |
+| `ACShine` | `glowFrequency`, `glowLines`, `glowScale` |
+| `Proc` | `glowDuration` in seconds, `glowScale` |
+
 ### Icon borders
 
 Try “Give each icon a thin black outline” or “Hide the second frame and leave
@@ -669,6 +830,49 @@ space. ForeverAuras measures the rendered text in game.
 Use an active player buff, target debuff, spell cooldown, item or equipment
 slot. Ready-only spells support name text. Glow, countdown warnings and
 bag-count overlays stay on icons. No custom Lua or free-form text tokens.
+
+### Styling a bar
+
+Try “Put the spell name on the left and the remaining time on the right.
+Give the bar a black background at 30% opacity and show its icon on the left.”
+Use **Customize** to adjust the fill, background, texture and attached icon.
+The two labels have separate visibility, anchors, offsets and type settings.
+Hiding a label keeps its style.
+
+An edit to an existing bar can use the same fields as creation.
+
+```json
+{
+  "type": "edit",
+  "target": "root",
+  "display": {
+    "type": "bar",
+    "texture": "Blizzard",
+    "background_color": "#000000",
+    "background_opacity": 0.3,
+    "icon": true,
+    "icon_side": "left",
+    "name_text": {"visible": true, "anchor": "LEFT"},
+    "time_text": {"visible": true, "anchor": "RIGHT", "size": 13}
+  }
+}
+```
+
+Use left or right on horizontal bars and top or bottom on vertical ones.
+`opacity` controls the fill, while `alpha` affects the whole display.
+Cooldown and resource bars also support a gradient and moving spark. FA's Modern buff
+and debuff renderer ignores those effects, so the editor leaves them
+unavailable on aura bars.
+
+### Styling standalone text
+
+Try “Right-align the timer in Arial Narrow with a thick outline. Keep
+the time units.” Use the exact installed SharedMedia font or bar texture
+name. Availability depends on the player's client. You can change the
+font, colour, opacity, shadow, alignment and wrapping independently of
+the source name or remaining-time binding. For standalone aura timers,
+`time_format` accepts `compact`, `seconds` or `client`. Omit it to preserve
+the existing formatter.
 
 Try the [mixed Druid HUD](examples/m2-mixed.txt) out of combat in `/fa`.
 Cast Rejuvenation on yourself. Check that the icon, green bar and white
